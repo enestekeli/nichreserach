@@ -18,7 +18,8 @@
     "forever": "tsx apps/server/tools/forever.mts",
     "compact-db": "tsx apps/server/tools/compact-db.mts",
     "dedupe-pool": "tsx apps/server/tools/dedupe-pool.mts",
-    "prune-pool": "tsx apps/server/tools/prune-pool.mts"
+    "prune-pool": "tsx apps/server/tools/prune-pool.mts",
+    "keep-only": "tsx apps/server/tools/keep-only.mts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.7",

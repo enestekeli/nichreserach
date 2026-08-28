@@ -80,6 +80,14 @@ const SEED_QUERIES: Record<string, readonly string[]> = {
  *
  * Liste 30 ile sınırlı: eklemek çıkarmayı gerektiriyor, o yüzden karar
  * tahmine değil bu tabloya dayanıyor.
+ *
+ * DÜZELTME: ilk budamada `medical science explained` ve `economics
+ * explained` de atılmıştı, çünkü havuzdaki çarpanları düşüktü (1.6x, 3.6x).
+ * Kullanıcının beğeni listesi bunu çürüttü: üçü de gerçekten beğenilen
+ * kanal üretmişti (Dr. Elias Senior Health, Dr. Ares Senior, Sahel Horizon).
+ * Yani ÇARPAN, beğeniyi ölçmüyor — düşük çarpanlı bir kanal da doğru
+ * formatta olabilir. İkisi geri kondu; yerlerine en zayıf iki yeni tohum
+ * (`megaproject`, `mass production process`) çıkarıldı.
  */
 const FACELESS_CHANNEL_SEED_QUERIES: Record<string, readonly string[]> = {
   en: [
@@ -100,10 +108,10 @@ const FACELESS_CHANNEL_SEED_QUERIES: Record<string, readonly string[]> = {
     'company story documentary',
     'startup story documentary',
     'aviation history documentary',
-    'mass production process',
+    'economics explained',
     'future technology documentary',
     'engineering explained',
-    'megaproject documentary',
+    'medical science explained',
     'psychology explained',
     'space facts explained',
     'ancient history explained',
