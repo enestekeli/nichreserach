@@ -88,6 +88,17 @@ export const VideoCard = memo(function VideoCard({
         <p className="tnum text-[11px] text-muted">
           {compactNumber(item.views)} izlenme · {relativeAge(item.ageDays)} ·{' '}
           {compactNumber(item.vpd)}/gün
+          {/*
+            Havuza giriş zamanı: "ne zamandır elimizde?" sorusunun cevabı.
+            Sıralama ölçütlerinden biri olduğu için kartta da görünmeli —
+            görünmeyen bir ölçüte göre sıralamak yarım kalırdı.
+          */}
+          {item.caughtAt !== null && (
+            <span title={new Date(item.caughtAt).toLocaleString('tr-TR')}>
+              {' · havuzda '}
+              {relativeAge((Date.now() - item.caughtAt) / 86_400_000)}
+            </span>
+          )}
         </p>
 
         {item.score.type === 'channel' && <ChannelSignals item={item} />}

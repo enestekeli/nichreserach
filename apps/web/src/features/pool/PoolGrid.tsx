@@ -24,10 +24,12 @@ export function PoolGrid({ onToast }: { onToast: (message: string) => void }) {
 
   const [view, setView] = useState<'channels' | 'all'>('channels');
   const [ageWindow, setAgeWindow] = useState<30 | 60 | 90>(90);
+  const [sort, setSort] = useState<PoolSort>('momentum');
   // biome-ignore lint/correctness/useExhaustiveDependencies: poolVersion havuz değişiminin sinyali
   const items = useMemo(() => {
     const all = visiblePool(useRealtime.getState().pool);
-    if (view === 'all') return all;
+    // Sıralama HER görünümde geçerli: "Tümü" de artık seçilen ölçüte uyuyor.
+    if (view === 'all') return [...all].sort(comparePool(sort));
     return all
       .filter((item) => {
         if (item.score.type === 'pending') return true;
@@ -37,8 +39,8 @@ export function PoolGrid({ onToast }: { onToast: (message: string) => void }) {
           item.score.channelAgeDays <= ageWindow
         );
       })
-      .sort((a, b) => channelMomentum(b) - channelMomentum(a));
-  }, [poolVersion, view, ageWindow]);
+      .sort(comparePool(sort));
+  }, [poolVersion, view, ageWindow, sort]);
   const [busy, setBusy] = useState<string | null>(null);
   const [archiveBusy, setArchiveBusy] = useState(false);
 
@@ -198,6 +200,18 @@ export function PoolGrid({ onToast }: { onToast: (message: string) => void }) {
             ))}
           </div>
         )}
+        <select
+          value={sort}
+          onChange={(event) => setSort(event.target.value as PoolSort)}
+          title="Sıralama ölçütü — çarpan momentuma dahil DEĞİL, ayrı bir soru"
+          className="h-7 rounded border border-line bg-bg px-1.5 text-[11px] text-muted outline-none hover:text-ink focus:border-accent"
+        >
+          {(Object.keys(POOL_SORT_LABELS) as PoolSort[]).map((key) => (
+            <option key={key} value={key}>
+              ↓ {POOL_SORT_LABELS[key]}
+            </option>
+          ))}
+        </select>
         <Button
           onClick={() => void toggleArchive()}
           title={
@@ -294,6 +308,59 @@ const REJECT_LABELS: Record<string, string> = {
   views_too_high: 'izlenme tavanı aşıldı',
   topic_excluded: 'format dışlandı',
 };
+
+/**
+ * Sıralama seçenekleri.
+ *
+ * Varsayılan `momentum` kalıyor ama artık TEK seçenek değil: çarpan
+ * sıralamayı hiç etkilemediği için "61x neden altta?" sorusu meşruydu.
+ * Kullanıcı hangi soruyu sorduğunu kendisi seçebilmeli.
+ */
+export type PoolSort = 'momentum' | 'multiplier' | 'median' | 'age' | 'caught';
+
+export const POOL_SORT_LABELS: Record<PoolSort, string> = {
+  momentum: 'momentum',
+  multiplier: 'çarpan',
+  median: 'medyan',
+  age: 'en genç',
+  caught: 'yakalanma',
+};
+
+/** Kartın çarpanı; bekleyen kartta yok. */
+function multiplierOf(item: PoolItem): number {
+  return item.score.type === 'pending' ? Number.MAX_VALUE : item.score.value;
+}
+
+function medianOf(item: PoolItem): number {
+  return item.receipts?.baselineMedian ?? 0;
+}
+
+/** Genç önce: yaşı bilinmeyen en sona. */
+function ageOf(item: PoolItem): number {
+  if (item.score.type !== 'channel') return Number.MAX_VALUE;
+  return item.score.channelAgeDays ?? Number.MAX_VALUE;
+}
+
+/** Havuza ne zaman girdi — yeni önce. */
+function caughtOf(item: PoolItem): number {
+  return item.caughtAt ?? 0;
+}
+
+export function comparePool(sort: PoolSort): (a: PoolItem, b: PoolItem) => number {
+  switch (sort) {
+    case 'multiplier':
+      return (a, b) => multiplierOf(b) - multiplierOf(a);
+    case 'median':
+      return (a, b) => medianOf(b) - medianOf(a);
+    case 'age':
+      // Tek artan sıralama: "en genç" istemek küçük sayıyı önce istemektir.
+      return (a, b) => ageOf(a) - ageOf(b);
+    case 'caught':
+      return (a, b) => caughtOf(b) - caughtOf(a);
+    default:
+      return (a, b) => channelMomentum(b) - channelMomentum(a);
+  }
+}
 
 function channelMomentum(item: PoolItem): number {
   if (item.score.type !== 'channel') return item.score.type === 'pending' ? Number.MAX_VALUE : 0;
