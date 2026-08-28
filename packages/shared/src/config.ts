@@ -64,7 +64,23 @@ const SEED_QUERIES: Record<string, readonly string[]> = {
   hi: ['वृत्तचित्र', 'रेसिपी', 'यात्रा व्लॉग', 'विज्ञान', 'इतिहास', 'प्रकृति'],
 };
 
-/** Sunucusuz/anlatıcılı kanal formatlarını hedefleyen kanal-radarı başlangıçları. */
+/**
+ * Kanal radarının başlangıç sorguları — ÖLÇÜMLE budandı.
+ *
+ * 81 kartlık havuzda tohum başına verim şöyle çıktı:
+ *   luxury industry documentary  11 kanal, ort. 16.6x  <- en verimli damar
+ *   engineering explained         6 kanal, ort.  7.6x
+ *   business documentary          5 kanal, ort. 10.1x
+ *   the rise and fall of          3 kanal, ort. 16.9x
+ * Buna karşılık `geopolitics explained` 28 kart üretip HİÇBİRİ havuzda
+ * kalmadı (hepsi haber/sunuculu çıktı), `true crime case explained` 12,
+ * `internet mystery explained` ve `medical science explained` neredeyse
+ * sıfır. Beş verimsiz tohum, kanıtlanmış damarın (üretim süreci, mühendislik,
+ * havacılık) sorgularıyla değiştirildi.
+ *
+ * Liste 30 ile sınırlı: eklemek çıkarmayı gerektiriyor, o yüzden karar
+ * tahmine değil bu tabloya dayanıyor.
+ */
 const FACELESS_CHANNEL_SEED_QUERIES: Record<string, readonly string[]> = {
   en: [
     'business documentary',
@@ -79,15 +95,15 @@ const FACELESS_CHANNEL_SEED_QUERIES: Record<string, readonly string[]> = {
     'the rise and fall of',
     'what happened to explained',
     'untold history documentary',
-    'true crime case explained',
-    'internet mystery explained',
+    'how its made factory',
+    'inside the factory process',
     'company story documentary',
     'startup story documentary',
-    'economics explained',
-    'geopolitics explained',
+    'aviation history documentary',
+    'mass production process',
     'future technology documentary',
     'engineering explained',
-    'medical science explained',
+    'megaproject documentary',
     'psychology explained',
     'space facts explained',
     'ancient history explained',
@@ -208,6 +224,25 @@ export const FACELESS_DEFAULT_EXCLUDES = [
   'sinema',
   'netflix',
   'recap',
+  'kdrama',
+  'cdrama',
+  /*
+   * MÜZİK / ÇOCUK / DERLEME — üçüncü grup.
+   *
+   * "music" zaten listedeydi ama şarkı sözü kanalları o kelimeyi hiç
+   * kullanmıyor: "Alex Warren – Ordinary (Lyrics)" kartı havuzun EN ÜST
+   * sırasına kadar çıkmıştı (31x). Aynı şekilde "Try not to laugh"
+   * derlemeleri ve çocuk şarkısı kanalları da yüksek çarpan üretiyor.
+   *
+   * `kdrama` ayrı bir terim olmak zorunda: eşleştirme kelime BAŞINDAN
+   * yapılıyor, yani `drama` kökü `kdrama` bileşiğini yakalamıyor.
+   */
+  'lyrics',
+  'song',
+  'nursery',
+  'try not to laugh',
+  'compilation',
+  'funniest',
 ] as const;
 
 /** Bilinmeyen dil için İngilizceye düşer — uydurma terim üretilmez. */
