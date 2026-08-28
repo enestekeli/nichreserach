@@ -46,6 +46,14 @@ export function createPersistenceSubscriber(
 
       case 'video_matched': {
         storage.videos.saveMatch(event.match);
+        /*
+         * Kanal önbelleğini burada tazeliyoruz: `SqliteSeenRepo` süreç boyunca
+         * yaşıyor ve "bu kanalın kartı yok" cevabını önbelleğe alıyor. Yeni bir
+         * kart yazıldığında o cevap yanlış hâle gelir; tazelemezsek aynı kanal
+         * bir sonraki taramada yeniden yakalanır — düzeltmeye çalıştığımız
+         * hatanın ta kendisi.
+         */
+        storage.seen.noteChannel(event.match.channelId);
         if (runId !== null) {
           storage.observations.record({
             runId,

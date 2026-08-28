@@ -17,6 +17,8 @@ import { videos } from '../schema.js';
 export class SqliteSeenRepo implements SeenRepo {
   private readonly cache = new Set<string>();
   private readonly misses = new Set<string>();
+  private readonly channelHits = new Set<string>();
+  private readonly channelMisses = new Set<string>();
 
   constructor(private readonly db: Db) {}
 
@@ -38,6 +40,35 @@ export class SqliteSeenRepo implements SeenRepo {
     }
     this.cache.add(videoId);
     return true;
+  }
+
+  /**
+   * Kanal düzeyi kontrol. Aynı önbellek deseni: sıcak yol, ama kanal sayısı
+   * video sayısından çok daha küçük olduğu için negatif önbellek yeterli.
+   */
+  async hasChannel(channelId: string): Promise<boolean> {
+    if (this.channelHits.has(channelId)) return true;
+    if (this.channelMisses.has(channelId)) return false;
+
+    const row = this.db
+      .select({ channelId: videos.channelId })
+      .from(videos)
+      .where(eq(videos.channelId, channelId))
+      .get();
+
+    if (row === undefined) {
+      if (this.channelMisses.size > 20_000) this.channelMisses.clear();
+      this.channelMisses.add(channelId);
+      return false;
+    }
+    this.channelHits.add(channelId);
+    return true;
+  }
+
+  /** Yeni bir kart yazıldığında kanal önbelleği de tazelenmeli. */
+  noteChannel(channelId: string): void {
+    this.channelHits.add(channelId);
+    this.channelMisses.delete(channelId);
   }
 
   async add(videoId: string): Promise<void> {

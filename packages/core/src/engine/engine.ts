@@ -932,6 +932,21 @@ export class CrawlerEngine {
     if (this.evaluatedChannels.has(channelId)) return 'enqueue';
 
     /*
+     * Aynı kural taramalar ARASINDA da geçerli.
+     *
+     * `evaluatedChannels` yalnızca tek taramayı kapsıyordu; canlı veride aynı
+     * kanal her turda farklı bir temsilci videoyla yeniden yakalandı ve havuz
+     * kopyalarla doldu (bir kanal 22 kart). Kontrol kanal isteğinden ÖNCE
+     * olduğu için tekrar artık bedava; kart yine kuyruğa giriyor, çünkü
+     * yükselen bir kanalın komşuları hâlâ iyi kenarlar.
+     */
+    if (await this.deps.seen.hasChannel(channelId)) {
+      this.evaluatedChannels.add(channelId);
+      this.rejectCard(card, 'channel_cache', 'channel_already_pooled');
+      return 'enqueue';
+    }
+
+    /*
      * Bilinen yaş, TEK BİR İSTEK HARCANMADAN uygulanır.
      *
      * `joined_at` kalıcı ve değişmez bir veri; bir kez öğrenilen kanalın yaşı

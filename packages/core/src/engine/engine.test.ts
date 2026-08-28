@@ -715,6 +715,52 @@ describe('CrawlerEngine — kanal modu', () => {
     expect(matchesOf(events)).toHaveLength(1);
   });
 
+  it('kanalın kartı ZATEN havuzdaysa yeniden yakalanmaz — istek de harcanmaz', async () => {
+    /*
+     * "Kanal başına tek kart" kuralı taramalar ARASINDA da geçerli olmalı.
+     * Canlı veride aynı kanal her turda farklı bir temsilci videoyla yeniden
+     * yakalandı ve havuz kopyalarla doldu (bir kanal 22 kart), üstelik her
+     * kopya bir anlık görüntü + Hakkında isteği harcadı.
+     */
+    const seen = new MemorySeenRepo([], [RISING]);
+    // Tohum da RISING: taramada başka kanal olmasın ki istek sayımı bu kanalı
+    // ölçsün (BIG tohumu kendi anlık görüntüsünü çekerdi).
+    const { engine, events, gateway } = harness(
+      channelScenario(NOW - 120 * DAY, {
+        searchFeed: {
+          '*': [
+            makeCard({
+              videoId: 'seed1',
+              channelId: RISING,
+              viewsApprox: 90_000,
+              publishedAgeDays: 2,
+            }),
+          ],
+        },
+        edges: { seed1: [] },
+      }),
+      seen,
+    );
+    await engine.start('run1', channelConfig());
+
+    expect(matchesOf(events)).toHaveLength(0);
+    const skip = skipsOf(events).find((s) => s.reason === 'channel_already_pooled');
+    expect(skip?.stage).toBe('channel_cache');
+    // Bedava: ne anlık görüntü ne Hakkında.
+    expect(gateway.channelCalls).toBe(0);
+    expect(gateway.aboutCalls).toBe(0);
+  });
+
+  it('havuzda kartı olan kanalın üstünden YÜRÜMEYE devam edilir', async () => {
+    // Yükselen bir kanalın komşuları hâlâ iyi kenarlar; eleme yalnızca
+    // yakalamayı engelliyor, grafı kapatmıyor.
+    const seen = new MemorySeenRepo([], [RISING]);
+    const { engine, gateway } = harness(channelScenario(), seen);
+    await engine.start('run1', channelConfig());
+
+    expect(gateway.watchNextCalls).toBeGreaterThan(0);
+  });
+
   it('MEDYAN izlenme eşiğin altındaysa elenir — tek patlayan video kurtarmaz', async () => {
     /*
      * Tek videosu 90B, kalan beşi 500. Maksimuma baksaydık bu kanal geçerdi;

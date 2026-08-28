@@ -129,6 +129,15 @@ export const SkipReasonSchema = z.enum([
   /** Kanalın istikrarını ölçecek kadar yüklemesi yok. */
   'channel_too_few_uploads',
   /**
+   * Bu kanalın kartı havuzda ZATEN var (önceki bir taramadan).
+   *
+   * "Kanal başına tek kart" kuralı taramalar arasında da geçerli: aynı kanal
+   * her turda farklı bir temsilci videoyla yeniden yakalanıyor ve havuz
+   * kopyalarla doluyordu. Eleme kanal isteğinden ÖNCE yapılıyor, yani tekrar
+   * artık bedava.
+   */
+  'channel_already_pooled',
+  /**
    * ARTIK ÜRETİLMİYOR — geçmiş kayıtlar için duruyor.
    *
    * Tek konuya kilitlenmiş kanallar bir süre bu kodla ELENDİ. Canlı ölçümde

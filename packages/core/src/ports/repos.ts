@@ -73,6 +73,19 @@ export interface ChannelCacheRepo {
  */
 export interface SeenRepo {
   has(videoId: string): Promise<boolean>;
+  /**
+   * Bu kanaldan daha önce BİR KART havuza girdi mi?
+   *
+   * Kanal modunun "kanal başına tek kart" kuralı taramalar ARASINDA da
+   * geçerli olmalı. Motor içindeki `evaluatedChannels` yalnızca tek taramayı
+   * kapsıyordu; canlı veride sonuç şu oldu: aynı kanal her turda farklı bir
+   * temsilci videoyla yeniden yakalandı ve havuz kopyalarla doldu (bir kanal
+   * 22 kart). Üstelik her kopya bir anlık görüntü + Hakkında isteği harcadı.
+   *
+   * Çöpe atılmış kartlar da "girdi" sayılır: kullanıcı o kanalı zaten
+   * istemediğini söylemiş demektir.
+   */
+  hasChannel(channelId: string): Promise<boolean>;
   add(videoId: string, runId: string): Promise<void>;
 }
 

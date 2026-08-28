@@ -210,13 +210,20 @@ export class MemoryChannelCache implements ChannelCacheRepo {
 
 export class MemorySeenRepo implements SeenRepo {
   readonly ids = new Set<string>();
+  /** Havuza kart vermiş kanallar — taramalar arası tekrarı önleyen bilgi. */
+  readonly channelIds = new Set<string>();
 
-  constructor(initial: readonly string[] = []) {
+  constructor(initial: readonly string[] = [], initialChannels: readonly string[] = []) {
     for (const id of initial) this.ids.add(id);
+    for (const id of initialChannels) this.channelIds.add(id);
   }
 
   async has(videoId: string): Promise<boolean> {
     return this.ids.has(videoId);
+  }
+
+  async hasChannel(channelId: string): Promise<boolean> {
+    return this.channelIds.has(channelId);
   }
 
   async add(videoId: string): Promise<void> {
