@@ -1,4 +1,4 @@
-import { and, lt, ne, notInArray, sql } from 'drizzle-orm';
+import { and, isNotNull, lt, ne, notInArray, sql } from 'drizzle-orm';
 import type { Db } from './client.js';
 import { channels, observations, videos } from './schema.js';
 
@@ -88,6 +88,38 @@ export function pruneArchive(db: Db, now: number, options: PruneOptions = {}): M
 
   db.run(sql`PRAGMA optimize`);
   return { observationsDeleted, channelsDeleted, optimized: true };
+}
+
+/**
+ * BAYAT anlık görüntüleri boşaltır — silme değil, ölü ağırlık atma.
+ *
+ * `channels.uploads_json` veritabanının en büyük kalemi (canlı ölçümde 108
+ * MB'ın 55 MB'ı) ve içeriğinin çoğu ARTIK KULLANILMIYOR: anlık görüntü 6
+ * saatte bayatlıyor, bayat olan asla okunmuyor, yeniden çekiliyor. Yani bu
+ * baytlar hiçbir karara girmiyor.
+ *
+ * Dosyanın "veri silinmez" ilkesiyle çelişmiyor: kalıcı olan ve kararları
+ * taşıyan alanlar (`joined_at`, `country`, `verdict`, abone sayısı) DOKUNULMADAN
+ * kalıyor. Atılan tek şey, bir sonraki istekte zaten yenisi gelecek olan
+ * geçici liste.
+ *
+ * Yine de otomatik DEĞİL: kullanıcı açıkça çağırır. Eski listeler araştırma
+ * için değerli olabilir ("üç ay önce bu kanalın videoları ne alıyordu?").
+ */
+export function pruneStaleSnapshots(db: Db, now: number, olderThanMs: number): number {
+  return db
+    .update(channels)
+    .set({ uploadsJson: null })
+    .where(
+      and(
+        lt(channels.snapshotFetchedAt, now - olderThanMs),
+        isNotNull(channels.uploadsJson),
+        // Havuza kart vermiş kanalların listesi kalsın: kartın makbuzu onlardan
+        // okunuyor ve kullanıcı sonradan "bu kanal neden geldi?" diye sorabilir.
+        notInArray(channels.channelId, db.select({ channelId: videos.channelId }).from(videos)),
+      ),
+    )
+    .run().changes;
 }
 
 export function shouldRunMaintenance(lastRun: string | null, now: number): boolean {

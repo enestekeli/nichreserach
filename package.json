@@ -15,7 +15,8 @@
     "test": "vitest run",
     "verify": "pnpm lint && pnpm typecheck && pnpm test",
     "dev:all": "pnpm --parallel --filter @hype/server --filter @hype/web dev",
-    "forever": "tsx apps/server/tools/forever.mts"
+    "forever": "tsx apps/server/tools/forever.mts",
+    "compact-db": "tsx apps/server/tools/compact-db.mts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.7",
