@@ -17,7 +17,8 @@
     "dev:all": "pnpm --parallel --filter @hype/server --filter @hype/web dev",
     "forever": "tsx apps/server/tools/forever.mts",
     "compact-db": "tsx apps/server/tools/compact-db.mts",
-    "dedupe-pool": "tsx apps/server/tools/dedupe-pool.mts"
+    "dedupe-pool": "tsx apps/server/tools/dedupe-pool.mts",
+    "prune-pool": "tsx apps/server/tools/prune-pool.mts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.7",
