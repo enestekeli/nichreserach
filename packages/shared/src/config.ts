@@ -186,6 +186,28 @@ export const FACELESS_DEFAULT_EXCLUDES = [
   'daily update',
   'headlines',
   'bulletin',
+  /*
+   * FİLM / DİZİ / DRAMA — ayrı bir grup, ayrı bir sebep.
+   *
+   * Film özeti ve drama kanalları iki kapıdan da geçiyor (yeni + çok
+   * izleniyor) ve çarpanları çok yüksek çıkıyor, ama aranan format değiller.
+   * Canlı ölçümde havuzdaki 131 kartın 22’si bu gruptandı; başlıkları
+   * "Full African Movie", "Movie Explained in Hindi", "Full Bible Movie"
+   * gibi kendini açıkça söylüyor, o yüzden başlık/kanal adı eşleşmesi
+   * yeterli. 22 kartın hiçbiri yanlış pozitif değildi.
+   *
+   * Bu bir DİL meselesi değil tür meselesi: aynı liste Türkçe "dizi" ile
+   * İngilizce "movie" kanalını aynı sebeple eliyor.
+   */
+  'dizi',
+  'film',
+  'movie',
+  'drama',
+  'trailer',
+  'fragman',
+  'sinema',
+  'netflix',
+  'recap',
 ] as const;
 
 /** Bilinmeyen dil için İngilizceye düşer — uydurma terim üretilmez. */
@@ -211,9 +233,15 @@ export function defaultFacelessChannelSeedQueries(language: string | null | unde
   return [...expanded];
 }
 
+/*
+ * Üst sınır 30 -> 60: varsayılan yasak listesi kendisi 31 terime çıktı (format
+ * dışı türler + haber + film/dizi) ve eski sınır artık ürünün KENDİ
+ * varsayılanını reddediyordu. Sınır bir kullanıcı koruması olarak duruyor,
+ * ürünün önünde bir engel olarak değil.
+ */
 const TopicTermsSchema = z
   .array(z.string().trim().min(2).max(80))
-  .max(30)
+  .max(60)
   .transform((terms) => [...new Set(terms.map((term) => term.trim()).filter(Boolean))]);
 
 /**
