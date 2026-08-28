@@ -69,7 +69,29 @@ export function checkCountry(
   return wanted.some((candidate) => sameCountry(country, candidate)) ? 'accepted' : 'mismatch';
 }
 
+/**
+ * Kanalın ülkesi YASAK listesinde mi?
+ *
+ * `checkCountry`'nin aynası değil, TERSİ: orada "yalnızca bunlar" deniyor,
+ * burada "bunlar hariç". İkisi ayrı sorular ve aynı anda açık olabilirler —
+ * "Avrupa kanalları istiyorum ama Rusya hariç" meşru bir istek.
+ *
+ * Ülkesi BİLİNMEYEN kanal asla yasaklanmaz: yasak listesi bir kanıt gerektirir.
+ * Bilinmeyeni elemek istiyorsan `allowUnknownCountry` bunun için var.
+ */
+export function isCountryExcluded(
+  country: string | null,
+  excluded: readonly string[] | null,
+): boolean {
+  if (excluded === null || excluded.length === 0) return false;
+  if (country === null || country.trim().length === 0) return false;
+  return excluded.some((candidate) => sameCountry(country, candidate));
+}
+
 /** Ülke filtresi açık mı? Kapalıysa hiç istek harcanmaz. */
-export function countryFilterActive(wanted: readonly string[] | null): boolean {
-  return wanted !== null && wanted.length > 0;
+export function countryFilterActive(
+  wanted: readonly string[] | null,
+  excluded: readonly string[] | null = null,
+): boolean {
+  return (wanted !== null && wanted.length > 0) || (excluded !== null && excluded.length > 0);
 }

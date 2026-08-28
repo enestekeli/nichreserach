@@ -4,6 +4,7 @@ import {
   CHANNEL_RADAR_DEFAULT_CONFIG,
   CrawlConfigSchema,
   DEFAULT_CRAWL_CONFIG,
+  FACELESS_DEFAULT_EXCLUDES,
 } from './config.js';
 
 describe('CrawlConfigSchema', () => {
@@ -146,8 +147,15 @@ describe('CrawlConfigSchema', () => {
     expect(CHANNEL_RADAR_DEFAULT_CONFIG.mode).toBe('channel');
     expect(CHANNEL_RADAR_DEFAULT_CONFIG.maxDepth).toBe(2);
     expect(CHANNEL_RADAR_DEFAULT_CONFIG.maxChannelAgeDays).toBe(90);
+    expect(CHANNEL_RADAR_DEFAULT_CONFIG.minViews).toBeNull();
+    expect(CHANNEL_RADAR_DEFAULT_CONFIG.minVpd).toBeNull();
+    expect(CHANNEL_RADAR_DEFAULT_CONFIG.minVideoAgeHours).toBeNull();
     expect(CHANNEL_RADAR_DEFAULT_CONFIG.minSubs).toBeNull();
-    expect(CHANNEL_RADAR_DEFAULT_CONFIG.maxSubs).toBeNull();
+    // Olabilirlik kapısı: 90 günde 500 binden fazla abone toplanmıyor. Devleri
+    // anlık görüntü gelir gelmez eler, "Hakkında" isteğini harcatmaz.
+    expect(CHANNEL_RADAR_DEFAULT_CONFIG.maxSubs).toBe(500_000);
+    // Tek konu İŞARETİ (eleme değil) varsayılan olarak açık.
+    expect(CHANNEL_RADAR_DEFAULT_CONFIG.subjectFocusFlagRatio).toBe(0.7);
     expect(CHANNEL_RADAR_DEFAULT_CONFIG.topicExcludeTerms).toContain('müzik');
     expect(CHANNEL_RADAR_DEFAULT_CONFIG.topicExcludeTerms).toContain('vlog');
     expect(CHANNEL_RADAR_DEFAULT_CONFIG.seedQueries).toContain('business documentary');
@@ -161,5 +169,36 @@ describe('CrawlConfigSchema', () => {
     const tr = CrawlConfigSchema.parse({ mode: 'channel', crawlLanguages: ['tr'] });
     expect(tr.seedQueries).toContain('tarih anlatımı');
     expect(tr.seedQueries).not.toContain('gezi vlog');
+    expect(tr.seedQueries).toHaveLength(30);
+
+    const de = CrawlConfigSchema.parse({ mode: 'channel', crawlLanguages: ['de'] });
+    expect(de.seedQueries).toContain('wirtschaft dokumentation');
+    expect(de.seedQueries).toHaveLength(30);
+  });
+
+  it('açık kalmış eski kanal radarı formunu yeni keşif ayarlarına yükseltir', () => {
+    const migrated = CrawlConfigSchema.parse({
+      mode: 'channel',
+      crawlLanguages: ['de'],
+      seedQueries: [
+        'wirtschaft dokumentation',
+        'geschichte erklärt',
+        'mysteriöse geschichten',
+        'wissenschaft dokumentation',
+        'technik erklärt',
+        'finanzen erklärt',
+      ],
+      topicExcludeTerms: ['music', 'müzik', 'musik', 'remix', 'karaoke'],
+      minViews: 10_000,
+      minVpd: 500,
+      minVideoAgeHours: 18,
+    });
+
+    expect(migrated.seedQueries).toHaveLength(30);
+    expect(migrated.topicIncludeTerms).toEqual([]);
+    expect(migrated.topicExcludeTerms).toEqual([...FACELESS_DEFAULT_EXCLUDES]);
+    expect(migrated.minViews).toBeNull();
+    expect(migrated.minVpd).toBeNull();
+    expect(migrated.minVideoAgeHours).toBeNull();
   });
 });

@@ -51,12 +51,23 @@ export class InnertubeGateway implements YouTubeGateway {
       // youtubei.js 17.2.0 yalnızca relevance/popularity değerlerini
       // modelliyor; YouTube'un upload-date (2) enum'u tipte eksik. Ham /search
       // isteği aynı protobuf filtresini güvenli biçimde uygulamamızı sağlıyor.
-      const response = await yt.actions.execute('/search', {
+      const newestResponse = await yt.actions.execute('/search', {
         query,
         params: NEWEST_WEEKLY_VIDEO_SEARCH_PARAMS,
       });
-      const results = new YT.Search(yt.actions, response);
-      return normalizeNodes(results.videos as unknown as Helpers.YTNode[]);
+      const popularResponse = await yt.actions.execute('/search', {
+        query,
+        params: POPULAR_WEEKLY_VIDEO_SEARCH_PARAMS,
+      });
+      const newest = new YT.Search(yt.actions, newestResponse);
+      const popular = new YT.Search(yt.actions, popularResponse);
+      const cards = normalizeNodes([
+        ...(newest.videos as unknown as Helpers.YTNode[]),
+        ...(popular.videos as unknown as Helpers.YTNode[]),
+      ]);
+
+      // İki sıralama aynı videoyu gösterebilir; tarama bütçesini iki kez yemez.
+      return [...new Map(cards.map((card) => [card.videoId, card])).values()];
     });
   }
 
@@ -121,12 +132,15 @@ export class InnertubeGateway implements YouTubeGateway {
       const raw = about as unknown as {
         country?: unknown;
         joined_date?: unknown;
-        metadata?: { country?: unknown; joined_date?: unknown };
+        description?: unknown;
+        metadata?: { country?: unknown; joined_date?: unknown; description?: unknown };
       };
 
       const country = textOf(raw.country ?? raw.metadata?.country);
       const joined = textOf(raw.joined_date ?? raw.metadata?.joined_date);
-      return { country, joinedAtMs: parseJoinedDate(joined) };
+      // Açıklama aynı yanıtta: ek istek yok. Okunamazsa null — uydurulmaz.
+      const description = textOf(raw.description ?? raw.metadata?.description);
+      return { country, joinedAtMs: parseJoinedDate(joined), description };
     });
   }
 
@@ -177,6 +191,8 @@ export class InnertubeGateway implements YouTubeGateway {
  * prioritize=UPLOAD_DATE(2), uploadDate=WEEK(3), type=VIDEO(1).
  */
 export const NEWEST_WEEKLY_VIDEO_SEARCH_PARAMS = encodeURIComponent('CAISBAgDEAE=');
+/** prioritize=POPULARITY(3), uploadDate=WEEK(3), type=VIDEO(1). */
+export const POPULAR_WEEKLY_VIDEO_SEARCH_PARAMS = encodeURIComponent('CAMSBAgDEAE=');
 
 /**
  * youtubei.js metin alanları iki biçimde geliyor: düz string ya da `{ text }`

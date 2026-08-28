@@ -1,7 +1,7 @@
 import type { ChannelSnapshot, RawVideoCard } from '@hype/shared';
 import { describe, expect, it } from 'vitest';
 import { makeCard, makeSnapshot } from '../testing/factories.js';
-import { channelScoreValue, scoreChannel } from './channel-score.js';
+import { channelScoreValue, provenMinChannelAgeDays, scoreChannel } from './channel-score.js';
 
 const config = { minChannelUploads: 4 };
 
@@ -156,5 +156,35 @@ describe('gizli abone', () => {
   it('abone biliniyorsa çarpan medyan VSR’dir', () => {
     const score = scored(channel([50_000, 50_000, 50_000, 50_000], { subsApprox: 5000 }));
     expect(channelScoreValue(score)).toBeCloseTo(10, 5);
+  });
+});
+
+describe('anlık görüntüden yaş kanıtı', () => {
+  it('en eski yüklemenin yaşını döndürür — kanalın yaşının ALT SINIRI', () => {
+    const snapshot = makeSnapshot({
+      recentUploads: [
+        makeCard({ videoId: 'a', publishedAgeDays: 3 }),
+        makeCard({ videoId: 'b', publishedAgeDays: 400 }),
+        makeCard({ videoId: 'c', publishedAgeDays: 12 }),
+      ],
+    });
+    expect(provenMinChannelAgeDays(snapshot)).toBe(400);
+  });
+
+  it('Shorts da sayılır — o tarihte kanalın var olduğunu kanıtlıyor', () => {
+    const snapshot = makeSnapshot({
+      recentUploads: [
+        makeCard({ videoId: 'a', publishedAgeDays: 5 }),
+        makeCard({ videoId: 's', kind: 'short', publishedAgeDays: 300 }),
+      ],
+    });
+    expect(provenMinChannelAgeDays(snapshot)).toBe(300);
+  });
+
+  it('yaş okunamıyorsa null — kanıt yoksa uydurulmaz', () => {
+    const snapshot = makeSnapshot({
+      recentUploads: [makeCard({ videoId: 'a', publishedAgeDays: null })],
+    });
+    expect(provenMinChannelAgeDays(snapshot)).toBeNull();
   });
 });

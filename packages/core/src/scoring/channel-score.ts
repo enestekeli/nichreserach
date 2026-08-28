@@ -133,6 +133,31 @@ export function scoreChannel(
 }
 
 /**
+ * Kanalın EN AZ kaç günlük olduğunun anlık görüntüden çıkan kanıtı.
+ *
+ * Bir video, kanalı kurulmadan yüklenemez: en eski yüklemenin yaşı, kanalın
+ * yaşının ALT SINIRIDIR. Bu yüzden yalnızca ELEME yönünde kullanılabilir —
+ * "en eski yükleme 200 günlük" kanalın 90 günden eski olduğunu kanıtlar, ama
+ * "hepsi 5 günlük" kanalın genç olduğunu kanıtlamaz (yalnızca ilk sayfayı,
+ * ~30 videoyu görüyoruz; çok yükleyen eski bir kanal da tamamen genç videolarla
+ * görünür). Kabul kararı bu yüzden hâlâ `getAbout`'un kuruluş tarihine bağlı.
+ *
+ * Tamamen bedava: yüklemeler anlık görüntüyle zaten geldi. Canlı veride 378
+ * kanal üzerinde ölçüldü — yaşlı kanalların %63'ü "Hakkında" isteği harcanmadan
+ * bu kanıtla eleniyor.
+ *
+ * Yükleme türü ELENMEZ: bir Short da o tarihte kanalın var olduğunu kanıtlar.
+ */
+export function provenMinChannelAgeDays(snapshot: ChannelSnapshot): number | null {
+  let oldest: number | null = null;
+  for (const upload of snapshot.recentUploads) {
+    if (!isFiniteNumber(upload.publishedAgeDays)) continue;
+    if (oldest === null || upload.publishedAgeDays > oldest) oldest = upload.publishedAgeDays;
+  }
+  return oldest;
+}
+
+/**
  * Kartta ve depoda kullanılacak kanal çarpanı.
  *
  * Abone gizliyse medyan VSR hesaplanamıyor ama bir değer yazmak zorundayız:

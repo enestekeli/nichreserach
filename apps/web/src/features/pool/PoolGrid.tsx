@@ -85,6 +85,32 @@ export function PoolGrid({ onToast }: { onToast: (message: string) => void }) {
       [discardLocally, restoreLocally, onToast],
     ),
 
+    onBlockChannel: useCallback(
+      (item: PoolItem) => {
+        /*
+         * Kanalın havuzdaki bütün kartları gider, ileride de gelmez. Geri
+         * alınamayan bir karar olduğu için onay soruluyor — çöp kutusunun
+         * aksine bu kalıcı bir verdikt yazıyor.
+         */
+        const channelId = item.channelId;
+        // Kanal kimliği okunamamış eski kayıtlar var; engelleyecek bir şey yok.
+        if (channelId === null || channelId.length === 0) {
+          onToast('Bu kartta kanal kimliği yok, engellenemiyor');
+          return;
+        }
+        const name = item.channelName ?? 'bu kanal';
+        if (
+          !window.confirm(`${name} kalıcı olarak engellensin mi? Bir daha hiçbir taramada gelmez.`)
+        )
+          return;
+        api
+          .blockChannel(channelId)
+          .then(() => onToast(`${name} engellendi`))
+          .catch(() => onToast('Kanal engellenemedi'));
+      },
+      [onToast],
+    ),
+
     onExport: useCallback(
       (videoId: string) => {
         setBusy(videoId);

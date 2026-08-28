@@ -19,6 +19,7 @@ const REASON_TEXT: Record<LowConfidenceReason, string> = {
   few_uploads: 'kanalın istikrarı az sayıda videodan okundu',
   subs_hidden: 'kanal abone sayısını gizliyor, "izlenme > abone" ölçülemedi',
   age_unknown: 'kanalın kuruluş tarihi okunamadı',
+  single_subject: 'başlıklar tek terimin etrafında toplanmış — tek olay kanalı olabilir',
 };
 
 /**

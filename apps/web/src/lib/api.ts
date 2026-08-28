@@ -77,6 +77,9 @@ export const api = {
 
   discard: (videoId: string) =>
     request<{ ok: true }>(`/api/videos/${videoId}/discard`, { method: 'POST' }),
+  /** Kanalı KALICI engelle: bir daha yakalanmaz, tek istek bile harcamaz. */
+  blockChannel: (channelId: string) =>
+    request<{ ok: true }>(`/api/channels/${channelId}/block`, { method: 'POST' }),
   restore: (videoId: string) =>
     request<{ ok: true }>(`/api/videos/${videoId}/restore`, { method: 'POST' }),
   reseed: (videoId: string) =>

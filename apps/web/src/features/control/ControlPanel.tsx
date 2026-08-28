@@ -1,6 +1,8 @@
 import {
+  CHANNEL_RADAR_DEFAULT_CONFIG,
   CRAWL_LANGUAGES,
   CrawlConfigSchema,
+  FACELESS_DEFAULT_EXCLUDES,
   languageForRegion,
   type Preset,
   REGIONS,
@@ -84,7 +86,9 @@ export function ControlPanel({ onToast }: { onToast: (message: string) => void }
         minChannelMedianViews: 10_000,
         minChannelUploads: 4,
         minSubs: null,
-        maxSubs: null,
+        // Tavan sunucu varsayılanından gelir: olabilirlik kapısı (500B), kalite
+        // eşiği değil. Alt sınır kapalı kalır — küçük kanal aranan şeyin kendisi.
+        maxSubs: CHANNEL_RADAR_DEFAULT_CONFIG.maxSubs,
         maxVideoAgeDays: 60,
         seedQueries: [],
         topicIncludeTerms: [],
@@ -135,7 +139,7 @@ export function ControlPanel({ onToast }: { onToast: (message: string) => void }
       mode: 'channel',
       maxChannelAgeDays: days,
       minSubs: null,
-      maxSubs: null,
+      maxSubs: CHANNEL_RADAR_DEFAULT_CONFIG.maxSubs,
     });
   };
   const setMarket = (language: string): void => {
@@ -145,6 +149,12 @@ export function ControlPanel({ onToast }: { onToast: (message: string) => void }
       ...draft,
       crawlLanguages: language === '' ? null : [language],
       region: language === '' ? null : region,
+      seedQueries: [],
+      maxDepth: 2,
+      topicExcludeTerms: [...FACELESS_DEFAULT_EXCLUDES],
+      minViews: null,
+      minVpd: null,
+      minVideoAgeHours: null,
     });
   };
   /** Kapatılabilir sınırlar null taşıyabilir. */
@@ -253,16 +263,26 @@ export function ControlPanel({ onToast }: { onToast: (message: string) => void }
                 onChange={(event) => {
                   const mode = event.target.value;
                   /*
-                   * Kanal avında abone aralığı varsayılan olarak KAPANIR. Aranan
-                   * şey "kısa sürede açılmış ama çok izlenen kanal"; böyle bir
-                   * kanalın abone sayısı tanımı gereği öngörülemez — üst sınır tam
-                   * da bulmak istediğimiz kanalı eler. İstek de tasarruf etmiyor:
-                   * abone, kanal zaten çekildikten sonra bakılan bir alan.
+                   * Kanal avında ALT sınır kapanır: aranan şey "kısa sürede
+                   * açılmış ama çok izlenen kanal" ve böyle bir kanalın abone
+                   * sayısı tanımı gereği küçük — taban tam da bulmak
+                   * istediğimizi elerdi.
+                   *
+                   * ÜST sınır ise kalır ve bir kalite eşiği değil, olabilirlik
+                   * kapısıdır: 90 günde 500 binden fazla abone toplanmıyor.
+                   * Artık istek de tasarruf ediyor — abone kapısı "Hakkında"
+                   * isteğinden ÖNCE çalışıyor, yani devler o isteği harcatmadan
+                   * eleniyor.
                    */
                   setSelectedPreset(null);
                   setDraft(
                     mode === 'channel'
-                      ? { ...draft, mode, minSubs: null, maxSubs: null }
+                      ? {
+                          ...draft,
+                          mode,
+                          minSubs: null,
+                          maxSubs: CHANNEL_RADAR_DEFAULT_CONFIG.maxSubs,
+                        }
                       : { ...draft, mode },
                   );
                 }}
@@ -442,6 +462,28 @@ export function ControlPanel({ onToast }: { onToast: (message: string) => void }
                   <option key={c} value={c} />
                 ))}
               </datalist>
+            </Field>
+
+            <Field
+              label="Yasak ülke"
+              hint="bu ülkeler ASLA gelmez"
+              help="Bu ülkelerdeki kanallar listeye giremez. Üstteki alanın tersi ve ondan bağımsız: 'ülke fark etmez ama şurası çıkmasın' ancak böyle ifade edilebilir. Ülkesi bilinmeyen kanal yasaklanmaz — yasak bir kanıt ister. Ek istek maliyeti yok, ülke zaten kanal yaşıyla aynı yanıttan geliyor."
+              error={errors.excludeCountries}
+            >
+              <input
+                disabled={locked}
+                list="ulke-onerileri"
+                value={((draft.excludeCountries as string[] | null) ?? []).join(', ')}
+                onChange={(event) => {
+                  const list = event.target.value
+                    .split(',')
+                    .map((v) => v.trim())
+                    .filter((v) => v.length > 0);
+                  set('excludeCountries', list.length > 0 ? list : null);
+                }}
+                placeholder="örn. India"
+                className="w-full rounded border border-line bg-bg px-2 py-1.5 text-[13px] outline-none focus:border-accent disabled:opacity-50"
+              />
             </Field>
 
             {(draft.countries as string[] | null) !== null && (
@@ -867,6 +909,31 @@ function ChannelModeFields({
       </div>
 
       {/*
+        Bu bir kapı DEĞİL: yaş ve izlenme "aradığımız kanal mı" diye sorar ve
+        eler; bu ise "kanal bir format mı yoksa tek seferlik bir dalga mı" diye
+        sorar ve yalnızca etiket koyar. İsabet oranı için verilen kararın aynısı
+        — ölçüm yeterince keskin olmadığında karar kullanıcının olmalı.
+      */}
+      <Field
+        label="Tek konu işareti"
+        hint="eleme değil, etiket"
+        help="Kanalın başlıklarında en sık geçen terim bu oranı aşarsa kart 'tek konu' diye İŞARETLENİR — elenmez. Tek bir güncel olayın üstüne binen kanallar yeni ve çok izlenen görünür ama bir format değil, bir dalgadır. Ölçüm bunları buluyor ama tür kelimelerini ('factory', 'thriller') de aynı orana çıkarıyor, o yüzden karar sende: kapı olarak isabeti 3/7 ölçüldü, işaret olarak hiçbir kanal kaybolmuyor."
+        error={errors.subjectFocusFlagRatio}
+      >
+        <NumberInput
+          disabled={locked}
+          min={10}
+          max={100}
+          step={5}
+          value={Math.round(num('subjectFocusFlagRatio') * 100)}
+          onChange={(e) => set('subjectFocusFlagRatio', Number(e.target.value) / 100)}
+        />
+        <span className="mt-0.5 block text-[10px] text-muted">
+          % · aranan kanallar %18–63 bandında ölçüldü
+        </span>
+      </Field>
+
+      {/*
         Aşağıdakiler eşik değil, ölçüm zemini: kaç videoya bakılacağı ve tarihi
         okunamayan kanalların ne olacağı. Ayrı durmalarının sebebi bu.
       */}
@@ -899,7 +966,9 @@ function DisabledFilterNotice({ draft }: { draft: Record<string, unknown> }) {
     .filter(
       ([key]) =>
         draft[key] === null &&
-        !(draft.mode === 'channel' && (key === 'minSubs' || key === 'maxSubs')),
+        // Kanal avında abone TABANI bilerek kapalı; uyarı vermek gürültü olur.
+        // Tavan ise varsayılan olarak AÇIK — kapatılmışsa uyarı hak edilmiştir.
+        !(draft.mode === 'channel' && key === 'minSubs'),
     )
     .map(([, label]) => label);
 

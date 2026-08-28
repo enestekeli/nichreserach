@@ -18,6 +18,15 @@ export interface ChannelAbout {
   country: string | null;
   /** Kuruluş tarihi (epoch ms). Metin okunamadıysa null — asla tahmin edilmez. */
   joinedAtMs: number | null;
+  /**
+   * Kanalın "Hakkında" açıklaması.
+   *
+   * AYNI YANITTAN geliyor, yani ek istek maliyeti sıfır. Kanalın önünde bir
+   * insan olup olmadığının en dürüst ucuz sinyali burada: sunuculu kanallar
+   * kendilerini birinci tekil şahısla tanıtıyor ("I'm X, welcome to my
+   * channel"), anlatıcılı/faceless kanallar ise formatı anlatıyor.
+   */
+  description: string | null;
 }
 
 /** Yalnızca export zenginleştirmesinde çekilen pahalı alanlar. */

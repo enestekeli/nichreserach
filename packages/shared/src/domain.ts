@@ -114,7 +114,13 @@ export const SkipReasonSchema = z.enum([
   /** Kart hedef nişle eşleşmedi; skorlanmadan elendi. */
   'topic_mismatch',
   /* Kanal modu elemeleri — hepsi KANAL düzeyinde bir karar. */
-  /** Kanal aranan yaştan eski (kuruluş tarihi `getAbout`'tan). */
+  /**
+   * Kanal aranan yaştan eski. Üç kaynaktan biriyle: önbellekteki kuruluş
+   * tarihi (`channel_cache` — bedava), anlık görüntüdeki en eski yüklemenin
+   * kanıtladığı alt sınır (`score` — bedava) ya da `getAbout`'un kuruluş
+   * tarihi (`score` — bir istek). Sebep kodu aynı: eleme aynı kapıdan çıkıyor,
+   * yalnızca maliyeti farklı — hangi aşamada olduğu `stage` alanında.
+   */
   'channel_too_old',
   /** Kuruluş tarihi okunamadı ve `allowUnknownChannelAge` kapalı. */
   'channel_age_unknown',
@@ -122,6 +128,15 @@ export const SkipReasonSchema = z.enum([
   'channel_views_low',
   /** Kanalın istikrarını ölçecek kadar yüklemesi yok. */
   'channel_too_few_uploads',
+  /**
+   * ARTIK ÜRETİLMİYOR — geçmiş kayıtlar için duruyor.
+   *
+   * Tek konuya kilitlenmiş kanallar bir süre bu kodla ELENDİ. Canlı ölçümde
+   * isabeti 3/7 çıktı: "factory", "thriller", "2026" gibi tür ve kalıp
+   * kelimeleri konu sanılıyordu ve aranan kanallar sessizce yok oluyordu.
+   * Ölçüm artık eleme değil, `single_subject` düşük-güven işareti üretiyor.
+   */
+  'channel_single_subject',
   'insufficient_data',
   'parse_error',
 ]);
@@ -165,6 +180,18 @@ export const LowConfidenceReasonSchema = z.enum([
   'subs_hidden',
   /** Kuruluş tarihi okunamadı; kanal yaşı bilinmiyor. */
   'age_unknown',
+  /**
+   * Kanalın başlıkları tek bir terimin etrafında toplanmış.
+   *
+   * ELEME DEĞİL, İŞARET — ve bu bilinçli bir karar. Ölçüm tek bir olayın
+   * üstüne binen kanalları gerçekten buluyor ("nolan" %97) ama tür kelimelerini
+   * de aynı orana çıkarıyor ("factory" %97, "thriller" %97) ve ikisini kelime
+   * sıklığıyla ayırmak mümkün değil. Sert kapı olarak isabeti 3/7 ölçüldü.
+   *
+   * Asimetri kararı verdi: bir tarama 3-5 kart çıkarıyor, yanlış eleme aranan
+   * kanalı SESSİZCE yok ediyor, yanlış işaret ise yalnızca bir etiket.
+   */
+  'single_subject',
 ]);
 export type LowConfidenceReason = z.infer<typeof LowConfidenceReasonSchema>;
 

@@ -13,6 +13,7 @@ import { buildExportEnvelope } from './export-builder.js';
 
 const VideoParams = z.object({ videoId: z.string().min(1) });
 const RunParams = z.object({ runId: z.string().min(1) });
+const ChannelParams = z.object({ channelId: z.string().min(1) });
 const PresetParams = z.object({ id: z.coerce.number().int() });
 
 /**
@@ -130,6 +131,31 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
       if (item === null) return reply.code(404).send({ error: 'not_found', message: 'Video yok' });
       ctx.storage.videos.setStatus(request.params.videoId, 'pooled');
       ctx.broadcastPoolRestore(request.params.videoId);
+      return reply.send({ ok: true });
+    },
+  );
+
+  /*
+   * Kanalı KALICI olarak engelle.
+   *
+   * İki denenmiş otomatik sinyal (açıklama metni, korpus-nadirlik) sunuculu
+   * kanalları anlatıcılı kanallardan ayıramadı — ölçüldü, ikisi de ayırmıyor.
+   * Kullanıcının yargısı ise kesin; sistemin tek eksiği onu HATIRLAMAKTI.
+   *
+   * `blocklisted` verdikti süresiz yazılıyor ve motor bu verdikti kanal
+   * isteğinden ÖNCE okuyor: engellenen kanal bir daha tek istek bile
+   * harcatmıyor. Kanalın havuzdaki bütün kartları da çöpe gidiyor, çünkü aynı
+   * kanal farklı temsilci videolarla defalarca yakalanabiliyor.
+   */
+  r.post(
+    '/api/channels/:channelId/block',
+    { schema: { params: ChannelParams } },
+    async (request, reply) => {
+      const { channelId } = request.params;
+      await ctx.storage.channels.putVerdict(channelId, 'blocklisted', null);
+      for (const videoId of ctx.storage.videos.discardByChannel(channelId)) {
+        ctx.broadcastPoolRemoval(videoId, 'discarded');
+      }
       return reply.send({ ok: true });
     },
   );

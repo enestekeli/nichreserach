@@ -134,6 +134,28 @@ export class SqliteVideoRepo {
       .run();
   }
 
+  /**
+   * Bir kanalın havuzdaki BÜTÜN kartlarını çöpe atar ve etkilenenleri döndürür.
+   *
+   * Kullanıcı "bu kanalı bir daha görmeyeyim" dediğinde tek kart yetmiyor:
+   * aynı kanal farklı temsilci videolarla defalarca yakalanabiliyor. Silme
+   * değil durum değişikliği — satır kalıyor ki video bir daha havuza girmesin.
+   */
+  discardByChannel(channelId: string): string[] {
+    const rows = this.db
+      .select({ videoId: videos.videoId })
+      .from(videos)
+      .where(and(eq(videos.channelId, channelId), eq(videos.status, 'pooled')))
+      .all();
+    if (rows.length === 0) return [];
+    this.db
+      .update(videos)
+      .set({ status: 'discarded', statusChangedAt: this.now() })
+      .where(and(eq(videos.channelId, channelId), eq(videos.status, 'pooled')))
+      .run();
+    return rows.map((row) => row.videoId);
+  }
+
   enrich(videoId: string, patch: EnrichmentPatch): void {
     this.db
       .update(videos)

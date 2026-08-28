@@ -539,6 +539,182 @@ describe('CrawlerEngine — kanal modu', () => {
     expect(skipsOf(events).map((s) => s.reason)).toContain('channel_too_old');
   });
 
+  it('ÖNBELLEKTEKİ kuruluş tarihi HİÇ istek harcamadan eler', async () => {
+    /*
+     * Yaş kalıcı ve değişmez bir veri: bir kez öğrenilen kanal bir daha
+     * satın alınmamalı. Bu kontrol olmadan öneri grafının ısrarla gösterdiği
+     * yaşlı kanallar her taramada baştan çekiliyordu.
+     */
+    const channels = new MemoryChannelCache();
+    await channels.putAbout(RISING, 'Germany', NOW - 730 * DAY);
+
+    const h = harnessWith(
+      channelScenario(NOW - 730 * DAY, {
+        searchFeed: {
+          '*': [
+            makeCard({
+              videoId: 'seed1',
+              channelId: RISING,
+              viewsApprox: 90_000,
+              publishedAgeDays: 2,
+            }),
+          ],
+        },
+        edges: { seed1: [] },
+      }),
+      new MemorySeenRepo(),
+      channels,
+    );
+    await h.engine.start('run1', channelConfig());
+
+    expect(matchesOf(h.events)).toHaveLength(0);
+    const skip = skipsOf(h.events).find((s) => s.reason === 'channel_too_old');
+    expect(skip?.stage).toBe('channel_cache');
+    // Ne anlık görüntü ne de "Hakkında" — eleme tamamen bedava.
+    expect(h.gateway.channelCalls).toBe(0);
+    expect(h.gateway.aboutCalls).toBe(0);
+  });
+
+  it('anlık görüntüdeki ESKİ yükleme, "Hakkında" isteği harcanmadan eler', async () => {
+    /*
+     * Bir video kanal kurulmadan yüklenemez: en eski yüklemenin yaşı kanalın
+     * yaşının alt sınırıdır. Bu sınır eşiği aşıyorsa kanal kesin yaşlıdır.
+     * Yalnızca ELEME yönünde geçerli — burada `joinedAtMs` taze olmasına rağmen
+     * kanal eleniyor, çünkü kanıt aksini söylüyor.
+     */
+    const eskiYuklemeli: ChannelSnapshot = {
+      ...risingChannel,
+      recentUploads: [
+        ...risingChannel.recentUploads,
+        makeCard({
+          videoId: 'r_ancient',
+          channelId: RISING,
+          viewsApprox: 40_000,
+          publishedAgeDays: 400,
+        }),
+      ],
+    };
+    const { engine, events, gateway } = harness(
+      channelScenario(NOW - 30 * DAY, {
+        channels: { [RISING]: eskiYuklemeli, [BIG]: bigChannel },
+      }),
+    );
+    await engine.start('run1', channelConfig());
+
+    expect(matchesOf(events)).toHaveLength(0);
+    expect(skipsOf(events).map((s) => s.reason)).toContain('channel_too_old');
+    expect(gateway.aboutCalls).toBe(0);
+  });
+
+  it('tek konuya kilitlenmiş kanal ELENMEZ, işaretlenir', async () => {
+    /*
+     * Bilinçli tasarım kararı. Ölçüm tek olayın üstüne binen kanalları
+     * gerçekten buluyor ama tür kelimelerini ("factory", "thriller") de aynı
+     * orana çıkarıyor; kapı olarak isabeti 3/7 ölçüldü ve elenenlerin arasında
+     * ARANAN kanallar vardı. Yanlış eleme kanalı sessizce yok ediyor, yanlış
+     * işaret ise yalnızca bir etiket.
+     */
+    const tekKonu: ChannelSnapshot = {
+      ...risingChannel,
+      recentUploads: Array.from({ length: 10 }, (_, i) =>
+        makeCard({
+          videoId: `nolan_${i}`,
+          channelId: RISING,
+          title: `Nolan Wells Update ${i}`,
+          viewsApprox: 90_000 - i * 1000,
+          publishedAgeDays: 6 + i,
+        }),
+      ),
+    };
+    const { engine, events } = harness(
+      channelScenario(NOW - 30 * DAY, { channels: { [RISING]: tekKonu, [BIG]: bigChannel } }),
+    );
+    await engine.start('run1', channelConfig());
+
+    const match = matchesOf(events)[0];
+    expect(match).toBeDefined();
+    expect(match?.channelId).toBe(RISING);
+    expect(match?.lowConfidenceReasons).toContain('single_subject');
+    expect(skipsOf(events).map((s) => s.reason)).not.toContain('channel_single_subject');
+  });
+
+  it('işaret KAPATILABİLİR — null hiçbir kartı damgalamaz', async () => {
+    const tekKonu: ChannelSnapshot = {
+      ...risingChannel,
+      recentUploads: Array.from({ length: 10 }, (_, i) =>
+        makeCard({
+          videoId: `nolan_${i}`,
+          channelId: RISING,
+          title: `Nolan Wells Update ${i}`,
+          viewsApprox: 90_000 - i * 1000,
+          publishedAgeDays: 6 + i,
+        }),
+      ),
+    };
+    const { engine, events } = harness(
+      channelScenario(NOW - 30 * DAY, { channels: { [RISING]: tekKonu, [BIG]: bigChannel } }),
+    );
+    await engine.start('run1', channelConfig({ subjectFocusFlagRatio: null }));
+
+    expect(matchesOf(events)[0]?.lowConfidenceReasons).not.toContain('single_subject');
+  });
+
+  it('konusu çeşitli kanal işaretlenmez', async () => {
+    const cesitli: ChannelSnapshot = {
+      ...risingChannel,
+      recentUploads: [
+        'Roman aqueducts and how they worked',
+        'Deep sea creatures nobody filmed',
+        'The forgotten famine of 1876',
+        'Cold war satellites still in orbit',
+        'Volcanoes that changed migration',
+        'Medieval banking and its collapse',
+        'Antarctic stations through winter',
+        'The invention of the shipping container',
+        'Why the Concorde was retired',
+        'The last steam locomotives',
+      ].map((title, i) =>
+        makeCard({
+          videoId: `var_${i}`,
+          channelId: RISING,
+          title,
+          viewsApprox: 90_000 - i * 1000,
+          publishedAgeDays: 6 + i,
+        }),
+      ),
+    };
+    const { engine, events } = harness(
+      channelScenario(NOW - 30 * DAY, { channels: { [RISING]: cesitli, [BIG]: bigChannel } }),
+    );
+    await engine.start('run1', channelConfig());
+
+    expect(matchesOf(events)[0]?.lowConfidenceReasons).not.toContain('single_subject');
+  });
+
+  it('YASAK ülkedeki kanal elenir — izin listesi boş olsa bile', async () => {
+    /*
+     * `countries`'in aynası değil, tersi: "ülke fark etmez ama Hindistan
+     * çıkmasın" ancak böyle ifade edilebilir; izin listesiyle yazmak dünyanın
+     * geri kalanını tek tek saymak demekti.
+     */
+    const { engine, events } = harness(channelScenario());
+    await engine.start('run1', channelConfig({ excludeCountries: ['Germany'] }));
+
+    expect(matchesOf(events)).toHaveLength(0);
+    expect(skipsOf(events).map((s) => s.reason)).toContain('country_mismatch');
+  });
+
+  it('yasak liste ülkesi BİLİNMEYEN kanalı elemez — yasak kanıt ister', async () => {
+    const { engine, events } = harness(
+      channelScenario(NOW - 30 * DAY, {
+        abouts: { [RISING]: { country: null, joinedAtMs: NOW - 30 * DAY } },
+      }),
+    );
+    await engine.start('run1', channelConfig({ excludeCountries: ['India'] }));
+
+    expect(matchesOf(events)).toHaveLength(1);
+  });
+
   it('MEDYAN izlenme eşiğin altındaysa elenir — tek patlayan video kurtarmaz', async () => {
     /*
      * Tek videosu 90B, kalan beşi 500. Maksimuma baksaydık bu kanal geçerdi;

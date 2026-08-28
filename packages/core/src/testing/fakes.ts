@@ -119,7 +119,12 @@ export class FakeYouTubeGateway implements YouTubeGateway {
   async fetchChannelAbout(channelId: string): Promise<ChannelAbout> {
     this.tick();
     this.aboutCalls += 1;
-    return this.scenario.abouts?.[channelId] ?? { country: null, joinedAtMs: null };
+    const about = this.scenario.abouts?.[channelId];
+    // Açıklama motorun kararlarına girmiyor (ölçüldü, ayırt etmiyor); sahte
+    // gateway de onu taşımıyor.
+    return about === undefined
+      ? { country: null, joinedAtMs: null, description: null }
+      : { ...about, description: null };
   }
 
   async fetchVideoDetails(videoId: string): Promise<VideoDetails> {

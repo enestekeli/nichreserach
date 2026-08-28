@@ -32,12 +32,16 @@ Bu, video avının yapısal olarak göremediği şeydir: her videosu tutan bir k
 medyanı zaten yüksektir, dolayısıyla hiçbir videosu sivrilmez ve kanal 1–2x
 skorlarla elenir.
 
-Modun **iki kapısı** vardır, başka kapı yoktur:
+Modun **iki karar kapısı** vardır:
 
 | Ayar | Varsayılan | Ne sorar |
 |---|---|---|
-| `maxChannelAgeDays` | 180 | Kanal ne kadar yeni? Kuruluş tarihi *Hakkında* sekmesinden okunur. |
+| `maxChannelAgeDays` | 180 (kanal radarı önayarında 90) | Kanal ne kadar yeni? |
 | `minChannelMedianViews` | 10.000 | Videolarının **medyanı** kaç izleniyor? |
+
+Bir de kapı sayılmayacak bir **olabilirlik sınırı** var: `maxSubs` (kanal
+radarında 500.000). Kalite eşiği değil — 90 günde 500 binden fazla abone
+toplanmıyor. Alt sınır kapalıdır; küçük kanal aranan şeyin ta kendisidir.
 
 Bilinçli olarak ikiye indirildi. Önceden bir "isabet oranı" eşiği ve ayrı bir
 "başarı tabanı" da vardı; ikisi de aynı fikrin farklı yüzleriydi ve üç sayının
@@ -56,8 +60,52 @@ gösteriliyor ama hiçbir şeyi elemiyor.
 `minChannelUploads` (varsayılan 4) bir kalite eşiği değil, ölçüm zeminidir: iki
 videosu olan bir kanalın "medyanı" hakkında konuşmak yanıltıcı olur.
 
+### Tek konu işareti — neden kapı değil
+
+Yaş ve medyan kapılarının yapısal olarak göremediği bir yanlış pozitif var: tek
+bir güncel olayın üstüne binen kanallar. Yeni açılmışlar, videoları çok
+izleniyor — ama bir format değil, bir dalga; olay kapanınca izlenme de kapanır.
+Canlı ölçümde yakalanan iki kanalın başlıklarının %97'si ve %75'i tek bir kişinin
+adını taşıyordu.
+
+Ölçüm bunu buluyor: başlıklarda en sık geçen terimin oranı (kanal adındaki
+kelimeler, hashtag'ler, sayılar ve dile ait kelimeler ayıklandıktan sonra).
+Bedava — başlıklar anlık görüntüyle zaten geliyor.
+
+**Ama eleme yapmıyor, işaret koyuyor.** Kapı olarak denendi ve isabeti **3/7**
+çıktı: "factory", "thriller" gibi tür kelimeleri de %97'ye çıkıyor ve bunları
+kelime sıklığıyla konu adlarından ayırmak mümkün değil — semantik bir soru. Elenenler
+arasında aranan kanallar vardı; hatta *Beyond Process TV* elenirken aynı formatı
+paylaşan *Beyond Factory Infinite* yalnızca daha az videosu olduğu için ölçülemeyip
+geçti. Bir tarama 3–5 kart çıkardığı için yanlış eleme, yanlış işaretten çok daha
+pahalı: biri kanalı sessizce yok ediyor, diğeri kartın makbuzuna bir şerh düşüyor.
+
+Aynı karar isabet oranı için de verilmişti; ölçüm yeterince keskin değilse son söz
+kullanıcının olur.
+
+### Yaşın maliyeti — üç kaynak, biri pahalı
+
+Kanal yaşı taramanın en pahalı bilgisiydi: canlı bir ölçümde taranan kartların
+**%56'sı** "çok yaşlı" diye eleniyordu ve her biri istek harcayarak öğreniliyordu.
+Aynı karar artık üç yerden çıkabiliyor, ucuzdan pahalıya:
+
+1. **Önbellekteki kuruluş tarihi — 0 istek.** `joined_at` kalıcı ve değişmez;
+   bir kez öğrenilen kanal bir daha satın alınmaz. Ölçüm: bir taramanın "çok
+   yaşlı" elemelerinin **%65'i** yaşı zaten kayıtlı kanallara aitti.
+2. **Anlık görüntüdeki en eski yükleme — 0 ek istek.** Bir video kanal
+   kurulmadan yüklenemez, yani en eski yüklemenin yaşı kanal yaşının alt
+   sınırıdır. Yalnızca ELEME yönünde geçerli (hepsi tazeyse kanal genç
+   *demek değildir*, sık yükleyen eski bir kanal da öyle görünür). 378 kanalda
+   ölçüldü: yaşlı kanalların **%63'ü** böyle, *Hakkında* isteği harcanmadan
+   eleniyor.
+3. **`getAbout`'un kuruluş tarihi — 1 istek.** Kabul kararı hâlâ yalnızca buradan
+   çıkar; ilk ikisi yalnızca elemek için kullanılır.
+
+Eleme sebebi üçünde de `channel_too_old`; hangisinin çalıştığı olayın `stage`
+alanından okunur (`channel_cache` = bedava, `score` = kanıt ya da istek).
+
 Kanal başına maliyet: en fazla 2 istek (anlık görüntü) + 1 istek (Hakkında,
-yalnızca medyan kapısını geçenler için).
+yalnızca medyan kapısını, abone tavanını ve yaş kanıtını geçenler için).
 
 ## Nasıl çalışıyor
 

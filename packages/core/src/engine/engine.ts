@@ -12,7 +12,7 @@ import type {
 } from '@hype/shared';
 import type { TypedEventBus } from '../events/bus.js';
 import { ThrottleDetector, type ThrottleTrip } from '../health/throttle-detector.js';
-import { checkCountry, countryFilterActive } from '../pipeline/country.js';
+import { checkCountry, countryFilterActive, isCountryExcluded } from '../pipeline/country.js';
 import type { Candidate } from '../pipeline/gates.js';
 import {
   evaluateFreeGates,
@@ -26,10 +26,16 @@ import type { Clock, Sleeper } from '../ports/clock.js';
 import type { ChannelCacheRepo, ChannelVerdict, SeenRepo } from '../ports/repos.js';
 import type { Rng } from '../ports/rng.js';
 import { type ChannelAbout, isGatewayError, type YouTubeGateway } from '../ports/youtube.js';
-import { type ChannelScore, channelScoreValue, scoreChannel } from '../scoring/channel-score.js';
+import {
+  type ChannelScore,
+  channelScoreValue,
+  provenMinChannelAgeDays,
+  scoreChannel,
+} from '../scoring/channel-score.js';
 import { projectViews } from '../scoring/maturity.js';
 import { isFiniteNumber } from '../scoring/robust.js';
 import type { ScoredResult } from '../scoring/score.js';
+import { subjectFocus } from '../scoring/subject-focus.js';
 import { viewsPerDay } from '../scoring/velocity.js';
 import { type BudgetSnapshot, Budgets } from './budgets.js';
 import { DEFAULT_FRONTIER_CAPACITY, Frontier, type FrontierSnapshotEntry } from './frontier.js';
@@ -925,6 +931,29 @@ export class CrawlerEngine {
      */
     if (this.evaluatedChannels.has(channelId)) return 'enqueue';
 
+    /*
+     * Bilinen yaş, TEK BİR İSTEK HARCANMADAN uygulanır.
+     *
+     * `joined_at` kalıcı ve değişmez bir veri; bir kez öğrenilen kanalın yaşı
+     * bir daha asla satın alınmamalı. Bu kontrol olmadan öneri grafının ısrarla
+     * gösterdiği yaşlı kanallar her taramada baştan çekiliyordu: canlı ölçümde
+     * bir taramanın "çok yaşlı" elemelerinin %65'i, yaşı zaten veritabanında
+     * yazılı kanallara aitti.
+     *
+     * Verdikt önbelleğinden AYRI durmak zorunda: yaş bir verdikt değil (kalıcı
+     * yazılsaydı kullanıcı eşiği gevşettiğinde eski karar yapışırdı), bu yüzden
+     * karar burada, her seferinde güncel config'ten türetiliyor.
+     */
+    const cached = await this.deps.channels.get(channelId);
+    if (cached?.joinedAt != null) {
+      const cachedAgeDays = (this.deps.clock.now() - cached.joinedAt) / DAY;
+      if (cachedAgeDays > config.maxChannelAgeDays) {
+        this.evaluatedChannels.add(channelId);
+        this.stats?.recordChannelNegativeHit();
+        return this.rejectCard(card, 'channel_cache', 'channel_too_old');
+      }
+    }
+
     const resolution = await this.resolveChannel(channelId);
     if (resolution.kind === 'budget_exhausted') {
       return this.rejectCard(card, 'channel_fetch', 'channel_budget_exhausted');
@@ -960,12 +989,44 @@ export class CrawlerEngine {
     }
 
     /*
+     * Tek konu yoğunluğu — ELEMEZ, İŞARETLER.
+     *
+     * Ölçüm tek olayın üstüne binen kanalları gerçekten buluyor ama tür
+     * kelimelerini ("factory", "thriller") de aynı orana çıkarıyor; kapı olarak
+     * isabeti 3/7 ölçüldü ve elenenlerin arasında aranan kanallar vardı. Bir
+     * tarama 3-5 kart çıkardığı için yanlış eleme, yanlış işaretten çok daha
+     * pahalı: biri kanalı sessizce yok ediyor, diğeri sadece bir etiket.
+     */
+    const focusReasons: LowConfidenceReason[] = [];
+    if (config.subjectFocusFlagRatio !== null) {
+      const focus = subjectFocus(snapshot);
+      if (focus !== null && focus.ratio > config.subjectFocusFlagRatio) {
+        focusReasons.push('single_subject');
+      }
+    }
+
+    /*
+     * Yaş kapısının BEDAVA yarısı — "Hakkında" isteğinden önce.
+     *
+     * Anlık görüntüdeki en eski yükleme, kanalın yaşının alt sınırıdır (bkz.
+     * `provenMinChannelAgeDays`). Bu sınır eşiği aşıyorsa kanal kesin yaşlıdır
+     * ve isteği hiç atmaya gerek yoktur. Yalnızca ELEME yönünde geçerli; kabul
+     * kararı aşağıdaki gerçek kuruluş tarihine bakmaya devam ediyor.
+     */
+    const provenAgeDays = provenMinChannelAgeDays(snapshot);
+    if (provenAgeDays !== null && provenAgeDays > config.maxChannelAgeDays) {
+      this.evaluatedChannels.add(channelId);
+      return this.rejectCard(card, 'score', 'channel_too_old');
+    }
+
+    /*
      * Yaş kapısı en sonda — TEK ek istek burada harcanıyor ve yalnızca istikrar
-     * eşiğini geçmiş kanallar için. Ülke filtresiyle aynı desen; iki bilgi de
-     * aynı yanıttan geldiği için ülke kapısı ek maliyet getirmiyor.
+     * eşiğini geçmiş, yaşı anlık görüntüden çürütülememiş kanallar için. Ülke
+     * filtresiyle aynı desen; iki bilgi de aynı yanıttan geldiği için ülke
+     * kapısı ek maliyet getirmiyor.
      */
     const about = await this.resolveAbout(channelId, {
-      country: countryFilterActive(config.countries),
+      country: countryFilterActive(config.countries, config.excludeCountries),
       joinedAt: true,
     });
     this.evaluatedChannels.add(channelId);
@@ -987,6 +1048,14 @@ export class CrawlerEngine {
       if (channelAgeDays > config.maxChannelAgeDays) {
         return this.rejectCard(card, 'score', 'channel_too_old');
       }
+    }
+
+    /*
+     * Yasak listesi İZİN listesinden önce: "hiçbiri olmasın" daha kesin bir
+     * ifade ve ikisi aynı anda açık olabilir ("Avrupa istiyorum, Rusya hariç").
+     */
+    if (isCountryExcluded(about.country, config.excludeCountries)) {
+      return this.rejectCard(card, 'score', 'country_mismatch');
     }
 
     if (countryFilterActive(config.countries)) {
@@ -1023,7 +1092,7 @@ export class CrawlerEngine {
     const match = this.buildChannelMatch(representative, score, snapshot, {
       depth,
       channelAgeDays,
-      extraReasons: ageReasons,
+      extraReasons: [...ageReasons, ...focusReasons],
       walk: context,
     });
     this.stats?.recordMatch();
@@ -1258,7 +1327,7 @@ export class CrawlerEngine {
     const hasRequiredCountry = !required.country || cached?.country != null;
     const hasRequiredJoinedAt = !required.joinedAt || cached?.joinedAt != null;
     if (cached !== null && hasRequiredCountry && hasRequiredJoinedAt) {
-      return { country: cached.country, joinedAtMs: cached.joinedAt };
+      return { country: cached.country, joinedAtMs: cached.joinedAt, description: null };
     }
 
     /*
@@ -1267,7 +1336,9 @@ export class CrawlerEngine {
      * ya da ayrıştırıcımız güncellendiğinde kendiliğinden iyileşsin. Maliyeti
      * tarama başına kanal başına tek istek.
      */
-    if (this.aboutFailedChannels.has(channelId)) return { country: null, joinedAtMs: null };
+    if (this.aboutFailedChannels.has(channelId)) {
+      return { country: null, joinedAtMs: null, description: null };
+    }
 
     try {
       const about = await this.deps.gateway.fetchChannelAbout(channelId, this.abort.signal);
@@ -1282,7 +1353,7 @@ export class CrawlerEngine {
       if (isGatewayError(error) && isThrottleSignal(error.kind)) throw error;
       // Öğrenilemedi: bilinmiyor say, kanalı bu yüzden kaybetme.
       this.aboutFailedChannels.add(channelId);
-      return { country: null, joinedAtMs: null };
+      return { country: null, joinedAtMs: null, description: null };
     }
   }
 

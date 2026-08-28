@@ -12,6 +12,7 @@ import { HypeBadge } from './HypeBadge.js';
 
 export interface CardActions {
   onDiscard: (videoId: string) => void;
+  onBlockChannel: (item: PoolItem) => void;
   onExport: (videoId: string) => void;
   onReseed: (videoId: string) => void;
 }
@@ -137,6 +138,19 @@ export const VideoCard = memo(function VideoCard({
           >
             🗑
           </Button>
+          {/*
+            Kanalı engellemek videoyu çöpe atmaktan FARKLI bir karar: biri tek
+            kartı, diğeri kanalın tamamını ve gelecekteki bütün taramaları
+            kapsıyor. İkisi ayrı düğme olmalı ki yanlışlıkla karışmasınlar.
+          */}
+          <Button
+            variant="danger"
+            onClick={() => actions.onBlockChannel(item)}
+            title="Bu kanalı kalıcı engelle — bir daha hiçbir taramada gelmez"
+            aria-label="Kanalı engelle"
+          >
+            ⛔
+          </Button>
         </div>
       </div>
     </article>
@@ -222,6 +236,19 @@ function Receipts({ item }: { item: PoolItem }) {
             </>
           )}
           Aşağıdaki video kanalın en çok izlenenidir.
+          {/*
+            Tek konu işareti makbuzun İÇİNDE duruyor, kartın üstünde değil:
+            bir eleme değil, bakarken akılda tutulacak bir şerh. Ölçüm tek
+            olayın üstüne binen kanalları buluyor ama tür kelimelerini de aynı
+            orana çıkarabiliyor, o yüzden son söz kullanıcıda.
+          */}
+          {channel.lowConfidenceReasons.includes('single_subject') ? (
+            <span className="text-heat-hot">
+              {' '}
+              Dikkat: başlıkları tek bir terimin etrafında toplanmış — tek bir olayın üstüne binen
+              bir kanal olabilir.
+            </span>
+          ) : null}
         </p>
       )}
     </details>

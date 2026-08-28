@@ -139,6 +139,29 @@ const FACELESS_CHANNEL_SEED_QUERIES: Record<string, readonly string[]> = {
   ],
 };
 
+/** Az tohumlu dillerde arama grafına erken düşmemek için yerel sorgu varyantları. */
+const FACELESS_QUERY_MODIFIERS: Record<string, readonly string[]> = {
+  tr: ['belgesel', 'anlatım', 'hikayesi'],
+  de: ['dokumentation', 'kurz erklärt', 'fakten', 'geschichte'],
+  fr: ['documentaire', 'expliqué', 'faits', 'histoire', 'animation'],
+  es: ['documental', 'explicado', 'datos', 'historia', 'animado'],
+  it: ['documentario', 'spiegato', 'fatti', 'storia', 'animato', 'racconto'],
+  pt: ['documentário', 'explicado', 'fatos', 'história', 'animado', 'relato'],
+};
+
+/**
+ * Kanal radarının varsayılan yasak terimleri.
+ *
+ * Bu terimlerden biri başlıkta ya da KANAL ADINDA geçerse dal anında kapanır —
+ * bedava, hiç istek harcamaz. İki grup var ve sebepleri farklı:
+ *
+ * • Format dışı olanlar (müzik, vlog, reaction…): aranan şey anlatıcılı
+ *   belgesel; bunlar başka bir tür.
+ * • HABER kelimeleri: haber kanalları iki kapıdan da geçiyor (yeni + çok
+ *   izleniyor) ama kopyalanabilir bir format değiller — gündem bitince
+ *   izlenme de biter. Canlı ölçümde tam olarak bunlar geliyordu:
+ *   "Inconnect News", "News Nexus".
+ */
 export const FACELESS_DEFAULT_EXCLUDES = [
   'music',
   'müzik',
@@ -152,6 +175,17 @@ export const FACELESS_DEFAULT_EXCLUDES = [
   'q&a',
   'day in my life',
   'get ready with me',
+  // haber ve gündem
+  'news',
+  'haber',
+  'nachrichten',
+  'noticias',
+  'breaking',
+  'son dakika',
+  'live update',
+  'daily update',
+  'headlines',
+  'bulletin',
 ] as const;
 
 /** Bilinmeyen dil için İngilizceye düşer — uydurma terim üretilmez. */
@@ -163,7 +197,18 @@ export function defaultSeedQueries(language: string | null | undefined): string[
 /** Bilinmeyen dilde İngilizce faceless formatlara düşer. */
 export function defaultFacelessChannelSeedQueries(language: string | null | undefined): string[] {
   const key = typeof language === 'string' ? language.toLowerCase() : 'en';
-  return [...(FACELESS_CHANNEL_SEED_QUERIES[key] ?? FACELESS_CHANNEL_SEED_QUERIES.en ?? [])];
+  const base = [...(FACELESS_CHANNEL_SEED_QUERIES[key] ?? FACELESS_CHANNEL_SEED_QUERIES.en ?? [])];
+  if (base.length >= 30) return base.slice(0, 30);
+
+  const modifiers = FACELESS_QUERY_MODIFIERS[key] ?? [];
+  const expanded = new Set(base);
+  for (const modifier of modifiers) {
+    for (const query of base) {
+      expanded.add(`${query} ${modifier}`);
+      if (expanded.size === 30) return [...expanded];
+    }
+  }
+  return [...expanded];
 }
 
 const TopicTermsSchema = z
@@ -223,6 +268,21 @@ export const CrawlConfigSchema = z
     minChannelUploads: z.number().int().min(2).max(30).default(4),
     /** Kanal modu: kuruluş tarihi okunamayan kanallar kabul edilsin mi? */
     allowUnknownChannelAge: z.boolean().default(false),
+
+    /**
+     * Kanalın başlıklarında en sık geçen terim bu oranı aşarsa kart
+     * "tek konu" diye İŞARETLENİR. Eleme yapmaz.
+     *
+     * Bir süre kapıydı, ölçüm sonucu işarete çevrildi. Ölçüm tek olayın üstüne
+     * binen kanalları gerçekten buluyor ("nolan" %97) ama tür kelimelerini de
+     * aynı orana çıkarıyor ("factory" %97, "thriller" %97) — ikisini kelime
+     * sıklığıyla ayırmak semantik bir soru ve bu ölçüm onu çözemiyor. Sert kapı
+     * olarak isabeti 3/7 çıktı ve elenenler arasında aranan kanallar vardı.
+     *
+     * `null` = işaret hiç konmaz. Ölçüm bedava (başlıklar anlık görüntüyle
+     * geliyor) ve yalnızca yeterli başlığı olan kanallara uygulanır.
+     */
+    subjectFocusFlagRatio: z.number().min(0.1).max(1).nullable().default(0.7),
 
     /**
      * Üst sınır 10: dil filtresi açıkken derin zincirler ARANAN şey oluyor.
@@ -312,6 +372,16 @@ export const CrawlConfigSchema = z
      * sorulur. Sonuç kalıcı önbelleğe girer — bir kanalın ülkesi değişmez.
      */
     countries: z.array(z.string().min(2).max(60)).max(20).nullable().default(null),
+    /**
+     * Bu ülkelerdeki kanallar ELENİR. `countries`'in aynası değil, tersi.
+     *
+     * İkisi ayrı sorular ve birlikte kullanılabilirler: "ülke fark etmez ama
+     * Hindistan çıkmasın" ancak bu alanla ifade edilebilir — `countries`
+     * kullanmak, dünyanın geri kalanını tek tek yazmayı gerektirirdi.
+     *
+     * Ülkesi bilinmeyen kanal yasaklanmaz: yasak bir kanıt ister.
+     */
+    excludeCountries: z.array(z.string().min(2).max(60)).max(50).nullable().default(null),
     /** Ülkesini beyan etmemiş kanallar da kabul edilsin mi? */
     allowUnknownCountry: z.boolean().default(false),
 
@@ -358,23 +428,43 @@ export const CrawlConfigSchema = z
    */
   .transform((c) => {
     const language = c.crawlLanguages?.[0] ?? languageForRegion(c.region) ?? 'en';
+    const legacySeeds = FACELESS_CHANNEL_SEED_QUERIES[language] ?? FACELESS_CHANNEL_SEED_QUERIES.en;
+    const hasLegacySeeds =
+      c.mode === 'channel' &&
+      c.seedQueries.length === legacySeeds?.length &&
+      c.seedQueries.every((query, index) => query === legacySeeds?.[index]);
+    const hasLegacyVideoGates =
+      c.mode === 'channel' &&
+      c.minViews === 10_000 &&
+      c.minVpd === 500 &&
+      c.minVideoAgeHours === 18;
+    const hasLegacyExcludes =
+      c.mode === 'channel' &&
+      c.topicExcludeTerms.length === 5 &&
+      c.topicExcludeTerms.every((term, index) => term === FACELESS_DEFAULT_EXCLUDES[index]);
+    const migrated = {
+      ...c,
+      ...(hasLegacySeeds ? { seedQueries: [] } : {}),
+      ...(hasLegacyVideoGates ? { minViews: null, minVpd: null, minVideoAgeHours: null } : {}),
+      ...(hasLegacyExcludes ? { topicExcludeTerms: [...FACELESS_DEFAULT_EXCLUDES] } : {}),
+    };
     const defaults =
-      c.mode === 'channel'
+      migrated.mode === 'channel'
         ? defaultFacelessChannelSeedQueries(language)
         : defaultSeedQueries(language);
-    if (c.seedQueries.length > 0) {
+    if (migrated.seedQueries.length > 0) {
       const generatedDefaults =
-        c.seedQueries.length === defaults.length &&
-        c.seedQueries.every((query, index) => query === defaults[index]);
+        migrated.seedQueries.length === defaults.length &&
+        migrated.seedQueries.every((query, index) => query === defaults[index]);
       return {
-        ...c,
+        ...migrated,
         topicIncludeTerms:
-          c.topicIncludeTerms.length > 0 || generatedDefaults
-            ? c.topicIncludeTerms
-            : [...c.seedQueries],
+          migrated.topicIncludeTerms.length > 0 || generatedDefaults
+            ? migrated.topicIncludeTerms
+            : [...migrated.seedQueries],
       };
     }
-    return { ...c, seedQueries: defaults };
+    return { ...migrated, seedQueries: defaults };
   })
   // Karşılaştırmalar yalnızca iki uç da açıkken yapılır; kapalı bir sınır
   // hiçbir zaman "geçersiz" olamaz.
@@ -418,8 +508,46 @@ export const CHANNEL_RADAR_DEFAULT_CONFIG: CrawlConfig = CrawlConfigSchema.parse
   maxChannelAgeDays: 90,
   minChannelMedianViews: 10_000,
   minChannelUploads: 4,
+  minViews: null,
+  minVpd: null,
+  minVideoAgeHours: null,
   minSubs: null,
-  maxSubs: null,
+  /*
+   * Abone tavanı — kanal modunda bir KALİTE eşiği değil, olabilirlik kapısı.
+   *
+   * 90 günde 500 binden fazla abone toplayan bir kanal pratikte yok; canlı
+   * logda 1.4M, 4.3M aboneli kanallar tek tek çekilip sonra "çok yaşlı" diye
+   * atılıyordu. Tavan, bunları anlık görüntü elde edilir edilmez eler ve
+   * "Hakkında" isteğini hiç harcatmaz. Üstelik `out_of_range` verdikti 7 gün
+   * önbelleğe girdiği için sonraki taramalarda tamamen bedava eleniyorlar.
+   *
+   * Alt sınır yine null: küçük kanal aranan şeyin ta kendisi.
+   */
+  maxSubs: 500_000,
+  /*
+   * KULLANICI TERCİHİ, evrensel bir kural değil: Hint kanalları kanal
+   * radarının hedef formatına (anlatıcılı belgesel) uymayan biçimde sık
+   * geliyordu ve kullanıcı bunları istemiyor. Panelden temizlenebilir.
+   *
+   * Ek istek maliyeti YOK: kanal modu "Hakkında" isteğini yaş için zaten
+   * atıyor, ülke aynı yanıttan geliyor.
+   */
+  excludeCountries: ['India'],
+  /*
+   * Tarama bütçeleri, ÖLÇÜLEN darboğaza göre yükseltildi.
+   *
+   * Son taramalar iki kendi sınırımıza birden toslayarak bitti: 1020 video
+   * (`maxVideosScanned`) ve tükenmiş kanal bütçesi — 62 kart değerlendirilmeden
+   * düştü. İkisi de YouTube'un değil bizim koyduğumuz sayılardı ve 5197 istek
+   * boyunca tek bir kısıtlama sinyali (429 / boş feed / login) görülmedi.
+   *
+   * Yükseltmek risksiz değil ama körlemesine de değil: kısıtlama sezici
+   * yerinde duruyor ve ilk sinyalde 15-45 dakikalık molayı kendisi veriyor.
+   * Saatlik tavan ayrı bir fren olarak `HYPE_HOURLY_CAP` ile duruyor.
+   */
+  maxVideosScanned: 3000,
+  channelRequestBudget: 800,
+  requestBudget: 4000,
   maxVideoAgeDays: 60,
   topicExcludeTerms: [...FACELESS_DEFAULT_EXCLUDES],
 });
