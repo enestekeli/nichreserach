@@ -129,3 +129,36 @@ describe('parseJoinedDate', () => {
     expect(parseJoinedDate('Joined Mar 45, 2024')).toBeNull();
   });
 });
+
+describe('kısaltılmış yaş biçimi', () => {
+  /*
+   * YouTube öneri rafını LockupView'a taşırken metni kısalttı ("3 weeks ago" ->
+   * "3w ago") ve uzun biçim beklediğimiz için o kartların TAMAMI okunamaz oldu:
+   * canlı ölçümde taranan kartların %57'si. Bu testler o gerilemeyi tutuyor.
+   */
+  it('tek harfli birimleri okur', () => {
+    expect(parseRelativeAgeDays('3w ago')).toBeCloseTo(21, 5);
+    expect(parseRelativeAgeDays('5d ago')).toBeCloseTo(5, 5);
+    expect(parseRelativeAgeDays('2h ago')).toBeCloseTo(2 / 24, 5);
+    expect(parseRelativeAgeDays('45m ago')).toBeCloseTo(45 / 1440, 5);
+    expect(parseRelativeAgeDays('30s ago')).toBeCloseTo(30 / 86_400, 5);
+    expect(parseRelativeAgeDays('1y ago')).toBeCloseTo(365.25, 5);
+  });
+
+  it('"mo" AY, "m" DAKİKA — tek harflilerden önce denenir', () => {
+    expect(parseRelativeAgeDays('2mo ago')).toBeCloseTo(60.88, 2);
+    expect(parseRelativeAgeDays('2m ago')).toBeCloseTo(2 / 1440, 5);
+  });
+
+  it('uzun biçim bozulmadı', () => {
+    expect(parseRelativeAgeDays('3 days ago')).toBeCloseTo(3, 5);
+    expect(parseRelativeAgeDays('Streamed 2 hours ago')).toBeCloseTo(2 / 24, 5);
+  });
+
+  it('"ago" YOKSA tek harfli birim kabul edilmez', () => {
+    // Yoksa "1.2M" izlenme metni "1 dakika" diye ayrıştırılırdı.
+    expect(parseRelativeAgeDays('1.2M')).toBeNull();
+    expect(parseRelativeAgeDays('1.2M views')).toBeNull();
+    expect(parseRelativeAgeDays('3w')).toBeNull();
+  });
+});

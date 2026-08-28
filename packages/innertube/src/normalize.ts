@@ -157,6 +157,18 @@ function collectMetadataTexts(metadata: unknown): string[] {
 }
 
 /** youtubei.js düğümünden ham gerçekleri okur. */
+/**
+ * Metin bir izlenme sayısı mı?
+ *
+ * İki biçimi de kabul ediyor: eski "3.3K views" ve YouTube'un öneri rafında
+ * geçtiği yeni çıplak "3.3K". Çıplak biçimi tanımak zorundayız ama bunu
+ * ancak metnin TAMAMI bir sayıysa yapıyoruz — yoksa sayı içeren bir kanal
+ * adı izlenme sanılırdı.
+ */
+function looksLikeViewCount(text: string): boolean {
+  return /^\s*(no\s+views|\d[\d.,]*\s*[kmb]?(\s+views?)?)\s*$/i.test(text);
+}
+
 export function readFacts(node: YTNode): NodeFacts {
   const raw = node as unknown as VideoLike;
   const facts = emptyFacts(node.type);
@@ -196,10 +208,21 @@ export function readFacts(node: YTNode): NodeFacts {
     facts.durationText = badges.durationText;
     facts.durationSec = parseDurationText(badges.durationText);
 
+    /*
+     * Metadata satırları artık ["Kanal Adı"] ve ["3.3K", "3w ago"] biçiminde.
+     *
+     * "views" KELİMESİ KALKTI: eskiden "3.3K views" geliyordu ve izlenmeyi o
+     * kelimeden buluyorduk. Canlı ölçümde bu değişiklik kartların %57'sini
+     * okunamaz yaptı. Artık sırayla ayıklıyoruz — önce "ago" metni, sonra
+     * kalanlar arasından sayı GÖRÜNÜMLÜ olan, geriye kalan da kanal adı.
+     * Sıra önemli: kanal adı "1000 Yıl" gibi sayı içerebilir.
+     */
     const texts = collectMetadataTexts(metadataView?.metadata);
-    facts.channelName = texts.find((t) => !/views?|ago|watching/i.test(t)) ?? null;
-    facts.viewsText = texts.find((t) => /views?/i.test(t)) ?? null;
-    facts.publishedText = texts.find((t) => /ago$/i.test(t.trim())) ?? null;
+    const publishedText = texts.find((t) => /ago$/i.test(t.trim())) ?? null;
+    const viewsText = texts.find((t) => t !== publishedText && looksLikeViewCount(t)) ?? null;
+    facts.channelName = texts.find((t) => t !== publishedText && t !== viewsText) ?? null;
+    facts.viewsText = viewsText;
+    facts.publishedText = publishedText;
     facts.isLive = badges.isLive || texts.some((t) => /watching now/i.test(t));
     return facts;
   }

@@ -10,6 +10,17 @@
 
 const UNIT_MULTIPLIERS: Record<string, number> = { k: 1e3, m: 1e6, b: 1e9 };
 
+/** Kısaltılmış birimler. `m` DAKİKA, `mo` AY — YouTube'un kendi ayrımı. */
+const SHORT_AGE_UNIT_DAYS: Record<string, number> = {
+  s: 1 / 86_400,
+  m: 1 / 1440,
+  h: 1 / 24,
+  d: 1,
+  w: 7,
+  mo: 30.44,
+  y: 365.25,
+};
+
 const AGE_UNIT_DAYS: Record<string, number> = {
   second: 1 / 86_400,
   minute: 1 / 1440,
@@ -54,14 +65,36 @@ export function parseCompactNumber(text: string | null | undefined): number | nu
  */
 export function parseRelativeAgeDays(text: string | null | undefined): number | null {
   if (typeof text !== 'string') return null;
-  const match = /(\d+)\s*(second|minute|hour|day|week|month|year)s?/i.exec(text);
-  if (match === null) return null;
 
-  const amount = Number.parseInt(match[1] ?? '', 10);
-  const unit = match[2]?.toLowerCase();
+  const long = /(\d+)\s*(second|minute|hour|day|week|month|year)s?/i.exec(text);
+  if (long !== null) {
+    const amount = Number.parseInt(long[1] ?? '', 10);
+    const unit = long[2]?.toLowerCase();
+    if (!Number.isFinite(amount) || unit === undefined) return null;
+    const days = AGE_UNIT_DAYS[unit];
+    return days === undefined ? null : amount * days;
+  }
+
+  /*
+   * KISALTILMIŞ biçim: "3w ago", "2mo ago", "5d ago".
+   *
+   * YouTube öneri rafını `LockupView` bileşenine taşırken metni kısalttı ve
+   * uzun biçim beklediğimiz için o kartların TAMAMI okunamaz oldu — canlı
+   * ölçümde taranan kartların %57'si. Başlık okunuyordu, sayılar okunmuyordu.
+   *
+   * "ago" zorunlu: bu kalıp olmadan "1.2M" gibi bir izlenme metni yanlışlıkla
+   * "1 ay" diye ayrıştırılırdı. Tek harfli birimler ancak bu bağlamda güvenli.
+   * `mo` alternatifi tek harflilerden ÖNCE: yoksa "2mo" önce "m"ye (dakika)
+   * düşerdi.
+   */
+  const short = /(\d+)\s*(mo|[smhdwy])\s+ago\b/i.exec(text);
+  if (short === null) return null;
+
+  const amount = Number.parseInt(short[1] ?? '', 10);
+  const unit = short[2]?.toLowerCase();
   if (!Number.isFinite(amount) || unit === undefined) return null;
 
-  const days = AGE_UNIT_DAYS[unit];
+  const days = SHORT_AGE_UNIT_DAYS[unit];
   return days === undefined ? null : amount * days;
 }
 
