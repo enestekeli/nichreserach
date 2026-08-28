@@ -17,14 +17,37 @@
  *
  * Ctrl+C ile durur; süren taramayı ÖLDÜRMEZ, yalnızca yenisini açmayı bırakır.
  */
+import { createStorage, pruneStaleSnapshots } from '@hype/db';
+
 const BASE = process.env.HYPE_URL ?? 'http://127.0.0.1:5178';
 /** İki tarama arası nefes payı (dakika). YouTube'a insan gibi görünmenin ucuz kısmı. */
 const PAUSE_MIN = Number.parseFloat(process.env.HYPE_PAUSE_MIN ?? '3');
 /** Sunucu durumunun ne sıklıkla yoklanacağı (saniye). */
 const POLL_SEC = 30;
+/**
+ * Kaç turda bir veritabanı sıkıştırılsın? 0 = hiç.
+ *
+ * Bayat anlık görüntüler hızlı birikiyor: canlı ölçümde 13 saatte 48 MB'dan
+ * 152 MB'a çıktı. Tek seferlik temizlik bu yüzden yetmiyor, düzenli olmalı.
+ * Mola anında yapılıyor — tarama sürerken VACUUM tabloyu kilitlerdi.
+ */
+const COMPACT_EVERY_RUNS = Number.parseInt(process.env.HYPE_COMPACT_EVERY ?? '8', 10);
 /** Sunucuya ulaşılamazsa bekleme buradan başlar ve katlanarak artar (saniye). */
 const BACKOFF_START_SEC = 15;
 const BACKOFF_MAX_SEC = 600;
+const DB_PATH = process.env.HYPE_DB ?? 'data/hype.db';
+/**
+ * Bir turda okunamayan kart oranı bunu aşarsa UYARI basılır.
+ *
+ * YouTube 27 Ağustos gecesi öneri rafının kart biçimini değiştirdi ve
+ * ayrıştırıcı sessizce kırıldı: okunamayan oran %1’den %57’ye fırladı,
+ * yakalama 12’den 0’a düştü ve bu 9 saat boyunca fark edilmedi. Sayaç
+ * zaten vardı (`unparseable_metrics`), eksik olan onu izleyen gözdü.
+ *
+ * %20 eşiği sağlıklı gürültünün (canlı ölçümde %0.2) çok üstünde ama
+ * gerçek bir kırılmanın (%57) çok altında.
+ */
+const UNPARSEABLE_ALARM = Number.parseFloat(process.env.HYPE_UNPARSEABLE_ALARM ?? '0.20');
 
 interface Health {
   ok: boolean;
@@ -65,6 +88,54 @@ async function startRun(): Promise<string> {
   return runId;
 }
 
+/**
+ * Bayat anlık görüntüleri boşaltır. VACUUM YAPMAZ: dosyayı küçültmek için
+ * tabloyu yeniden yazmak gerekiyor ve sunucu açıkken bu kilitlenir. Boşalan
+ * sayfalar SQLite'ın serbest listesine geçiyor, yani dosya büyümeyi durduruyor;
+ * gerçekten küçültmek için sunucu kapalıyken `compact-db` çalıştırılır.
+ */
+/**
+ * Biten turun sağlığını denetler. Tek baktığı şey ayrıştırıcı: diğer
+ * sayaçların (429, boş feed) zaten motor içinde bir karşılığı var, ama
+ * okunamayan kart hiçbir alarma bağlı değildi.
+ */
+async function auditRun(runId: string): Promise<void> {
+  try {
+    const response = await fetch(`${BASE}/api/runs/${runId}`, {
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) return;
+    const run = (await response.json()) as {
+      stats?: { scanned?: number; matched?: number; rejects?: Record<string, number> };
+    };
+    const scanned = run.stats?.scanned ?? 0;
+    if (scanned < 200) return;
+    const unparseable = run.stats?.rejects?.unparseable_metrics ?? 0;
+    const ratio = unparseable / scanned;
+    if (ratio >= UNPARSEABLE_ALARM) {
+      log(
+        `!! UYARI: kartların %${Math.round(ratio * 100)}’i okunamadı ` +
+          `(${unparseable}/${scanned}). Ayrıştırıcı YouTube’un yeni kart ` +
+          `biçimine takılmış olabilir; eşleşme ${run.stats?.matched ?? 0}.`,
+      );
+    }
+  } catch {
+    // Denetim en iyi çabadır; başarısızlığı taramayı durdurmamalı.
+  }
+}
+
+function compact(): void {
+  const storage = createStorage({ path: DB_PATH, appVersion: 'forever' });
+  try {
+    const cleared = pruneStaleSnapshots(storage.handle.db, Date.now(), 6 * 3_600_000);
+    log(`bakım: ${cleared} kanalın bayat anlık görüntüsü boşaltıldı`);
+  } catch (error) {
+    log(`bakım atlandı: ${error instanceof Error ? error.message : String(error)}`);
+  } finally {
+    storage.close();
+  }
+}
+
 let backoffSec = BACKOFF_START_SEC;
 let started = 0;
 let lastRunId: string | null = null;
@@ -98,6 +169,13 @@ for (;;) {
       );
       await sleep(POLL_SEC * 1000);
       continue;
+    }
+
+    if (lastRunId !== null) await auditRun(lastRunId);
+
+    // Bakım MOLA ANINDA: tarama sürerken yazmak kilitlenme riski.
+    if (COMPACT_EVERY_RUNS > 0 && started > 0 && started % COMPACT_EVERY_RUNS === 0) {
+      compact();
     }
 
     if (PAUSE_MIN > 0 && started > 0) {
