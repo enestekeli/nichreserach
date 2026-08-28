@@ -39,6 +39,19 @@ export interface AppOptions {
  * çözdüğünden fazla dolaylılık ekler. Sıra önemli — hız yöneticisi oturumdan,
  * oturum motordan önce kurulur.
  */
+/**
+ * Env'den pozitif tam sayı okur; yoksa ya da anlamsızsa varsayılana döner.
+ *
+ * Sessizce 0'a düşmek tehlikeli olurdu: sıfır tavan, her isteği süresiz
+ * bekletirdi. Geçersiz değer varsayılana düşer.
+ */
+function envInt(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined) return fallback;
+  const value = Number.parseInt(raw, 10);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
 export class AppContext {
   readonly storage: Storage;
   readonly bus: TypedEventBus;
@@ -71,6 +84,22 @@ export class AppContext {
       clock: systemClock,
       sleeper: systemSleeper,
       rng: systemRng,
+      /*
+       * Saatlik tavanlar ENV'den ayarlanabilir, varsayılan DEĞİŞMEDİ.
+       *
+       * Bu sayılar YouTube'un sınırı değil, bizim ihtiyatımız: 5197 istek
+       * boyunca tek bir 429, boş feed ya da login duvarı görülmedi, yani
+       * gerçek tavanın nerede olduğunu HÂLÂ bilmiyoruz. Env ile açmak, o
+       * tavanı ölçmeyi kod değiştirmeden mümkün kılıyor; env verilmezse
+       * araç ihtiyatlı hâline geri döner.
+       *
+       * Açarken izlenecek şey: `http429`, `emptyFeeds`, `loginRequired` ve
+       * mola olayları. İlki görüldüğü an gerçek tavan bulunmuş demektir.
+       */
+      governor: {
+        hourlyTotalCap: envInt('HYPE_HOURLY_CAP', 700),
+        hourlyClassBCap: envInt('HYPE_HOURLY_CLASS_B_CAP', 200),
+      },
     });
 
     installParserTelemetry((warning) => {
