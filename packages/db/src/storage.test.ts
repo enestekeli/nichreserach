@@ -4,7 +4,12 @@ import { join } from 'node:path';
 import { DEFAULT_CRAWL_CONFIG, type Match, VideosQuerySchema } from '@hype/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createStorage, type Storage } from './index.js';
-import { pruneArchive, runMaintenance, shouldRunMaintenance } from './maintenance.js';
+import {
+  dedupePooledChannels,
+  pruneArchive,
+  runMaintenance,
+  shouldRunMaintenance,
+} from './maintenance.js';
 
 let dir: string;
 let storage: Storage;
@@ -543,5 +548,58 @@ describe('terminal kaydı', () => {
   it('boş paket yazılmaz', () => {
     storage.logs.append('run2', []);
     expect(storage.logs.countForRun('run2')).toBe(0);
+  });
+});
+
+describe('havuz kopyalarını temizleme', () => {
+  /** Aynı kanaldan, farklı izlenmelerle kanal-modu kartları. */
+  function channelCard(videoId: string, channelId: string, views: number): Match {
+    return makeMatch({ videoId, channelId, views, scoreType: 'channel', hype: null, vsr: 4.2 });
+  }
+
+  it('kanal başına EN ÇOK İZLENEN kart kalır, kalanı çöpe gider', () => {
+    storage.videos.saveMatch(channelCard('a1', 'UC_a', 10_000));
+    storage.videos.saveMatch(channelCard('a2', 'UC_a', 90_000));
+    storage.videos.saveMatch(channelCard('a3', 'UC_a', 50_000));
+    storage.videos.saveMatch(channelCard('b1', 'UC_b', 30_000));
+
+    const report = dedupePooledChannels(storage.handle.db, clock);
+
+    expect(report.cardsDiscarded).toBe(2);
+    expect(report.channelsAffected).toBe(1);
+    expect(storage.videos.getRow('a2')?.status).toBe('pooled');
+    expect(storage.videos.getRow('a1')?.status).toBe('discarded');
+    expect(storage.videos.getRow('a3')?.status).toBe('discarded');
+    // Tek kartı olan kanal dokunulmadan kalır.
+    expect(storage.videos.getRow('b1')?.status).toBe('pooled');
+  });
+
+  it('VİDEO modu kartlarına dokunmaz — orada aynı kanaldan çok kart meşru', () => {
+    // Her birinin kendi çarpanı var; kanal başına teklik kuralı burada geçmez.
+    storage.videos.saveMatch(makeMatch({ videoId: 'v1', channelId: 'UC_c', views: 10_000 }));
+    storage.videos.saveMatch(makeMatch({ videoId: 'v2', channelId: 'UC_c', views: 20_000 }));
+
+    expect(dedupePooledChannels(storage.handle.db, clock).cardsDiscarded).toBe(0);
+    expect(storage.videos.getRow('v1')?.status).toBe('pooled');
+  });
+
+  it('çöpe atılmış kartı geri getirmez', () => {
+    storage.videos.saveMatch(channelCard('d1', 'UC_d', 90_000));
+    storage.videos.saveMatch(channelCard('d2', 'UC_d', 10_000));
+    storage.videos.setStatus('d1', 'discarded');
+
+    dedupePooledChannels(storage.handle.db, clock);
+
+    // d1 kullanıcının kararıydı; kalan tek pooled kart d2 olduğu için o kalır.
+    expect(storage.videos.getRow('d1')?.status).toBe('discarded');
+    expect(storage.videos.getRow('d2')?.status).toBe('pooled');
+  });
+
+  it('kopya yoksa hiçbir şey değişmez', () => {
+    storage.videos.saveMatch(channelCard('e1', 'UC_e', 10_000));
+    expect(dedupePooledChannels(storage.handle.db, clock)).toEqual({
+      channelsAffected: 0,
+      cardsDiscarded: 0,
+    });
   });
 });

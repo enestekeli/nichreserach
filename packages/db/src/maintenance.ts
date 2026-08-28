@@ -1,4 +1,4 @@
-import { and, isNotNull, lt, ne, notInArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, lt, ne, notInArray, sql } from 'drizzle-orm';
 import type { Db } from './client.js';
 import { channels, observations, videos } from './schema.js';
 
@@ -120,6 +120,67 @@ export function pruneStaleSnapshots(db: Db, now: number, olderThanMs: number): n
       ),
     )
     .run().changes;
+}
+
+export interface DedupeReport {
+  channelsAffected: number;
+  cardsDiscarded: number;
+}
+
+/**
+ * Havuzdaki KOPYA kanal kartlarını temizler — kanal başına en iyisi kalır.
+ *
+ * "Kanal başına tek kart" kuralı bir süre yalnızca tarama İÇİNDE geçerliydi;
+ * aynı kanal her turda farklı bir temsilci videoyla yeniden yakalandı ve havuz
+ * kopyalarla doldu (bir kanal 12 kart). Kural artık taramalar arasında da
+ * geçerli, ama geçmişte birikmiş kopyalar duruyor.
+ *
+ * Kalan kart, kanalın EN ÇOK İZLENEN videosu: kanalı en iyi temsil eden ve
+ * zaten temsilci seçiminin aradığı kart. Eşitlikte en yeni yakalama kalır.
+ *
+ * Silme değil DURUM değişikliği — satır kalıyor, böylece o video bir daha
+ * havuza girmiyor. Yalnızca `pooled` ve `score_type='channel'` kartlara
+ * dokunuyor: video avında aynı kanaldan birden çok kart MEŞRU (her birinin
+ * kendi çarpanı var), ve dışa aktarılmış kartlar kullanıcının kararıdır.
+ */
+export function dedupePooledChannels(db: Db, now: number): DedupeReport {
+  const rows = db
+    .select({
+      videoId: videos.videoId,
+      channelId: videos.channelId,
+      views: videos.views,
+      caughtAt: videos.caughtAt,
+    })
+    .from(videos)
+    .where(and(eq(videos.status, 'pooled'), eq(videos.scoreType, 'channel')))
+    .all();
+
+  const best = new Map<string, { videoId: string; views: number; caughtAt: number }>();
+  for (const row of rows) {
+    const current = best.get(row.channelId);
+    if (
+      current === undefined ||
+      row.views > current.views ||
+      (row.views === current.views && row.caughtAt > current.caughtAt)
+    ) {
+      best.set(row.channelId, row);
+    }
+  }
+
+  const keep = new Set([...best.values()].map((row) => row.videoId));
+  const doomed = rows.filter((row) => !keep.has(row.videoId)).map((row) => row.videoId);
+  if (doomed.length === 0) return { channelsAffected: 0, cardsDiscarded: 0 };
+
+  db.update(videos)
+    .set({ status: 'discarded', statusChangedAt: now })
+    .where(inArray(videos.videoId, doomed))
+    .run();
+
+  return {
+    channelsAffected: new Set(doomed.map((id) => rows.find((r) => r.videoId === id)?.channelId))
+      .size,
+    cardsDiscarded: doomed.length,
+  };
 }
 
 export function shouldRunMaintenance(lastRun: string | null, now: number): boolean {
