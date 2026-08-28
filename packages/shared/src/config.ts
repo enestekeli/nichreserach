@@ -534,6 +534,21 @@ export const CHANNEL_RADAR_DEFAULT_CONFIG: CrawlConfig = CrawlConfigSchema.parse
    */
   excludeCountries: ['India'],
   /*
+   * YÜRÜYÜŞ DİLİ — ülke filtresinin yapamadığı işi yapan asıl kaldıraç.
+   *
+   * Ülke yasağı Hint hikâye kanallarını tutamadı, çünkü kanal ülkesini beyan
+   * ETMEK ZORUNDA değil: canlı veride yakalanan 73 kanalın 23'ü ülkesiz, bir
+   * kısmı da 'United States' yazıyordu. Yasak bir kanıt istiyor, o kanıt yok.
+   *
+   * Dil ise kartın kendisinde: Devanagari başlıklı bir kart alfabesinden
+   * tanınıyor ve üstünden hiç yürünmüyor. Bedava, çünkü başlık zaten kartta.
+   *
+   * 'tr' listede: kullanıcının beğendiği Türkçe kanallar (4K Dizi Kuşağı,
+   * Yazlık Dizi Kulübü) bu filtreyle elenmemeli. Tohum dili yine ilk öğeden
+   * türüyor, yani tohumlar İngilizce kalıyor.
+   */
+  crawlLanguages: ['en', 'tr'],
+  /*
    * Tarama bütçeleri, ÖLÇÜLEN darboğaza göre yükseltildi.
    *
    * Son taramalar iki kendi sınırımıza birden toslayarak bitti: 1020 video

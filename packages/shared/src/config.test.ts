@@ -154,6 +154,9 @@ describe('CrawlConfigSchema', () => {
     // Olabilirlik kapısı: 90 günde 500 binden fazla abone toplanmıyor. Devleri
     // anlık görüntü gelir gelmez eler, "Hakkında" isteğini harcatmaz.
     expect(CHANNEL_RADAR_DEFAULT_CONFIG.maxSubs).toBe(500_000);
+    // Dil filtresi, ülke filtresinin yapamadığını yapıyor: kanal ülkesini
+    // beyan etmeyebilir ama kartın dili başlıkta duruyor.
+    expect(CHANNEL_RADAR_DEFAULT_CONFIG.crawlLanguages).toEqual(['en', 'tr']);
     // Tek konu İŞARETİ (eleme değil) varsayılan olarak açık.
     expect(CHANNEL_RADAR_DEFAULT_CONFIG.subjectFocusFlagRatio).toBe(0.7);
     expect(CHANNEL_RADAR_DEFAULT_CONFIG.topicExcludeTerms).toContain('müzik');

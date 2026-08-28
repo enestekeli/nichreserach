@@ -174,3 +174,23 @@ describe('bölge → dil (tek tablo @hype/shared REGIONS)', () => {
     expect(languageForRegion(null)).toBeNull();
   });
 });
+
+describe('Devanagari kartlar yürüyüşten çıkar', () => {
+  /*
+   * Canlı veride Hint hikâye kanalları havuzun tepesini ele geçirmişti ve ülke
+   * yasağı onları tutamadı: kanal ülkesini beyan etmek zorunda değil, 73
+   * kanalın 23'ü ülkesizdi, bazıları 'United States' yazıyordu. Dil ise kartın
+   * kendisinde — alfabe tek başına belirleyici.
+   */
+  it('Devanagari başlık hi olarak tanınır', () => {
+    expect(detectLanguage('कहानियों की Gallery')).toBe('hi');
+    expect(detectLanguage('रंगीली Kahaniyan')).toBe('hi');
+  });
+
+  it("['en','tr'] filtresinde Devanagari kart reddedilir, İngilizce ve Türkçe geçer", () => {
+    const wanted = ['en', 'tr'];
+    expect(checkLanguage('कहानियों की Gallery', wanted, true)).toBe('mismatch');
+    expect(checkLanguage('The Rise and Fall of Nokia', wanted, true)).toBe('accepted');
+    expect(checkLanguage('Osmanlı tarihinin bilinmeyen yönleri', wanted, true)).toBe('accepted');
+  });
+});
