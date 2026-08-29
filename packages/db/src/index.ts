@@ -77,7 +77,20 @@ export function createStorage(options: StorageOptions): Storage {
     close: () => handle.close(),
   };
 
-  void maybeMaintain(storage, now());
+  /*
+   * Bakım ATEŞLE-UNUT ve bilerek öyle: açılışı bloklamamalı. Ama unutulan
+   * bir söz reddedilirse süreç ÇÖKÜYORDU — canlıda gözcü tam böyle öldü:
+   * `compact` işini bitirip bağlantıyı kapattı, arka planda bekleyen
+   * `PRAGMA optimize` kapalı bağlantıda çalıştı ve yakalanmayan hata
+   * süreci düşürdü. Sürekli tarama 3,5 saat durdu.
+   *
+   * Bakım en iyi çabadır: başarısızlığı hiçbir şeyi durdurmamalı. Hata
+   * yutulmuyor, yazılıyor — sessiz kalırsa bir dahaki sefere kimse fark
+   * etmez.
+   */
+  void maybeMaintain(storage, now()).catch((error: unknown) => {
+    console.warn(`[db] bakım atlandı: ${error instanceof Error ? error.message : String(error)}`);
+  });
   return storage;
 }
 
