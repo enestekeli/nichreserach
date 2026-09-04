@@ -8,7 +8,12 @@ videolar** ve **yükselen kanallar**. InnerTube tabanlı tarayıcı + canlı web
 ```bash
 pnpm install
 pnpm dev:all      # sunucu (127.0.0.1:5178) + arayüz (127.0.0.1:5179)
+pnpm forever      # sürekli tarama gözcüsü (ayrı terminalde)
 ```
+
+**Windows’ta en kolayı:** `baslat.cmd` dosyasına çift tıkla — sunucuyu, paneli
+ve gözcüyü kendi pencerelerinde açar, bilgisayar açık kaldığı sürece çalışırlar.
+Durdurmak için `durdur.cmd`.
 
 Panel: **http://localhost:5179** (ya da http://127.0.0.1:5179)
 
