@@ -114,6 +114,7 @@ export class AppContext {
       gateway: this.adapter.gateway,
       channels: this.storage.channels,
       seen: this.storage.seen,
+      kv: this.storage.kv,
       clock: systemClock,
       sleeper: systemSleeper,
       rng: systemRng,

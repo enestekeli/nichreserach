@@ -1,7 +1,8 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ChannelAbout, Clock, VideoDetails, WatchNextPage, YouTubeGateway } from '@hype/core';
 import { GatewayError } from '@hype/core';
 import type { ChannelSnapshot, RawVideoCard } from '@hype/shared';
-import { type Helpers, type Innertube, YT } from 'youtubei.js';
+import { type Helpers, type Innertube, YT, YTNodes } from 'youtubei.js';
 import { assertNotBotWalled, assertPlayable, classifyError } from './errors.js';
 import { normalizeNodes } from './normalize.js';
 import type { InnertubeSession } from './session.js';
@@ -10,10 +11,24 @@ import { looksLikeHiddenSubscribers, parseJoinedDate, parseSubscriberCount } fro
 /**
  * Motorun iptal sinyalini, enjekte edilmiş fetch'in içindeki hız yöneticisine
  * taşıyan seam. youtubei.js kendi AbortSignal'imizi ileri taşımadığı için,
- * geçerli isteğin sinyali burada paylaşılıyor.
+ * geçerli isteğin sinyali burada taşınıyor.
+ *
+ * `AsyncLocalStorage`, tek bir paylaşılan alan DEĞİL: önceden alan paylaşılıyordu
+ * ve tarama sürerken gelen bir export zenginleştirmesi taramanın sinyalini
+ * eziyor ya da bitince `undefined`'a çeviriyordu. O durumda "Durdur" saatlik
+ * tavan beklemesini kesemiyor, `app.close()` bir saate kadar asılı kalıyordu.
+ * Artık her çağrı kendi sinyalini kendi async bağlamında taşıyor.
  */
 export class AbortSignalHolder {
-  current: AbortSignal | undefined;
+  private readonly storage = new AsyncLocalStorage<AbortSignal>();
+
+  get current(): AbortSignal | undefined {
+    return this.storage.getStore();
+  }
+
+  run<T>(signal: AbortSignal, fn: () => Promise<T>): Promise<T> {
+    return this.storage.run(signal, fn);
+  }
 }
 
 export interface GatewayOptions {
@@ -30,7 +45,22 @@ export interface GatewayOptions {
  * dahil) oradan geçer, dolayısıyla hiçbir kod yolu hız ayarını atlayamaz.
  */
 export class InnertubeGateway implements YouTubeGateway {
+  private watchNextCount = 0;
+  /** Son çekilen kanal sayfaları — "Hakkında" isteği yeniden çekmesin diye. */
+  private readonly recentChannels = new Map<string, YT.Channel>();
+
   constructor(private readonly options: GatewayOptions) {}
+
+  private rememberChannel(channelId: string, channel: YT.Channel): void {
+    this.recentChannels.delete(channelId);
+    this.recentChannels.set(channelId, channel);
+    // Sınırlı: en eskisi atılır. Kanal modunda "Hakkında" hemen ardından gelir.
+    while (this.recentChannels.size > RECENT_CHANNEL_LIMIT) {
+      const oldest = this.recentChannels.keys().next().value;
+      if (oldest === undefined) break;
+      this.recentChannels.delete(oldest);
+    }
+  }
 
   async fetchHomeFeed(signal: AbortSignal): Promise<RawVideoCard[]> {
     return this.guard(signal, async (yt) => {
@@ -74,19 +104,39 @@ export class InnertubeGateway implements YouTubeGateway {
   /**
    * Bir videonun öneri rafı.
    *
-   * Maliyet notu: `getInfo()` içeride hem `/player` hem `/next` çağırır, yani
-   * bir genişletme pahalı sınıftan iki istek harcar. Devam jetonu (sayfalama)
-   * kullanılmıyor — ilk raf zaten 20+ komşu veriyor ve derinlik dallanması
-   * çeşitliliği sayfalamadan daha ucuza sağlıyor.
+   * Maliyet notu: önceden `getInfo()` kullanılıyordu ve o içeride hem `/player`
+   * hem `/next` çağırıyor — bir genişletme pahalı sınıftan İKİ istek harcıyordu.
+   * Oysa `/player`'dan kullanılan tek şey bot duvarı (LOGIN_REQUIRED)
+   * kontrolüydü. Artık yalnızca `/next` atılıyor ve `/player` her
+   * `PLAYER_PROBE_EVERY` genişletmede bir, kimlik nöbetçisi olarak soruluyor.
+   * Kazanç: genişletme başına ~2,2 sn hız beklemesi ve saatlik pahalı-sınıf
+   * tavanında iki kat genişletme. Bot duvarı arada kalırsa ilk nöbette ya da
+   * boş feed sezicisinde (duvar arkasında raf boş gelir) yakalanıyor.
+   *
+   * Devam jetonu (sayfalama) kullanılmıyor — ilk raf zaten 20+ komşu veriyor ve
+   * derinlik dallanması çeşitliliği sayfalamadan daha ucuza sağlıyor.
    */
   async fetchWatchNext(videoId: string, signal: AbortSignal): Promise<WatchNextPage> {
     return this.guard(signal, async (yt) => {
-      const info = await yt.getInfo(videoId);
-      assertNotBotWalled(
-        info.playability_status as { status?: string; reason?: string } | undefined,
-      );
+      if (this.watchNextCount % PLAYER_PROBE_EVERY === 0) {
+        const info = await yt.getBasicInfo(videoId);
+        assertNotBotWalled(
+          info.playability_status as { status?: string; reason?: string } | undefined,
+        );
+      }
+      this.watchNextCount += 1;
+
+      const next = await yt.actions.execute('/next', {
+        videoId,
+        racyCheckOk: true,
+        contentCheckOk: true,
+        parse: true,
+      });
+      const twoCol = next.contents?.item().as(YTNodes.TwoColumnWatchNextResults);
+      const secondary = twoCol?.secondary_results;
+      const feed = secondary?.firstOfType(YTNodes.ItemSection)?.contents ?? secondary ?? null;
       return {
-        cards: normalizeNodes(info.watch_next_feed as unknown as Helpers.YTNode[] | null),
+        cards: normalizeNodes(feed as unknown as Helpers.YTNode[] | null),
         continuation: null,
       };
     });
@@ -95,6 +145,7 @@ export class InnertubeGateway implements YouTubeGateway {
   async fetchChannelSnapshot(channelId: string, signal: AbortSignal): Promise<ChannelSnapshot> {
     return this.guard(signal, async (yt) => {
       const channel = await yt.getChannel(channelId);
+      this.rememberChannel(channelId, channel);
       const subsText = extractSubscriberText(channel);
       const videosTab = await channel.getVideos();
 
@@ -127,7 +178,14 @@ export class InnertubeGateway implements YouTubeGateway {
    */
   async fetchChannelAbout(channelId: string, signal: AbortSignal): Promise<ChannelAbout> {
     return this.guard(signal, async (yt) => {
-      const channel = await yt.getChannel(channelId);
+      /*
+       * Kanal modu "Hakkında"yı anlık görüntünün HEMEN ardından istiyor. Kanal
+       * sayfasını yeniden çekmek boşa bir browse isteğiydi; anlık görüntüde
+       * alınan nesnenin başlık devamı (`getAbout`'un ihtiyacı) zaten elimizde.
+       */
+      const remembered = this.recentChannels.get(channelId);
+      this.recentChannels.delete(channelId);
+      const channel = remembered ?? (await yt.getChannel(channelId));
       const about = await channel.getAbout();
       const raw = about as unknown as {
         country?: unknown;
@@ -174,17 +232,20 @@ export class InnertubeGateway implements YouTubeGateway {
   }
 
   private async guard<T>(signal: AbortSignal, fn: (yt: Innertube) => Promise<T>): Promise<T> {
-    this.options.signalHolder.current = signal;
-    try {
-      const yt = await this.options.session.get();
-      return await fn(yt);
-    } catch (error) {
-      throw classifyError(error);
-    } finally {
-      this.options.signalHolder.current = undefined;
-    }
+    return this.options.signalHolder.run(signal, async () => {
+      try {
+        const yt = await this.options.session.get();
+        return await fn(yt);
+      } catch (error) {
+        throw classifyError(error);
+      }
+    });
   }
 }
+
+/** Kaç öneri rafı isteğinde bir `/player` ile bot duvarı nöbeti tutulur. İlki her zaman. */
+export const PLAYER_PROBE_EVERY = 10;
+const RECENT_CHANNEL_LIMIT = 32;
 
 /**
  * SearchFilter protobuf:

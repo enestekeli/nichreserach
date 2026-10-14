@@ -102,7 +102,8 @@ export async function buildExportEnvelope(
             },
     },
     scores: {
-      type: row.scoreType === 'vsr' ? 'vsr' : 'hype',
+      // Kanal kartları önceden 'hype' olarak, `hype: null` ile çıkıyordu.
+      type: row.scoreType === 'vsr' ? 'vsr' : row.scoreType === 'channel' ? 'channel' : 'hype',
       hype: row.hype,
       vsr: row.vsr,
       z: row.z,

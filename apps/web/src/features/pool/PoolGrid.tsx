@@ -307,6 +307,7 @@ const REJECT_LABELS: Record<string, string> = {
   views_too_low: 'izlenme düşük',
   views_too_high: 'izlenme tavanı aşıldı',
   topic_excluded: 'format dışlandı',
+  indic_content: 'Hint içeriği elendi',
 };
 
 /**

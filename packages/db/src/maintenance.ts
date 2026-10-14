@@ -79,7 +79,8 @@ export function pruneArchive(db: Db, now: number, options: PruneOptions = {}): M
       .where(
         and(
           lt(channels.updatedAt, now - channelRetentionMs),
-          ne(channels.verdict, 'blocklisted'),
+          // Kalıcı negatif kararlar bedava eleme kabiliyeti taşır; silinmez.
+          notInArray(channels.verdict, ['blocklisted', 'user_blocked', 'indic']),
           notInArray(channels.channelId, referenced),
         ),
       )

@@ -41,7 +41,8 @@ export const ExportEnvelopeSchema = z.object({
       .nullable(),
   }),
   scores: z.object({
-    type: z.enum(['hype', 'vsr']),
+    /** `channel`: kanal radarı kartı — çarpan `vsr` alanında (medyan izlenme / abone). */
+    type: z.enum(['hype', 'vsr', 'channel']),
     hype: z.number().nullable(),
     vsr: z.number().nullable(),
     z: z.number().nullable(),

@@ -113,6 +113,12 @@ export const SkipReasonSchema = z.enum([
   'topic_excluded',
   /** Kart hedef nişle eşleşmedi; skorlanmadan elendi. */
   'topic_mismatch',
+  /**
+   * Hint alt kıtası içeriği (dizi/film/hikâye kanalları) — `excludeIndianContent`.
+   * Kartta (başlık/kanal adı) ya da kanalın son başlıklarında tespit edildi;
+   * ikisi de bedava.
+   */
+  'indic_content',
   /* Kanal modu elemeleri — hepsi KANAL düzeyinde bir karar. */
   /**
    * Kanal aranan yaştan eski. Üç kaynaktan biriyle: önbellekteki kuruluş

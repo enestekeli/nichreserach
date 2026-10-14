@@ -57,7 +57,16 @@ export function createInnertubeAdapter(options: AdapterOptions): Adapter {
         : input instanceof URL
           ? input.href
           : (input as Request).url;
-    await governor.acquire(classifyRequestUrl(url), signalHolder.current);
+    const signal = signalHolder.current;
+    await governor.acquire(classifyRequestUrl(url), signal);
+    /*
+     * İptal edildiyse istek GİTMEZ. Önceden `acquire` iptalde jeton almadan
+     * dönüyor ve istek yine de, hızsız ve sayılmadan gönderiliyordu — "Durdur"a
+     * basılınca yarım kalan çağrının kalanı (`getVideos`, `/next`) bir anda çıkıyordu.
+     */
+    if (signal?.aborted === true) {
+      throw new DOMException('İstek iptal edildi', 'AbortError');
+    }
 
     /*
      * Bölge çerezi BURADA damgalanıyor, `Innertube.create({ cookie })` ile değil.
@@ -70,7 +79,14 @@ export function createInnertubeAdapter(options: AdapterOptions): Adapter {
     );
     headers.set('Cookie', regionHolder.cookie());
 
-    return base(input, { ...init, headers });
+    // Uçuştaki istek de iptalle kesilsin; kütüphanenin kendi sinyali varsa ikisi birden.
+    const combined =
+      signal === undefined
+        ? init?.signal
+        : init?.signal == null
+          ? signal
+          : AbortSignal.any([init.signal, signal]);
+    return base(input, { ...init, headers, ...(combined == null ? {} : { signal: combined }) });
   };
 
   const session = new InnertubeSession({

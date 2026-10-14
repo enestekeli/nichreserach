@@ -340,4 +340,53 @@ describe('ülke filtresi', () => {
     const result = await runPipeline(card(), ctx(['Türkiye'], null, true));
     expect(result.kind).toBe('matched');
   });
+
+  it('yasak ülke video modunda da uygulanır', async () => {
+    const base = ctx(null, 'India');
+    const result = await runPipeline(card(), {
+      ...base,
+      config: { ...base.config, excludeCountries: ['India'] },
+    });
+    expect(result.kind === 'skipped' && result.reason).toBe('country_mismatch');
+  });
+
+  it('yasak listesi bilinmeyen ülkeyi elemez', async () => {
+    const base = ctx(null, null);
+    const result = await runPipeline(card(), {
+      ...base,
+      config: { ...base.config, excludeCountries: ['India'] },
+    });
+    expect(result.kind).toBe('matched');
+  });
+});
+
+describe('Hint içeriği kapısı', () => {
+  const card = () => makeCard({ viewsApprox: 50_000, publishedAgeDays: 5 });
+  const indicSnapshot = makeSnapshot({
+    name: 'Cine Junction',
+    subsApprox: 12_000,
+    recentUploads: makeUploads([2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000], OLD).map(
+      (upload, index) => (index < 4 ? { ...upload, title: 'Full Movie Hindi Dubbed' } : upload),
+    ),
+  });
+  const ctx = (exclude: boolean) => ({
+    config: { ...config, excludeIndianContent: exclude },
+    isSeen: never,
+    resolveChannel: async (): Promise<ChannelResolution> => ({
+      kind: 'snapshot' as const,
+      snapshot: indicSnapshot,
+      cacheHit: false,
+    }),
+    resolveCountry: async () => null,
+  });
+
+  it('son başlıkları Hint içeriği olan kanal elenir', async () => {
+    const result = await runPipeline(card(), ctx(true));
+    expect(result.kind === 'skipped' && result.reason).toBe('indic_content');
+  });
+
+  it('kapı kapatılabilir', async () => {
+    const result = await runPipeline(card(), ctx(false));
+    expect(result.kind).toBe('matched');
+  });
 });

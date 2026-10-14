@@ -486,6 +486,12 @@ export function ControlPanel({ onToast }: { onToast: (message: string) => void }
               />
             </Field>
 
+            <Toggle
+              checked={draft.excludeIndianContent !== false}
+              onChange={(v) => set('excludeIndianContent', v)}
+              label="Hint dizi/film/hikâye kanallarını ele (ülke beyanı olmasa da)"
+            />
+
             {(draft.countries as string[] | null) !== null && (
               <Toggle
                 checked={draft.allowUnknownCountry === true}

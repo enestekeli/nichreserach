@@ -142,7 +142,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
    * kanalları anlatıcılı kanallardan ayıramadı — ölçüldü, ikisi de ayırmıyor.
    * Kullanıcının yargısı ise kesin; sistemin tek eksiği onu HATIRLAMAKTI.
    *
-   * `blocklisted` verdikti süresiz yazılıyor ve motor bu verdikti kanal
+   * `user_blocked` verdikti süresiz yazılıyor ve motor bu verdikti kanal
    * isteğinden ÖNCE okuyor: engellenen kanal bir daha tek istek bile
    * harcatmıyor. Kanalın havuzdaki bütün kartları da çöpe gidiyor, çünkü aynı
    * kanal farklı temsilci videolarla defalarca yakalanabiliyor.
@@ -152,7 +152,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
     { schema: { params: ChannelParams } },
     async (request, reply) => {
       const { channelId } = request.params;
-      await ctx.storage.channels.putVerdict(channelId, 'blocklisted', null);
+      await ctx.storage.channels.putVerdict(channelId, 'user_blocked', null);
       for (const videoId of ctx.storage.videos.discardByChannel(channelId)) {
         ctx.broadcastPoolRemoval(videoId, 'discarded');
       }

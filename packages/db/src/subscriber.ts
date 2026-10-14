@@ -53,7 +53,7 @@ export function createPersistenceSubscriber(
          * bir sonraki taramada yeniden yakalanır — düzeltmeye çalıştığımız
          * hatanın ta kendisi.
          */
-        storage.seen.noteChannel(event.match.channelId);
+        if (event.match.scoreType === 'channel') storage.seen.noteChannel(event.match.channelId);
         if (runId !== null) {
           storage.observations.record({
             runId,

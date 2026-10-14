@@ -1,5 +1,5 @@
 import type { SeenRepo } from '@hype/core';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { videos } from '../schema.js';
 
@@ -50,10 +50,15 @@ export class SqliteSeenRepo implements SeenRepo {
     if (this.channelHits.has(channelId)) return true;
     if (this.channelMisses.has(channelId)) return false;
 
+    /*
+     * Yalnızca KANAL kartları sayılır. Video avında yakalanmış tek bir patlayan
+     * video "bu kanal zaten değerlendirildi" demek değil; önceden öyle sayılıyor
+     * ve kanal, kanal radarından kalıcı olarak gizleniyordu.
+     */
     const row = this.db
       .select({ channelId: videos.channelId })
       .from(videos)
-      .where(eq(videos.channelId, channelId))
+      .where(and(eq(videos.channelId, channelId), eq(videos.scoreType, 'channel')))
       .get();
 
     if (row === undefined) {

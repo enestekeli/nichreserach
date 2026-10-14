@@ -6,8 +6,9 @@ import type {
   SkipReason,
 } from '@hype/shared';
 import type { ScoredResult } from '../scoring/score.js';
-import { checkCountry, countryFilterActive } from './country.js';
+import { checkCountry, countryFilterActive, isCountryExcluded } from './country.js';
 import { type Candidate, evaluateFreeGates, gateScore, gateSubscriberRange } from './gates.js';
+import { isIndicChannel } from './indic.js';
 
 /**
  * Kanal çözümlemesinin sonucu. Motor bunu önbellek + bütçe + ağ katmanından
@@ -99,6 +100,11 @@ export async function runPipeline(
 
   const { snapshot, cacheHit } = resolution;
 
+  // Bedava: kanalın son başlıkları anlık görüntüyle zaten geldi.
+  if (ctx.config.excludeIndianContent && isIndicChannel(snapshot)) {
+    return { kind: 'skipped', stage: 'score', reason: 'indic_content', candidate, score: null };
+  }
+
   const subsSkip = gateSubscriberRange(snapshot, ctx.config);
   if (subsSkip !== null) {
     return {
@@ -123,8 +129,20 @@ export async function runPipeline(
 
   // Ülke kapısı en sonda: buraya gelen aday zaten her şeyi geçti, dolayısıyla
   // ek istek yalnızca gerçek adaylar için harcanıyor.
-  if (countryFilterActive(ctx.config.countries)) {
+  //
+  // Yasak listesi de burada: önceden yalnızca `countries` bakılıyordu ve video
+  // modunda `excludeCountries` sessizce hiç uygulanmıyordu.
+  if (countryFilterActive(ctx.config.countries, ctx.config.excludeCountries)) {
     const country = await ctx.resolveCountry(candidate.channelId, snapshot);
+    if (isCountryExcluded(country, ctx.config.excludeCountries)) {
+      return {
+        kind: 'skipped',
+        stage: 'score',
+        reason: 'country_mismatch',
+        candidate,
+        score: scored.score,
+      };
+    }
     const verdict = checkCountry(country, ctx.config.countries, ctx.config.allowUnknownCountry);
     if (verdict !== 'accepted') {
       return {

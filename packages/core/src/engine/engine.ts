@@ -9,7 +9,9 @@ import type {
   RawVideoCard,
   SkipReason,
   StopReason,
+  ThrottleCause,
 } from '@hype/shared';
+import { ThrottleCauseSchema } from '@hype/shared';
 import type { TypedEventBus } from '../events/bus.js';
 import { ThrottleDetector, type ThrottleTrip } from '../health/throttle-detector.js';
 import { checkCountry, countryFilterActive, isCountryExcluded } from '../pipeline/country.js';
@@ -19,11 +21,18 @@ import {
   gateSubscriberRange,
   subscribersOutOfRange,
 } from '../pipeline/gates.js';
+import { isIndicCard, isIndicChannel } from '../pipeline/indic.js';
 import { checkLanguage } from '../pipeline/language.js';
 import { type ChannelResolution, runPipeline } from '../pipeline/pipeline.js';
 import { checkTopic, topicDriftLimit } from '../pipeline/topic.js';
 import type { Clock, Sleeper } from '../ports/clock.js';
-import type { ChannelCacheRepo, ChannelVerdict, SeenRepo } from '../ports/repos.js';
+import {
+  type ChannelCacheRepo,
+  type ChannelVerdict,
+  KV_COOLDOWN_UNTIL,
+  type KvRepo,
+  type SeenRepo,
+} from '../ports/repos.js';
 import type { Rng } from '../ports/rng.js';
 import { type ChannelAbout, isGatewayError, type YouTubeGateway } from '../ports/youtube.js';
 import {
@@ -112,6 +121,11 @@ export interface EngineDeps {
   rng: Rng;
   bus: TypedEventBus;
   frontierCapacity?: number;
+  /**
+   * Mola bitişini yeniden başlatmalar arasında taşır. Yoksa (testler) mola
+   * yalnızca süreç belleğinde yaşar.
+   */
+  kv?: KvRepo;
   /** Çökme sonrası devam edebilmek için düzenli aralıklarla çağrılır. */
   persistSnapshot?: (snapshot: EngineSnapshot) => void | Promise<void>;
   snapshotEveryNExpansions?: number;
@@ -233,6 +247,7 @@ export class CrawlerEngine {
     this.emit({ type: 'run_started', runId, config });
     this.transition({ phase: 'seeding', attempt: 0 });
     if (this.frontier.size > 0) this.transition({ phase: 'crawling' });
+    await this.resumePersistedCooldown();
 
     const reason = await this.runLoop();
     this.emit({ type: 'run_finished', runId, reason, stats: this.statsSnapshot() });
@@ -415,6 +430,37 @@ export class CrawlerEngine {
     const until = this.deps.clock.now() + trip.cooldownMs;
     this.emit({ type: 'cooldown_started', until, cause: trip.cause, level: trip.level });
     this.transition({ phase: 'cooldown', until, level: trip.level, prior });
+    /*
+     * Kalıcı yazılıyor: README "mola yeniden başlatmayla sıfırlanmaz" diyordu
+     * ama anahtar hiç yazılmıyordu. Sunucu yeniden başlarsa (tsx watch, çökme,
+     * durdur/başlat) gözcü ~2 dk sonra aynı duvara çarpmış kimlikle yeni
+     * tarama açıyordu.
+     */
+    const record = JSON.stringify({ until, level: trip.level, cause: trip.cause });
+    void this.deps.kv?.set(KV_COOLDOWN_UNTIL, record).catch(() => undefined);
+  }
+
+  /** Önceki süreçten kalan, süresi dolmamış molayı sürdürür. */
+  private async resumePersistedCooldown(): Promise<void> {
+    const kv = this.deps.kv;
+    if (kv === undefined) return;
+    let parsed: { until?: unknown; level?: unknown; cause?: unknown };
+    try {
+      const raw = await kv.get(KV_COOLDOWN_UNTIL);
+      if (raw === null) return;
+      parsed = JSON.parse(raw) as typeof parsed;
+    } catch {
+      return;
+    }
+    const until = typeof parsed.until === 'number' ? parsed.until : null;
+    const level = typeof parsed.level === 'number' ? parsed.level : 1;
+    if (until === null || until <= this.deps.clock.now()) return;
+
+    const cause = parseThrottleCause(parsed.cause);
+    this.detector.restoreLevel(level);
+    const prior: ResumablePhase = this.state.phase === 'crawling' ? 'crawling' : 'seeding';
+    this.emit({ type: 'cooldown_started', until, cause, level });
+    this.transition({ phase: 'cooldown', until, level, prior }, 'önceki süreçten kalan mola');
   }
 
   // -------------------------------------------------------------- tohumlama
@@ -461,6 +507,8 @@ export class CrawlerEngine {
       if (card.kind !== 'video') continue;
       if (this.sessionSeen.has(card.videoId)) continue;
       if (await this.deps.seen.has(card.videoId)) continue;
+      // Hint içeriği tohum olursa bütün dal o alt-grafa iner; daha baştan alma.
+      if (config.excludeIndianContent && isIndicCard(card.title, card.channelName)) continue;
       usable.push(card);
     }
 
@@ -472,6 +520,23 @@ export class CrawlerEngine {
         this.seedAttempts = 0;
         this.expansionsSinceSeed = 0;
         this.transition({ phase: 'crawling' });
+        return;
+      }
+      /*
+       * Feed DOLU ama hepsi görülmüş/elenmiş: bu bir kısıtlama sinyali değil.
+       * Önceden `empty_feed` sayılıyordu — sorgular tükenince sahte bir 30 dk
+       * mola, ardından `fatal_error` geliyordu. Kullanılmamış sorgu varsa bir
+       * sonraki turda ona geçilir; yoksa tarama doğal olarak tamamlanmıştır.
+       */
+      if (cards.some((card) => card.kind === 'video')) {
+        this.seedAttempts = 0;
+        // Ana sayfa hep aynı görülmüş videoları veriyorsa onu tekrar istemek döngüdür.
+        if (source.query === null) {
+          this.homeFeedExhausted = true;
+          return;
+        }
+        const allQueriesUsed = config.seedQueries.every((query) => this.seededQueries.has(query));
+        if (allQueriesUsed) this.stopRequested = 'completed';
         return;
       }
       this.stats?.recordThrottleSignal('empty_feed');
@@ -706,6 +771,7 @@ export class CrawlerEngine {
           topic.verdict === 'mismatch' &&
           misses <= topicDriftLimit(config.topicStrictness) &&
           languageAccepted &&
+          !(config.excludeIndianContent && isIndicCard(card.title, card.channelName)) &&
           card.kind === 'video'
         ) {
           explorable.push({ card, topicMisses: misses });
@@ -789,9 +855,13 @@ export class CrawlerEngine {
       // kartların %37.7'si yalnızca başlıkla ayırt edilemiyordu.
       card.channelName,
     );
-    if (languageVerdict !== 'accepted') {
-      const reason: SkipReason =
-        languageVerdict === 'unknown' ? 'language_unknown' : 'language_mismatch';
+    const indic = config.excludeIndianContent && isIndicCard(card.title, card.channelName);
+    if (languageVerdict !== 'accepted' || indic) {
+      const reason: SkipReason = indic
+        ? 'indic_content'
+        : languageVerdict === 'unknown'
+          ? 'language_unknown'
+          : 'language_mismatch';
       this.stats?.recordReject(reason);
       this.emit({
         type: 'video_skipped',
@@ -1252,6 +1322,30 @@ export class CrawlerEngine {
     const cached = await this.deps.channels.get(channelId);
 
     if (cached !== null) {
+      // Kullanıcının engeli koşulsuz: abone aralığına ya da yapılandırmaya bakmaz.
+      if (cached.verdict === 'user_blocked') {
+        this.stats?.recordChannelNegativeHit();
+        return { kind: 'rejected', reason: 'blocklisted' };
+      }
+      /*
+       * Hint içeriği KALICI bir karar: bir kanalın dili ve formatı değişmez.
+       * Verdikt süresiz yazılıyor ki anlık görüntü bayatlayıp budandıktan sonra
+       * da (gözcü 6 saatte bir budar) aynı kanal için 2 istek yeniden harcanmasın.
+       * Eski verdiktli ama önbellekte anlık görüntüsü olan kanallar da burada
+       * yakalanıp kalıcı işaretleniyor.
+       */
+      if (config.excludeIndianContent) {
+        const indic =
+          cached.verdict === 'indic' ||
+          (cached.snapshot !== null && isIndicChannel(cached.snapshot));
+        if (indic) {
+          if (cached.verdict !== 'indic')
+            await this.deps.channels.putVerdict(channelId, 'indic', null);
+          this.stats?.recordChannelNegativeHit();
+          return { kind: 'rejected', reason: 'indic_content' };
+        }
+      }
+
       const verdictLive = cached.verdictExpiresAt === null || cached.verdictExpiresAt > now;
       if (verdictLive) {
         // Verdikt GEÇMİŞ bir yapılandırmayla verilmiş olabilir. Kullanıcı abone
@@ -1293,22 +1387,31 @@ export class CrawlerEngine {
     } catch (error) {
       // Kısıtlama sinyali kimliğin sorunudur: döngüye kadar yükselir.
       if (isGatewayError(error) && isThrottleSignal(error.kind)) throw error;
-      await this.deps.channels.putVerdict(
-        channelId,
-        'unavailable',
-        now + UNAVAILABLE_VERDICT_TTL_MS,
-      );
+      /*
+       * Yalnızca KANITLANMIŞ yokluk bir gün önbelleğe girer. Önceden her hata
+       * (Wi-Fi kopması, 5xx) yazılıyordu ve umut vadeden bir kanal sessizce
+       * bir gün kayboluyordu — bir tarama 3-5 kart çıkarırken pahalı bir kayıp.
+       * Geçici hatada kanal yalnızca bu tarama için atlanır.
+       */
+      if (isGatewayError(error) && error.kind === 'not_found') {
+        await this.deps.channels.putVerdict(
+          channelId,
+          'unavailable',
+          now + UNAVAILABLE_VERDICT_TTL_MS,
+        );
+      }
       return { kind: 'rejected', reason: 'channel_unavailable' };
     }
 
     this.budgets?.recordChannelFetch();
     this.stats?.recordChannelFetch();
 
-    const verdict = classifyChannel(snapshot, config);
+    const indic = config.excludeIndianContent && isIndicChannel(snapshot);
+    const verdict: ChannelVerdict = indic ? 'indic' : classifyChannel(snapshot, config);
     const expiresAt =
       verdict === 'out_of_range'
         ? now + NEGATIVE_VERDICT_TTL_MS
-        : null; /* in_range ve blocklisted süresizdir */
+        : null; /* in_range, blocklisted ve indic süresizdir */
     await this.deps.channels.putSnapshot(snapshot, verdict, expiresAt, now);
 
     this.emit({
@@ -1318,6 +1421,7 @@ export class CrawlerEngine {
       subsApprox: snapshot.subsApprox,
     });
 
+    if (verdict === 'indic') return { kind: 'rejected', reason: 'indic_content' };
     if (verdict === 'blocklisted') return { kind: 'rejected', reason: 'blocklisted' };
     // Aralık dışıysa bile anlık görüntüyü geçiriyoruz: eleme kararı tek yerden,
     // abone kapısından çıksın. Önbellek zaten ısındı.
@@ -1423,6 +1527,11 @@ export class CrawlerEngine {
       ...(next.phase === 'cooldown' ? { cooldownUntil: next.until } : {}),
     });
   }
+}
+
+function parseThrottleCause(value: unknown): ThrottleCause {
+  const parsed = ThrottleCauseSchema.safeParse(value);
+  return parsed.success ? parsed.data : 'login_required';
 }
 
 function isThrottleSignal(kind: string): boolean {

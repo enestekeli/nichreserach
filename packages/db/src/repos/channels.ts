@@ -64,7 +64,13 @@ export class SqliteChannelCacheRepo implements ChannelCacheRepo {
       .values({ ...values, fetchErrorCount: 0, createdAt: now })
       .onConflictDoUpdate({
         target: channels.channelId,
-        set: { ...values, fetchErrorCount: 0 },
+        set: {
+          ...values,
+          // Kullanıcının engeli bir anlık görüntü yenilemesiyle EZİLMEZ.
+          verdict: sql`CASE WHEN ${channels.verdict} = 'user_blocked' THEN ${channels.verdict} ELSE ${verdict} END`,
+          verdictExpiresAt: sql`CASE WHEN ${channels.verdict} = 'user_blocked' THEN NULL ELSE ${verdictExpiresAt} END`,
+          fetchErrorCount: 0,
+        },
       })
       .run();
   }

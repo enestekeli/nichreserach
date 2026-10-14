@@ -85,6 +85,14 @@ export class ThrottleDetector {
     return null;
   }
 
+  /**
+   * Kalıcı depodan gelen ceza seviyesi. Yeniden başlatma cezayı sıfırlamamalı:
+   * aksi hâlde duvara çarpan kimlik her restart'ta en kısa molayla dönerdi.
+   */
+  restoreLevel(level: number): void {
+    if (Number.isFinite(level) && level > this.level) this.level = Math.floor(level);
+  }
+
   private trip(cause: ThrottleCause, baseMs: number): ThrottleTrip {
     this.consecutiveEmptyFeeds = 0;
     const cooldownMs = Math.min(baseMs * 2 ** this.level, MAX_COOLDOWN_MS);

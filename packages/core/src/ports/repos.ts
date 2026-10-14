@@ -5,7 +5,15 @@ export type ChannelVerdict =
   | 'in_range'
   | 'out_of_range'
   | 'blocklisted'
-  | 'unavailable';
+  | 'unavailable'
+  /** Hint alt kıtası içeriği — süresiz; `excludeIndianContent` kapalıyken yok sayılır. */
+  | 'indic'
+  /**
+   * KULLANICININ engeli — her zaman uygulanır, hiçbir anlık görüntü onu ezmez.
+   * `blocklisted`'tan ayrı: o, abone sayısından türeyen otomatik bir karar ve
+   * sınır gevşeyince yeniden değerlendiriliyor; kullanıcının yargısı değil.
+   */
+  | 'user_blocked';
 
 export interface CachedChannel {
   channelId: string;

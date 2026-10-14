@@ -17,7 +17,9 @@
  *
  * Ctrl+C ile durur; süren taramayı ÖLDÜRMEZ, yalnızca yenisini açmayı bırakır.
  */
-import { createStorage, pruneStaleSnapshots } from '@hype/db';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { openDatabase, pruneStaleSnapshots } from '@hype/db';
 
 const BASE = process.env.HYPE_URL ?? 'http://127.0.0.1:5178';
 /** İki tarama arası nefes payı (dakika). YouTube'a insan gibi görünmenin ucuz kısmı. */
@@ -35,7 +37,13 @@ const COMPACT_EVERY_RUNS = Number.parseInt(process.env.HYPE_COMPACT_EVERY ?? '8'
 /** Sunucuya ulaşılamazsa bekleme buradan başlar ve katlanarak artar (saniye). */
 const BACKOFF_START_SEC = 15;
 const BACKOFF_MAX_SEC = 600;
-const DB_PATH = process.env.HYPE_DB ?? 'data/hype.db';
+/**
+ * Sunucuyla AYNI çözümleme: depo kökü. Önceden göreli `data/hype.db` idi ve
+ * gözcü başka bir dizinden başlatılınca bakım sessizce boş bir veritabanında
+ * çalışıyordu.
+ */
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const DB_PATH = process.env.HYPE_DB ?? resolve(REPO_ROOT, 'data/hype.db');
 /**
  * Bir turda okunamayan kart oranı bunu aşarsa UYARI basılır.
  *
@@ -124,15 +132,22 @@ async function auditRun(runId: string): Promise<void> {
   }
 }
 
+/*
+ * Yalnızca ham bağlantı açılır, `createStorage` DEĞİL: o, sunucunun canlı
+ * veritabanında `markInterrupted()` çalıştırıyor (o an panelden başlatılmış bir
+ * tarama "kesildi" işaretleniyordu), presetleri yeniden ekliyor ve kapanmış
+ * bağlantıda arka plan bakımı tetikliyordu.
+ */
 function compact(): void {
-  const storage = createStorage({ path: DB_PATH, appVersion: 'forever' });
+  let handle: ReturnType<typeof openDatabase> | null = null;
   try {
-    const cleared = pruneStaleSnapshots(storage.handle.db, Date.now(), 6 * 3_600_000);
+    handle = openDatabase(DB_PATH);
+    const cleared = pruneStaleSnapshots(handle.db, Date.now(), 6 * 3_600_000);
     log(`bakım: ${cleared} kanalın bayat anlık görüntüsü boşaltıldı`);
   } catch (error) {
     log(`bakım atlandı: ${error instanceof Error ? error.message : String(error)}`);
   } finally {
-    storage.close();
+    handle?.close();
   }
 }
 

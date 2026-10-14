@@ -474,6 +474,16 @@ export const CrawlConfigSchema = z
     /** Dili ayırt edilemeyen videoların üstünden yürünsün mü? */
     allowUnknownLanguage: z.boolean().default(true),
 
+    /**
+     * Hint alt kıtası içeriğini (dizi/film/hikâye kanalları) ele.
+     *
+     * Ülke yasağı ve yürüyüş dili bu kanalları tutamıyordu: çoğu ülkesini
+     * beyan etmiyor ve Latin harfli Hintçe ("Hindi Kahani") dil algılayıcısında
+     * "bilinmiyor" çıkıp sızıyordu. Bu kapı alfabeye, nişin kendi
+     * kelimelerine ve kanalın son başlıklarına bakıyor — hepsi bedava.
+     */
+    excludeIndianContent: z.boolean().default(true),
+
     enrichOnExport: z.boolean().default(true),
 
     /**

@@ -982,3 +982,153 @@ describe('CrawlerEngine — duraklama tepkiselliği', () => {
     expect(reason).toBe('max_videos');
   });
 });
+
+describe('Hint içeriği kapısı', () => {
+  const INDIC = 'UC_indic';
+  /** Kart İngilizce başlıkla geliyor; kanalı ele veren son başlıkları. */
+  const indicChannel = makeSnapshot({
+    channelId: INDIC,
+    name: 'Cine Junction',
+    subsApprox: 12_000,
+    recentUploads: makeUploads(
+      [10_000, 10_000, 10_000, 10_000, 10_000, 10_000, 10_000, 10_000],
+      OLD,
+    ).map((upload, index) =>
+      index < 4 ? { ...upload, title: 'Full Movie Hindi Dubbed' } : upload,
+    ),
+  });
+
+  const scenario = (withIndicChannel = true) =>
+    baseScenario({
+      edges: {
+        seed1: [
+          makeCard({
+            videoId: 'vid_indic_channel',
+            channelId: INDIC,
+            channelName: 'Cine Junction',
+            title: 'The Hunt Begins',
+            viewsApprox: 60_000,
+            publishedAgeDays: 3,
+          }),
+          makeCard({
+            videoId: 'vid_hinglish',
+            channelId: SMALL,
+            title: 'Garib Ki Beti | Hindi Kahani',
+            viewsApprox: 20_000,
+            publishedAgeDays: 3,
+          }),
+        ],
+      },
+      channels: withIndicChannel
+        ? { [SMALL]: smallChannel, [BIG]: bigChannel, [INDIC]: indicChannel }
+        : { [SMALL]: smallChannel, [BIG]: bigChannel },
+    });
+
+  const indicSkips = (events: readonly DomainEvent[]) =>
+    skipsOf(events)
+      .filter((s) => s.reason === 'indic_content')
+      .map((s) => s.videoId);
+
+  it('Hinglish başlıklı kart ve Hint kanalı yakalanmaz', async () => {
+    const { engine, events } = harness(scenario());
+    await engine.start('run1', config({ maxVideosScanned: 30 }));
+
+    const matched = matchesOf(events).map((m) => m.videoId);
+    expect(matched).not.toContain('vid_hinglish');
+    expect(matched).not.toContain('vid_indic_channel');
+    expect(indicSkips(events)).toEqual(
+      expect.arrayContaining(['vid_hinglish', 'vid_indic_channel']),
+    );
+  });
+
+  it('kapı kapatılınca aynı kartlar yakalanabilir', async () => {
+    const { engine, events } = harness(scenario());
+    await engine.start('run1', config({ maxVideosScanned: 30, excludeIndianContent: false }));
+
+    expect(indicSkips(events)).toHaveLength(0);
+    expect(matchesOf(events).map((m) => m.videoId)).toContain('vid_hinglish');
+  });
+
+  it('kalıcı verdikt: anlık görüntü budansa da kanal yeniden ÇEKİLMEZ', async () => {
+    const channels = new MemoryChannelCache();
+    const first = harnessWith(scenario(), new MemorySeenRepo(), channels);
+    await first.engine.start('run1', config({ maxVideosScanned: 30 }));
+
+    // Gözcünün `pruneStaleSnapshots` budamasını taklit et.
+    const cached = await channels.get(INDIC);
+    expect(cached?.verdict).toBe('indic');
+    if (cached !== null) (cached as { snapshot: ChannelSnapshot | null }).snapshot = null;
+
+    // İkinci senaryoda kanal YOK: çekilmeye kalkılsaydı `channel_unavailable` dönerdi.
+    const second = harnessWith(scenario(false), new MemorySeenRepo(), channels);
+    await second.engine.start('run2', config({ maxVideosScanned: 30 }));
+
+    expect(indicSkips(second.events)).toContain('vid_indic_channel');
+    expect(
+      skipsOf(second.events).some(
+        (s) => s.videoId === 'vid_indic_channel' && s.reason === 'channel_unavailable',
+      ),
+    ).toBe(false);
+  });
+});
+
+describe('kalıcı mola', () => {
+  class MemoryKv {
+    values = new Map<string, string>();
+    async get(key: string) {
+      return this.values.get(key) ?? null;
+    }
+    async set(key: string, value: string) {
+      this.values.set(key, value);
+    }
+  }
+
+  function harnessWithKv(kv: MemoryKv) {
+    const clock = new FakeClock();
+    const bus = new TypedEventBus(clock);
+    const gateway = new FakeYouTubeGateway(baseScenario());
+    const events: DomainEvent[] = [];
+    let requestsBeforeCooldownEnded = -1;
+    bus.subscribe((envelope) => {
+      events.push(envelope.event);
+      if (envelope.event.type === 'state_changed' && envelope.event.from === 'cooldown') {
+        requestsBeforeCooldownEnded = gateway.requests;
+      }
+    });
+    const engine = new CrawlerEngine({
+      gateway,
+      channels: new MemoryChannelCache(),
+      seen: new MemorySeenRepo(),
+      clock,
+      sleeper: clock,
+      rng: seededRng(1234),
+      bus,
+      kv,
+    });
+    return { engine, clock, events, gateway, requests: () => requestsBeforeCooldownEnded };
+  }
+
+  it('önceki süreçten kalan mola yeni taramada İSTEK ATILMADAN sürdürülür', async () => {
+    const kv = new MemoryKv();
+    const { engine, clock, events, requests } = harnessWithKv(kv);
+    const until = clock.now() + 30 * 60_000;
+    await kv.set('cooldown_until', JSON.stringify({ until, level: 2, cause: 'login_required' }));
+
+    await engine.start('run1', config({ maxVideosScanned: 10 }));
+
+    const started = events.find((e) => e.type === 'cooldown_started');
+    expect(started).toMatchObject({ until, level: 2, cause: 'login_required' });
+    // Mola bitene kadar YouTube'a tek istek gitmemeli.
+    expect(requests()).toBe(0);
+  });
+
+  it('süresi dolmuş mola yok sayılır', async () => {
+    const kv = new MemoryKv();
+    const { engine, clock, events } = harnessWithKv(kv);
+    await kv.set('cooldown_until', JSON.stringify({ until: clock.now() - 1, level: 3 }));
+
+    await engine.start('run1', config({ maxVideosScanned: 10 }));
+
+    expect(events.some((e) => e.type === 'cooldown_started')).toBe(false);
+  });
+});
