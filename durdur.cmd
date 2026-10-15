@@ -1,8 +1,7 @@
 @echo off
 chcp 65001 >nul
-rem  Baslatici ile acilan uc pencereyi de kapatir.
-taskkill /FI "WINDOWTITLE eq hype-sunucu*" /T /F >nul 2>&1
-taskkill /FI "WINDOWTITLE eq hype-panel*"  /T /F >nul 2>&1
-taskkill /FI "WINDOWTITLE eq hype-gozcu*"  /T /F >nul 2>&1
+rem  Nobetci gorevini devre disi birakir ve sunucu/panel/gozcu sureclerini kapatir.
+rem  Tekrar baslatmak icin: baslat.cmd
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0nobetci.ps1" -Durdur
 echo Durduruldu.
-timeout /t 2 >nul
+timeout /t 3 >nul

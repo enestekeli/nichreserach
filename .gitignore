@@ -11,3 +11,6 @@ coverage/
 
 # Proje klasörüne düşmüş, projeyle ilgisi olmayan kurulum dosyaları.
 *.dmg
+
+# Nobetci ve surec loglari
+logs/

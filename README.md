@@ -12,8 +12,15 @@ pnpm forever      # sürekli tarama gözcüsü (ayrı terminalde)
 ```
 
 **Windows’ta en kolayı:** `baslat.cmd` dosyasına çift tıkla — sunucuyu, paneli
-ve gözcüyü kendi pencerelerinde açar, bilgisayar açık kaldığı sürece çalışırlar.
-Durdurmak için `durdur.cmd`.
+ve gözcüyü GİZLİ başlatır (çıktılar `logs/` altında) ve `HypeRadar-Nobetci`
+zamanlanmış görevini kurar. Görev oturum açılışında ve her 5 dakikada bir
+`nobetci.ps1`'i çalıştırır: kapanan süreci yeniden başlatır, 10 dakikadan uzun
+süre tarama açmayan (donmuş) gözcüyü yeniler. Bilgisayar yeniden başlasa da
+tarama kendiliğinden geri gelir. Durdurmak için `durdur.cmd` (görevi de kapatır).
+
+Neden pencere yok: Windows'ta konsol penceresine tıklamak onu seçim (QuickEdit)
+moduna sokar ve o pencereye log yazan süreç seçim kalkana kadar donar — gözcü
+canlı ölçümde tam böyle 86 dakika tarama açmadan durdu.
 
 Panel: **http://localhost:5179** (ya da http://127.0.0.1:5179)
 
