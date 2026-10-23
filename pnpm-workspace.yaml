@@ -7,3 +7,5 @@ savePrefix: ""
 allowBuilds:
   esbuild: true
   better-sqlite3: true
+  # Önceden derlenmiş ikili (@img/sharp-win32-x64) yeterli; kaynaktan derleme gerekmiyor.
+  sharp: false
