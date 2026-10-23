@@ -1,0 +1,399 @@
+/**
+ * Kanal listesini dışa aktarır — `exports/kanallar-<tarih>.csv`.
+ *
+ * Revizyon 2026-10-23 isteğine göre: her kanal TEK satır, uzun videolara
+ * (>= 8 dk) dayanan metrikler, durum sütunu (aday / izlemede / elendi + sebep)
+ * ve anlam gerektiren puanlar (kategori, üretilebilirlik, formül benzerliği).
+ *
+ * Anlam puanları burada HESAPLANMIYOR: kelime eşleştirmeyle güvenilir çıkmadığı
+ * ölçüldü (README). `exports/siniflama.json` dosyasından okunuyor; o dosyayı
+ * Claude, `exports/siniflama-girdi.json` üzerinden doldurur. Dosya yoksa ya da
+ * kanal içinde yoksa sütunlar boş kalır ve kanal "puanlanmadı" sayılır.
+ *
+ * Hiçbir istek atmaz: veriler kanalın yakalandığı andaki anlık görüntüden
+ * (`channels.uploads_json`) okunur. Görüntüdeki yaşlar o ana göre; burada
+ * geçen süre eklenerek bugüne taşınır.
+ *
+ * Kullanım: npx tsx apps/server/tools/export-channels.mts   (ya da export.cmd)
+ */
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { channelExcludedTerm, detectLanguage, isIndicChannel, median } from '@hype/core';
+import { openDatabase } from '@hype/db';
+import { CHANNEL_RADAR_DEFAULT_CONFIG, type RawVideoCard, RawVideoCardSchema } from '@hype/shared';
+import { z } from 'zod';
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const DB_PATH = process.env.HYPE_DB ?? resolve(REPO_ROOT, 'data/hype.db');
+const OUT_DIR = resolve(REPO_ROOT, 'exports');
+const CLASSIFICATION_PATH = resolve(OUT_DIR, 'siniflama.json');
+
+const DAY = 86_400_000;
+/** Revizyon (c): yalnızca 8 dakikadan uzun videolar sayılır. */
+const LONG_SEC = 480;
+/** Revizyon (c): güvenilirlik şartları — altındakiler "izlemede". */
+const MIN_LONG_VIDEOS = 8;
+const MIN_UPLOADS_30D = 6;
+/** Revizyon (d): son 10 uzun video; patlama = medyanın 3 katı. */
+const RECENT_N = 10;
+const BURST_FACTOR = 3;
+/** Çok yeni videonun izlenmesi henüz olgunlaşmadı — medyana girmez. */
+const MIN_VIDEO_AGE_DAYS = 2;
+const PRIORITY_AGE_DAYS = 180;
+
+/** Otomatik elenen kategoriler (revizyon a). */
+const ELIMINATED_CATEGORIES = new Set([
+  'cocuk',
+  'oyun',
+  'kisa_dizi_drama',
+  'vlog',
+  'muzik',
+  'haber',
+  'tepki',
+  'derleme',
+  'gercek_cekim',
+  'diger',
+]);
+/** Üretilebilirlik bunun altındaysa hattımızla yapılamaz. */
+const MIN_PRODUCIBILITY = 2;
+
+const ClassificationSchema = z.record(
+  z.string(),
+  z.object({
+    kategori: z.string(),
+    alt_nis: z.string().optional(),
+    uretilebilirlik: z.number().min(0).max(5),
+    formul_benzerligi: z.number().min(0).max(5),
+    not: z.string().optional(),
+  }),
+);
+type Classification = z.infer<typeof ClassificationSchema>[string];
+
+function loadClassification(): Record<string, Classification> {
+  try {
+    return ClassificationSchema.parse(JSON.parse(readFileSync(CLASSIFICATION_PATH, 'utf8')));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      console.warn(`siniflama.json okunamadı, puanlar boş kalacak: ${String(error)}`);
+    }
+    return {};
+  }
+}
+
+const LANGUAGE_NAMES: Record<string, string> = {
+  en: 'EN',
+  tr: 'TR',
+  es: 'ES',
+  pt: 'PT',
+  de: 'DE',
+  fr: 'FR',
+  it: 'IT',
+  ru: 'RU',
+  ar: 'AR',
+  hi: 'HI',
+  ja: 'JA',
+  ko: 'KO',
+  zh: 'ZH',
+};
+
+/** Başlıkların çoğunluk dili; %40'ı geçen yoksa "karışık". */
+function channelLanguage(titles: readonly string[]): string {
+  const counts = new Map<string, number>();
+  for (const title of titles) {
+    const lang = detectLanguage(title);
+    if (lang !== null) counts.set(lang, (counts.get(lang) ?? 0) + 1);
+  }
+  const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (best === undefined || best[1] / Math.max(titles.length, 1) < 0.4) return 'karışık';
+  return LANGUAGE_NAMES[best[0]] ?? best[0];
+}
+
+const QUESTION_START =
+  /^(why|what|how|who|when|where|was|did|is|are|could|por qu[eé]|qu[eé]|c[oó]mo|warum|was|wie|wer|neden|nas[ıi]l|niye|por que|o que|como)\b/i;
+
+/** Revizyon (e): başlık kalıbı — soru, "was never", BÜYÜK HARF vurgu oranları. */
+function titlePattern(titles: readonly string[]): {
+  question: number;
+  neverWas: number;
+  capsWord: number;
+} {
+  if (titles.length === 0) return { question: 0, neverWas: 0, capsWord: 0 };
+  let question = 0;
+  let neverWas = 0;
+  let capsWord = 0;
+  for (const title of titles) {
+    if (title.includes('?') || QUESTION_START.test(title.trim())) question += 1;
+    if (/\b(was|were|is) never\b|\bnever (was|were)\b|\bnunca fue\b|\bwar nie\b/i.test(title)) {
+      neverWas += 1;
+    }
+    // Vurgu kelimesi: en az 3 harfli, tamamen büyük, başlığın tamamı büyük değil.
+    const upperTitle = title === title.toUpperCase();
+    if (!upperTitle && /\b\p{Lu}{3,}\b/u.test(title)) capsWord += 1;
+  }
+  const n = titles.length;
+  return { question: question / n, neverWas: neverWas / n, capsWord: capsWord / n };
+}
+
+const pct = (x: number): string => String(Math.round(x * 100));
+const int = (n: number | null | undefined): string => (n == null ? '' : String(Math.round(n)));
+const dec = (n: number | null | undefined, d = 1): string =>
+  n == null || !Number.isFinite(n) ? '' : n.toFixed(d).replace('.', ',');
+const cell = (v: unknown): string => {
+  const s = String(v ?? '');
+  return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+const pad = (x: number): string => String(x).padStart(2, '0');
+const stampDate = (d: Date): string =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const stampTime = (ms: number): string => {
+  const d = new Date(ms);
+  return `${stampDate(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+type Status = 'aday' | 'izlemede' | 'elendi';
+const STATUS_ORDER: Record<Status, number> = { aday: 0, izlemede: 1, elendi: 2 };
+
+interface Row {
+  channelId: string;
+  status: Status;
+  reason: string;
+  ageDays: number | null;
+  son10: number | null;
+  cells: string[];
+  classificationInput: unknown | null;
+}
+
+const UploadsSchema = z.array(RawVideoCardSchema);
+
+function main(): void {
+  const now = Date.now();
+  const classification = loadClassification();
+  const excludeTerms = CHANNEL_RADAR_DEFAULT_CONFIG.topicExcludeTerms;
+  const handle = openDatabase(DB_PATH);
+
+  interface VideoRow {
+    videoId: string;
+    channelId: string;
+    title: string;
+    views: number;
+    channelName: string | null;
+    subsApprox: number | null;
+    subsHidden: number;
+    channelAgeDays: number | null;
+    seedQuery: string | null;
+    caughtAt: number;
+    uploadsJson: string | null;
+    snapshotFetchedAt: number | null;
+  }
+  // Düz SQL: araç sunucu paketinde çalışıyor ve drizzle onun bağımlılığı değil.
+  const records = handle.raw
+    .prepare(
+      `select v.video_id as videoId, v.channel_id as channelId, v.title, v.views,
+              v.channel_name as channelName, v.subs_approx as subsApprox,
+              v.subs_hidden as subsHidden, v.channel_age_days as channelAgeDays,
+              v.seed_query as seedQuery, v.caught_at as caughtAt,
+              c.uploads_json as uploadsJson, c.snapshot_fetched_at as snapshotFetchedAt
+         from videos v left join channels c on c.channel_id = v.channel_id
+        where v.score_type = 'channel' and v.status != 'discarded'`,
+    )
+    .all() as VideoRow[];
+
+  // Revizyon (h): aynı kanal tek satır — en son yakalanan kart kalır.
+  const byChannel = new Map<string, VideoRow>();
+  for (const r of records) {
+    const prev = byChannel.get(r.channelId);
+    if (prev === undefined || r.caughtAt > prev.caughtAt) byChannel.set(r.channelId, r);
+  }
+
+  const rows: Row[] = [];
+  for (const video of byChannel.values()) {
+    let uploads: RawVideoCard[] = [];
+    try {
+      uploads = UploadsSchema.parse(JSON.parse(video.uploadsJson ?? '[]'));
+    } catch {
+      uploads = [];
+    }
+    const fetchedAt = video.snapshotFetchedAt ?? video.caughtAt;
+    const elapsedDays = Math.max(0, (now - fetchedAt) / DAY);
+
+    const long = uploads
+      .filter(
+        (u) =>
+          u.kind === 'video' &&
+          (u.durationSec ?? 0) >= LONG_SEC &&
+          u.viewsApprox !== null &&
+          u.publishedAgeDays !== null,
+      )
+      .map((u) => ({ ...u, ageNow: (u.publishedAgeDays ?? 0) + elapsedDays }))
+      .sort((a, b) => a.ageNow - b.ageNow);
+
+    const mature = long.filter((u) => u.ageNow >= MIN_VIDEO_AGE_DAYS);
+    const recent = mature.slice(0, RECENT_N);
+    const son10 = median(recent.map((u) => u.viewsApprox ?? 0));
+    const bursts =
+      son10 !== null && son10 > 0
+        ? long.filter((u) => (u.viewsApprox ?? 0) > BURST_FACTOR * son10).length
+        : 0;
+    const uploads30 = long.filter((u) => u.ageNow <= 30).length;
+    const avgMin =
+      long.length > 0
+        ? long.reduce((sum, u) => sum + (u.durationSec ?? 0), 0) / long.length / 60
+        : null;
+
+    const ageNow =
+      video.channelAgeDays == null ? null : video.channelAgeDays + (now - video.caughtAt) / DAY;
+    const subs = video.subsHidden === 1 ? null : video.subsApprox;
+    const subsPerDay = subs != null && ageNow != null && ageNow > 0 ? subs / ageNow : null;
+    const viewsPerSub = subs != null && subs > 0 && son10 !== null ? son10 / subs : null;
+
+    const titles15 = long.slice(0, 15).map((u) => u.title);
+    const lang = channelLanguage(titles15.length > 0 ? titles15 : uploads.map((u) => u.title));
+    const pattern = titlePattern(titles15);
+    const top = [...long].sort((a, b) => (b.viewsApprox ?? 0) - (a.viewsApprox ?? 0))[0];
+    const scores = classification[video.channelId];
+
+    // ---------------------------------------------------------------- durum
+    let status: Status = 'aday';
+    let reason = '';
+    const snapshotLike = { name: video.channelName, recentUploads: uploads };
+    const excluded = channelExcludedTerm(snapshotLike, excludeTerms);
+    if (isIndicChannel(snapshotLike)) {
+      status = 'elendi';
+      reason = 'Hint içeriği';
+    } else if (excluded !== null) {
+      status = 'elendi';
+      reason = `yasak tür: ${excluded}`;
+    } else if (ageNow !== null && ageNow > PRIORITY_AGE_DAYS) {
+      status = 'elendi';
+      reason = `kanal ${Math.round(ageNow)} günlük (>180)`;
+    } else if (scores !== undefined && ELIMINATED_CATEGORIES.has(scores.kategori)) {
+      status = 'elendi';
+      reason = `kategori: ${scores.kategori}`;
+    } else if (scores !== undefined && scores.uretilebilirlik < MIN_PRODUCIBILITY) {
+      status = 'elendi';
+      reason = `üretilemez (${scores.uretilebilirlik}/5)`;
+    } else if (long.length < MIN_LONG_VIDEOS || uploads30 < MIN_UPLOADS_30D) {
+      status = 'izlemede';
+      const parts: string[] = [];
+      if (long.length < MIN_LONG_VIDEOS)
+        parts.push(`${long.length} uzun video (<${MIN_LONG_VIDEOS})`);
+      if (uploads30 < MIN_UPLOADS_30D)
+        parts.push(`30 günde ${uploads30} yükleme (<${MIN_UPLOADS_30D})`);
+      reason = parts.join(', ');
+    } else if (scores === undefined) {
+      reason = 'puanlanmadı';
+    }
+
+    rows.push({
+      channelId: video.channelId,
+      status,
+      reason,
+      ageDays: ageNow,
+      son10,
+      classificationInput:
+        status === 'elendi' && scores === undefined && reason.startsWith('Hint')
+          ? null
+          : {
+              id: video.channelId,
+              ad: video.channelName,
+              dil: lang,
+              yas_gun: ageNow == null ? null : Math.round(ageNow),
+              abone: subs,
+              son10_medyan: son10,
+              ort_sure_dk: avgMin == null ? null : Math.round(avgMin),
+              basliklar: titles15.length > 0 ? titles15 : uploads.slice(0, 15).map((u) => u.title),
+            },
+      cells: [
+        video.channelName,
+        `https://www.youtube.com/channel/${video.channelId}`,
+        status,
+        reason,
+        scores?.kategori ?? '',
+        scores?.alt_nis ?? '',
+        scores === undefined ? '' : String(scores.uretilebilirlik),
+        scores === undefined ? '' : String(scores.formul_benzerligi),
+        lang,
+        subs == null ? 'gizli' : int(subs),
+        int(ageNow),
+        int(long.length),
+        int(uploads30),
+        int(son10),
+        int(bursts),
+        dec(subsPerDay),
+        dec(viewsPerSub, 2),
+        avgMin == null ? '' : dec(avgMin, 0),
+        pct(pattern.question),
+        pct(pattern.neverWas),
+        pct(pattern.capsWord),
+        top?.title ?? video.title,
+        `https://www.youtube.com/watch?v=${top?.videoId ?? video.videoId}`,
+        int(top?.viewsApprox ?? video.views),
+        video.seedQuery ?? '',
+        scores?.not ?? '',
+        stampTime(video.caughtAt),
+      ],
+    });
+  }
+  handle.close();
+
+  // Aday önce; içinde 180 gün altı genç kanallar ve son-10 medyanı yüksek olanlar.
+  rows.sort(
+    (a, b) =>
+      STATUS_ORDER[a.status] - STATUS_ORDER[b.status] ||
+      Number((a.ageDays ?? 9e9) > PRIORITY_AGE_DAYS) -
+        Number((b.ageDays ?? 9e9) > PRIORITY_AGE_DAYS) ||
+      (b.son10 ?? 0) - (a.son10 ?? 0),
+  );
+
+  const header = [
+    'Kanal',
+    'Kanal linki',
+    'durum',
+    'durum_sebebi',
+    'kategori',
+    'alt_nis',
+    'uretilebilirlik (0-5)',
+    'formul_benzerligi (0-5)',
+    'dil',
+    'Abone',
+    'Kanal yaşı (gün)',
+    'uzun_video_sayisi (>=8dk, görüntüde)',
+    'Son 30 günde uzun yükleme',
+    'son10_medyan',
+    'patlama_sayisi (>3x medyan)',
+    'Abone/gün',
+    'İzlenme/abone (son10 medyan)',
+    'Ort. süre (dk)',
+    'Soru başlık (%)',
+    '"Was never" başlık (%)',
+    'BÜYÜK HARF vurgu (%)',
+    'En çok izlenen uzun video',
+    'Video linki',
+    'Video izlenme',
+    'Yürüyüşün başladığı arama (kanalın konusu DEĞİL)',
+    'Not',
+    'Yakalanma',
+  ];
+
+  mkdirSync(OUT_DIR, { recursive: true });
+  const stamp = stampDate(new Date(now));
+  const csvPath = resolve(OUT_DIR, `kanallar-${stamp}.csv`);
+  const lines = [header.map(cell).join(';'), ...rows.map((r) => r.cells.map(cell).join(';'))];
+  writeFileSync(csvPath, `﻿${lines.join('\r\n')}\r\n`, 'utf8');
+
+  // Puanlanmamış, elenmemiş kanallar Claude'un sınıflaması için.
+  const pending = rows
+    .filter((r) => classification[r.channelId] === undefined && r.classificationInput !== null)
+    .filter((r) => r.status !== 'elendi')
+    .map((r) => r.classificationInput);
+  writeFileSync(resolve(OUT_DIR, 'siniflama-girdi.json'), JSON.stringify(pending, null, 1), 'utf8');
+
+  const count = (s: Status) => rows.filter((r) => r.status === s).length;
+  console.log(`${csvPath}`);
+  console.log(
+    `${rows.length} kanal | aday ${count('aday')} | izlemede ${count('izlemede')} | elendi ${count('elendi')} | puanlanmayı bekleyen ${pending.length}`,
+  );
+}
+
+main();

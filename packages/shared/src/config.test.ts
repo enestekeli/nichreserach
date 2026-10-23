@@ -143,10 +143,10 @@ describe('CrawlConfigSchema', () => {
     expect(CrawlConfigSchema.parse(DEFAULT_CRAWL_CONFIG)).toEqual(DEFAULT_CRAWL_CONFIG);
   });
 
-  it('ürün varsayılanı son 90 günlük kanal avıdır', () => {
+  it('ürün varsayılanı son 180 günlük kanal avıdır', () => {
     expect(CHANNEL_RADAR_DEFAULT_CONFIG.mode).toBe('channel');
     expect(CHANNEL_RADAR_DEFAULT_CONFIG.maxDepth).toBe(2);
-    expect(CHANNEL_RADAR_DEFAULT_CONFIG.maxChannelAgeDays).toBe(90);
+    expect(CHANNEL_RADAR_DEFAULT_CONFIG.maxChannelAgeDays).toBe(180);
     expect(CHANNEL_RADAR_DEFAULT_CONFIG.minViews).toBeNull();
     expect(CHANNEL_RADAR_DEFAULT_CONFIG.minVpd).toBeNull();
     expect(CHANNEL_RADAR_DEFAULT_CONFIG.minVideoAgeHours).toBeNull();
@@ -156,13 +156,13 @@ describe('CrawlConfigSchema', () => {
     expect(CHANNEL_RADAR_DEFAULT_CONFIG.maxSubs).toBe(500_000);
     // Dil filtresi, ülke filtresinin yapamadığını yapıyor: kanal ülkesini
     // beyan etmeyebilir ama kartın dili başlıkta duruyor.
-    expect(CHANNEL_RADAR_DEFAULT_CONFIG.crawlLanguages).toEqual(['en', 'tr']);
+    expect(CHANNEL_RADAR_DEFAULT_CONFIG.crawlLanguages).toEqual(['en', 'tr', 'es', 'pt', 'de']);
     // Tek konu İŞARETİ (eleme değil) varsayılan olarak açık.
     expect(CHANNEL_RADAR_DEFAULT_CONFIG.subjectFocusFlagRatio).toBe(0.7);
     expect(CHANNEL_RADAR_DEFAULT_CONFIG.topicExcludeTerms).toContain('müzik');
     expect(CHANNEL_RADAR_DEFAULT_CONFIG.topicExcludeTerms).toContain('vlog');
-    expect(CHANNEL_RADAR_DEFAULT_CONFIG.seedQueries).toContain('business documentary');
-    expect(CHANNEL_RADAR_DEFAULT_CONFIG.seedQueries.length).toBe(30);
+    expect(CHANNEL_RADAR_DEFAULT_CONFIG.seedQueries).toContain('was never a');
+    expect(CHANNEL_RADAR_DEFAULT_CONFIG.seedQueries.length).toBe(48);
     expect(CrawlConfigSchema.parse(CHANNEL_RADAR_DEFAULT_CONFIG)).toEqual(
       CHANNEL_RADAR_DEFAULT_CONFIG,
     );

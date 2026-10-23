@@ -75,6 +75,44 @@ export function checkTopic(
   };
 }
 
+/** Kanalın son başlıklarının bu oranı yasak terim taşıyorsa kanal elenir. */
+export const CHANNEL_EXCLUDE_SHARE = 0.25;
+
+/**
+ * Kanal düzeyi yasak terim kontrolü — eşleşen terimi döner, yoksa `null`.
+ *
+ * Kart düzeyindeki kontrol yalnızca YÜRÜNEN kartın başlığına bakıyordu. Bir
+ * film kanalı masum başlıklı tek bir videoyla yakalanınca temsilci olarak
+ * "【Full Movie】..." başlığı seçiliyor ve havuza giriyordu (2026-10-20
+ * listesinde 4 kanal). Kanalın son başlıkları anlık görüntüyle zaten geldiği
+ * için bu kontrol bedava.
+ */
+export function channelExcludedTerm(
+  snapshot: { name: string | null; recentUploads: readonly { title: string }[] },
+  excludeTerms: readonly string[],
+): string | null {
+  if (excludeTerms.length === 0) return null;
+  const matchOf = (text: string): string | null => {
+    const haystack = normalizeTopicText(text);
+    return excludeTerms.find((term) => containsTerm(haystack, term)) ?? null;
+  };
+  const byName = matchOf(snapshot.name ?? '');
+  if (byName !== null) return byName;
+
+  const titles = snapshot.recentUploads;
+  if (titles.length === 0) return null;
+  const counts = new Map<string, number>();
+  let hits = 0;
+  for (const upload of titles) {
+    const term = matchOf(upload.title);
+    if (term === null) continue;
+    hits += 1;
+    counts.set(term, (counts.get(term) ?? 0) + 1);
+  }
+  if (hits / titles.length < CHANNEL_EXCLUDE_SHARE) return null;
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
 export function normalizeTopicText(value: string): string {
   return value
     .toLocaleLowerCase('tr')

@@ -89,38 +89,80 @@ const SEED_QUERIES: Record<string, readonly string[]> = {
  * formatta olabilir. İkisi geri kondu; yerlerine en zayıf iki yeni tohum
  * (`megaproject`, `mass production process`) çıkarıldı.
  */
+/*
+ * REVİZYON 2026-10-23 — üretim modeline göre yeniden kuruldu.
+ *
+ * Hat: yüzsüz, 20-30 dk, yapay zekâ sesi + suluboya SABİT görseller. Kanıtlı
+ * formül: bilinen bir hikâyede somut, beklenmedik bir NESNE + "Why ...?"
+ * sorusu ("Why Did God Tell Moses to Take Off His SHOES?").
+ *
+ * Çıkarılanlar ölçüme dayanıyor: `inside the factory process`, `how its made
+ * factory`, `food/luxury industry documentary` havuza en çok kanal getiren
+ * tohumlardı (27/14/23/23) ama getirdikleri GERÇEK ÇEKİM kanallarıydı —
+ * sabit çizimle üretilemiyor. Kalanlar formüle yakın tarih/gizem damarı;
+ * kullanıcının adayları (Rome Unscrolled, Senin Devrin) bunlardan geldi.
+ *
+ * Diller: kanıt, EN dini kazananların İspanyolcasının başka bir kanalda
+ * 190B/95B/55B yaptığını gösteriyor — arzın düşük olduğu diller aranıyor.
+ * Liste tek dilde ama çok dilli: tohum dili `crawlLanguages[0]`'dan türüyor ve
+ * diğer dillerin karşılıkları da aynı listede olmalı ki sorgulansın.
+ */
 const FACELESS_CHANNEL_SEED_QUERIES: Record<string, readonly string[]> = {
   en: [
-    'business documentary',
-    'history explained',
-    'mystery stories explained',
-    'science documentary',
-    'technology explained',
-    'animated facts',
-    'finance explained',
-    'AI tools explained',
-    'space documentary',
-    'the rise and fall of',
-    'what happened to explained',
-    'untold history documentary',
-    'how its made factory',
-    'inside the factory process',
-    'company story documentary',
-    'startup story documentary',
-    'aviation history documentary',
-    'economics explained',
-    'future technology documentary',
-    'engineering explained',
-    'medical science explained',
-    'psychology explained',
-    'space facts explained',
+    // Formüle en yakın — kullanıcının verdiği terimler.
+    'the real reason why',
+    'was never a',
+    'what it actually meant',
+    'hidden detail history',
+    'ancient objects explained',
+    'archaeology mystery explained',
+    'history of everyday objects',
+    'word origins explained',
+    'mythology explained',
+    'church history explained',
+    'saints stories',
+    'why did ancient people',
+    'medieval life explained',
+    'what life was like in',
+    // Önceki listeden formüle yakın olup aday getirenler.
     'ancient history explained',
-    'military history documentary',
-    'luxury industry documentary',
-    'food industry documentary',
-    'scam story explained',
-    'unsolved mystery documentary',
+    'untold history documentary',
     'animated history documentary',
+    'mystery stories explained',
+    'what happened to explained',
+    'the rise and fall of',
+    // İspanyolca
+    'la verdadera razón por la que',
+    'objetos antiguos explicados',
+    'misterios de la arqueología',
+    'historia de la iglesia',
+    'vidas de santos',
+    'mitología explicada',
+    'cómo era la vida en la edad media',
+    // Portekizce
+    'o verdadeiro motivo',
+    'objetos antigos explicados',
+    'mistérios da arqueologia',
+    'história da igreja',
+    'histórias de santos',
+    'mitologia explicada',
+    'como era a vida na idade média',
+    // Almanca
+    'der wahre grund warum',
+    'antike gegenstände erklärt',
+    'archäologie rätsel',
+    'kirchengeschichte erklärt',
+    'heiligenlegenden',
+    'mythologie erklärt',
+    'leben im mittelalter',
+    // Türkçe
+    'asıl sebebi',
+    'antik eşyalar',
+    'arkeoloji gizemleri',
+    'kilise tarihi',
+    'azizlerin hikayeleri',
+    'mitoloji anlatımı',
+    'ortaçağda hayat',
   ],
   tr: [
     'iş hikayeleri belgesel',
@@ -251,6 +293,28 @@ export const FACELESS_DEFAULT_EXCLUDES = [
   'try not to laugh',
   'compilation',
   'funniest',
+  /*
+   * ÜRETİM MODELİ DIŞI — dördüncü grup (revizyon 2026-10-23).
+   *
+   * 400 kanallık listenin yaklaşık yarısı ilgisizdi: Roblox, Minecraft, çocuk
+   * animasyonu, kısa dizi, bodycam. Bunlar artık KANAL düzeyinde de bakılıyor
+   * (son başlıkların %25'i), yani tek bir masum başlıkla sızamıyorlar.
+   *
+   * Eşleşme kök-önek ile yapıldığı için `cartoons` seçildi (`cartoon` kökü
+   * "cartography"yi yakalardı — harita tarihi kanalları hedefimizde).
+   */
+  'roblox',
+  'minecraft',
+  'fortnite',
+  'gameplay',
+  'gaming',
+  "let's play",
+  'kids',
+  'cartoons',
+  'toddler',
+  'cocomelon',
+  'bodycam',
+  'body cam',
 ] as const;
 
 /** Bilinmeyen dil için İngilizceye düşer — uydurma terim üretilmez. */
@@ -263,7 +327,8 @@ export function defaultSeedQueries(language: string | null | undefined): string[
 export function defaultFacelessChannelSeedQueries(language: string | null | undefined): string[] {
   const key = typeof language === 'string' ? language.toLowerCase() : 'en';
   const base = [...(FACELESS_CHANNEL_SEED_QUERIES[key] ?? FACELESS_CHANNEL_SEED_QUERIES.en ?? [])];
-  if (base.length >= 30) return base.slice(0, 30);
+  // Sınır `seedQueries` şemasının tavanı (50): çok dilli liste 48 terim.
+  if (base.length >= 30) return base.slice(0, 50);
 
   const modifiers = FACELESS_QUERY_MODIFIERS[key] ?? [];
   const expanded = new Set(base);
@@ -337,6 +402,14 @@ export const CrawlConfigSchema = z
      * konuşmak yanıltıcı olur.
      */
     minChannelUploads: z.number().int().min(2).max(30).default(4),
+    /**
+     * Kanal istatistiğine girecek en kısa video (saniye). `null` = süre sınırı yok.
+     *
+     * Hedef hat 20-30 dk uzun video; 2-3 dakikalık yatay klipler ve Shorts'a
+     * yakın içerik medyanı şişiriyor, kanalın UZUN video gücünü saklıyordu.
+     * Kanal radarında 480 (8 dk) — revizyon 2026-10-23.
+     */
+    minLongVideoSec: z.number().int().min(0).max(7200).nullable().default(null),
     /** Kanal modu: kuruluş tarihi okunamayan kanallar kabul edilsin mi? */
     allowUnknownChannelAge: z.boolean().default(false),
 
@@ -586,7 +659,13 @@ export const DEFAULT_CRAWL_CONFIG: CrawlConfig = CrawlConfigSchema.parse({});
 export const CHANNEL_RADAR_DEFAULT_CONFIG: CrawlConfig = CrawlConfigSchema.parse({
   mode: 'channel',
   maxDepth: 2,
-  maxChannelAgeDays: 90,
+  /*
+   * 90 -> 180 (revizyon 2026-10-23): "kanal yaşı ≤ 180 gün olanları öne al"
+   * isteği, 90 günlük kapıyla imkânsızdı — 90-180 gün arası kanallar hiç
+   * yakalanmıyordu. Öne alma sıralaması dışa aktarımda yapılıyor.
+   */
+  maxChannelAgeDays: 180,
+  minLongVideoSec: 480,
   minChannelMedianViews: 10_000,
   minChannelUploads: 4,
   minViews: null,
@@ -628,7 +707,7 @@ export const CHANNEL_RADAR_DEFAULT_CONFIG: CrawlConfig = CrawlConfigSchema.parse
    * Yazlık Dizi Kulübü) bu filtreyle elenmemeli. Tohum dili yine ilk öğeden
    * türüyor, yani tohumlar İngilizce kalıyor.
    */
-  crawlLanguages: ['en', 'tr'],
+  crawlLanguages: ['en', 'tr', 'es', 'pt', 'de'],
   /*
    * Tarama bütçeleri, ÖLÇÜLEN darboğaza göre yükseltildi.
    *

@@ -24,7 +24,7 @@ import {
 import { isIndicCard, isIndicChannel } from '../pipeline/indic.js';
 import { checkLanguage } from '../pipeline/language.js';
 import { type ChannelResolution, runPipeline } from '../pipeline/pipeline.js';
-import { checkTopic, topicDriftLimit } from '../pipeline/topic.js';
+import { channelExcludedTerm, checkTopic, topicDriftLimit } from '../pipeline/topic.js';
 import type { Clock, Sleeper } from '../ports/clock.js';
 import {
   type ChannelCacheRepo,
@@ -1049,6 +1049,11 @@ export class CrawlerEngine {
     }
 
     const snapshot = resolution.snapshot;
+    // Kanalın son başlıkları yasak türden (film, oyun, çocuk...) — bedava.
+    if (channelExcludedTerm(snapshot, config.topicExcludeTerms) !== null) {
+      this.evaluatedChannels.add(channelId);
+      return this.rejectCard(card, 'score', 'topic_excluded');
+    }
     const subsSkip = gateSubscriberRange(snapshot, config);
     if (subsSkip !== null) {
       this.evaluatedChannels.add(channelId);

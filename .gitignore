@@ -14,3 +14,6 @@ coverage/
 
 # Nobetci ve surec loglari
 logs/
+
+# Kanal listesi dışa aktarımları (yerel veri)
+exports/

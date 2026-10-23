@@ -32,6 +32,11 @@ export const CHANNEL_LOW_CONFIDENCE_MIN_N = 8;
 export interface ChannelScoreConfig {
   /** İstikrarı ölçebilmek için gereken en az kullanılabilir yükleme. */
   minChannelUploads: number;
+  /**
+   * İstatistiğe girecek en kısa video (sn). `null`/yok = sınır yok. Uzun video
+   * hattı için kısa yatay klipler medyanı şişiriyordu (revizyon 2026-10-23).
+   */
+  minLongVideoSec?: number | null;
 }
 
 export interface ChannelScore {
@@ -87,7 +92,8 @@ export function scoreChannel(
       u.kind === 'video' &&
       isFiniteNumber(u.viewsApprox) &&
       isFiniteNumber(u.publishedAgeDays) &&
-      u.publishedAgeDays >= CHANNEL_HIT_MIN_AGE_DAYS,
+      u.publishedAgeDays >= CHANNEL_HIT_MIN_AGE_DAYS &&
+      (config.minLongVideoSec == null || (u.durationSec ?? 0) >= config.minLongVideoSec),
   );
 
   if (usable.length < config.minChannelUploads) {
