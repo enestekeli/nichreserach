@@ -317,6 +317,18 @@ export const FACELESS_DEFAULT_EXCLUDES = [
   'body cam',
 ] as const;
 
+/**
+ * BİZİM KANALLAR — rakip sayılmaz, aday olmaz (revizyon 2026-10-24, madde 3).
+ *
+ * Tarayıcı Beneath The Verse'i yakalayıp niş raporunda "doğrudan rakip" diye
+ * yazmıştı. Bu kanallar taramada hiç değerlendirilmez (istek harcanmaz),
+ * dışa aktarımda "bizim kanal (referans)" olarak ayrı görünür.
+ */
+export const OWN_CHANNEL_IDS: readonly string[] = [
+  'UCGH1GXDCNTTHkhPiLBQ3sLw', // Beneath the Verse (EN)
+  'UCKssyQDdDL1R4eGxfz5ARVw', // Bajo el Versículo (ES)
+];
+
 /** Bilinmeyen dil için İngilizceye düşer — uydurma terim üretilmez. */
 export function defaultSeedQueries(language: string | null | undefined): string[] {
   const key = typeof language === 'string' ? language.toLowerCase() : 'en';

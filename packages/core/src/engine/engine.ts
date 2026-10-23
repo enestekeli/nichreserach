@@ -11,7 +11,7 @@ import type {
   StopReason,
   ThrottleCause,
 } from '@hype/shared';
-import { ThrottleCauseSchema } from '@hype/shared';
+import { OWN_CHANNEL_IDS, ThrottleCauseSchema } from '@hype/shared';
 import type { TypedEventBus } from '../events/bus.js';
 import { ThrottleDetector, type ThrottleTrip } from '../health/throttle-detector.js';
 import { checkCountry, countryFilterActive, isCountryExcluded } from '../pipeline/country.js';
@@ -1000,6 +1000,13 @@ export class CrawlerEngine {
      * Kart yine de kuyruğa giriyor: yükselen bir kanalın komşuları iyi kenarlar.
      */
     if (this.evaluatedChannels.has(channelId)) return 'enqueue';
+
+    // Bizim kanallarımız rakip değil: istek harcamadan geç, ama komşuları iyi kenar.
+    if (OWN_CHANNEL_IDS.includes(channelId)) {
+      this.evaluatedChannels.add(channelId);
+      this.rejectCard(card, 'channel_cache', 'own_channel');
+      return 'enqueue';
+    }
 
     /*
      * Aynı kural taramalar ARASINDA da geçerli.

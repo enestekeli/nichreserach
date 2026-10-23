@@ -14,6 +14,11 @@
  * (`channels.uploads_json`) okunur. Görüntüdeki yaşlar o ana göre; burada
  * geçen süre eklenerek bugüne taşınır.
  *
+ * Revizyon 2026-10-24 eklemeleri: bizim kanallar "referans" (madde 3), görsel
+ * tipi + puan tavanı (madde 1, `exports/gorsel/olcum.json` ve sınıflama),
+ * medyan süre + süre uyumu + uyku/arka plan işareti (madde 5), ivme ve
+ * "sönüyor" işareti (madde 6), politika riski elemesi (madde 7).
+ *
  * Kullanım: npx tsx apps/server/tools/export-channels.mts   (ya da export.cmd)
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -21,13 +26,19 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { channelExcludedTerm, detectLanguage, isIndicChannel, median } from '@hype/core';
 import { openDatabase } from '@hype/db';
-import { CHANNEL_RADAR_DEFAULT_CONFIG, type RawVideoCard, RawVideoCardSchema } from '@hype/shared';
+import {
+  CHANNEL_RADAR_DEFAULT_CONFIG,
+  OWN_CHANNEL_IDS,
+  type RawVideoCard,
+  RawVideoCardSchema,
+} from '@hype/shared';
 import { z } from 'zod';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const DB_PATH = process.env.HYPE_DB ?? resolve(REPO_ROOT, 'data/hype.db');
 const OUT_DIR = resolve(REPO_ROOT, 'exports');
 const CLASSIFICATION_PATH = resolve(OUT_DIR, 'siniflama.json');
+const VISUAL_PATH = resolve(OUT_DIR, 'gorsel', 'olcum.json');
 
 const DAY = 86_400_000;
 /** Revizyon (c): yalnızca 8 dakikadan uzun videolar sayılır. */
@@ -41,6 +52,33 @@ const BURST_FACTOR = 3;
 /** Çok yeni videonun izlenmesi henüz olgunlaşmadı — medyana girmez. */
 const MIN_VIDEO_AGE_DAYS = 2;
 const PRIORITY_AGE_DAYS = 180;
+/** Madde 6: ivme = son 5 uzun videonun medyanı / önceki 5'in medyanı. */
+const MOMENTUM_N = 5;
+const FADING_RATIO = 0.3;
+
+/**
+ * Madde 1: görsel tipine göre üretilebilirlik TAVANI. Hat sabit görsel +
+ * yavaş yakınlaşma; video üretmiyoruz.
+ */
+const PRODUCIBILITY_CAP: Record<string, number> = {
+  gercek_cekim: 1,
+  ai_video: 3,
+  karisik: 3,
+};
+
+/** Madde 5: bizim hat 20-35 dk. 20-40 tam, 10-20 / 40-60 orta, diğerleri düşük. */
+function durationFit(minutes: number | null): { label: string; score: number } {
+  if (minutes === null) return { label: '', score: 0 };
+  if (minutes >= 20 && minutes <= 40) return { label: 'tam', score: 2 };
+  if ((minutes >= 10 && minutes < 20) || (minutes > 40 && minutes <= 60)) {
+    return { label: 'orta', score: 1 };
+  }
+  return { label: 'düşük', score: 0 };
+}
+
+/** Uyku/arka plan formatı: kitle tutma ve RPM davranışı farklı (madde 5). */
+const SLEEP_PATTERN =
+  /\b(sleep|sleepy|asleep|bedtime|relaxing|fall asleep|for sleep|para dormir|dormir|zum einschlafen|uyku)\b/i;
 
 /** Otomatik elenen kategoriler (revizyon a). */
 const ELIMINATED_CATEGORIES = new Set([
@@ -65,6 +103,12 @@ const ClassificationSchema = z.record(
     alt_nis: z.string().optional(),
     uretilebilirlik: z.number().min(0).max(5),
     formul_benzerligi: z.number().min(0).max(5),
+    /** Madde 1: kontak tabakadan. Yoksa görsel ölçülmedi. */
+    gorsel_tipi: z
+      .enum(['sabit_gorsel', 'ai_video', 'gercek_cekim', '2d_animasyon', 'karisik'])
+      .optional(),
+    /** Madde 7: gerçek kişi taklidi ya da korku/günah tıklama yemi. */
+    politika_riski: z.boolean().optional(),
     not: z.string().optional(),
   }),
 );
@@ -77,6 +121,20 @@ function loadClassification(): Record<string, Classification> {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
       console.warn(`siniflama.json okunamadı, puanlar boş kalacak: ${String(error)}`);
     }
+    return {};
+  }
+}
+
+interface VisualMeasure {
+  tutma_orani?: number | null;
+  tabaka?: string | null;
+  hata?: string;
+}
+
+function loadVisual(): Record<string, VisualMeasure> {
+  try {
+    return JSON.parse(readFileSync(VISUAL_PATH, 'utf8')) as Record<string, VisualMeasure>;
+  } catch {
     return {};
   }
 }
@@ -151,8 +209,8 @@ const stampTime = (ms: number): string => {
   return `${stampDate(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
-type Status = 'aday' | 'izlemede' | 'elendi';
-const STATUS_ORDER: Record<Status, number> = { aday: 0, izlemede: 1, elendi: 2 };
+type Status = 'referans' | 'aday' | 'izlemede' | 'elendi';
+const STATUS_ORDER: Record<Status, number> = { referans: 0, aday: 1, izlemede: 2, elendi: 3 };
 
 interface Row {
   channelId: string;
@@ -169,6 +227,7 @@ const UploadsSchema = z.array(RawVideoCardSchema);
 function main(): void {
   const now = Date.now();
   const classification = loadClassification();
+  const visual = loadVisual();
   const excludeTerms = CHANNEL_RADAR_DEFAULT_CONFIG.topicExcludeTerms;
   const handle = openDatabase(DB_PATH);
 
@@ -247,32 +306,63 @@ function main(): void {
     const subsPerDay = subs != null && ageNow != null && ageNow > 0 ? subs / ageNow : null;
     const viewsPerSub = subs != null && subs > 0 && son10 !== null ? son10 / subs : null;
 
+    // Madde 5 — medyan süre (uzun videolar) ve hatta uyum.
+    const medianMin =
+      long.length > 0 ? (median(long.map((u) => (u.durationSec ?? 0) / 60)) ?? null) : null;
+    const fit = durationFit(medianMin);
+    const sleepy =
+      (medianMin !== null && medianMin >= 60) ||
+      long.filter((u) => SLEEP_PATTERN.test(u.title)).length >= Math.max(2, long.length * 0.3);
+
+    // Madde 6 — ivme: son 5 olgun uzun video / önceki 5.
+    const last5 = median(mature.slice(0, MOMENTUM_N).map((u) => u.viewsApprox ?? 0));
+    const prev5 = median(mature.slice(MOMENTUM_N, MOMENTUM_N * 2).map((u) => u.viewsApprox ?? 0));
+    const momentum =
+      last5 !== null && prev5 !== null && prev5 > 0 && mature.length >= MOMENTUM_N * 2
+        ? last5 / prev5
+        : null;
+    const fading = momentum !== null && momentum < FADING_RATIO;
+
     const titles15 = long.slice(0, 15).map((u) => u.title);
     const lang = channelLanguage(titles15.length > 0 ? titles15 : uploads.map((u) => u.title));
     const pattern = titlePattern(titles15);
     const top = [...long].sort((a, b) => (b.viewsApprox ?? 0) - (a.viewsApprox ?? 0))[0];
     const scores = classification[video.channelId];
+    const isOwn = OWN_CHANNEL_IDS.includes(video.channelId);
+    const visualType = scores?.gorsel_tipi ?? null;
+    const cap = visualType === null ? 5 : (PRODUCIBILITY_CAP[visualType] ?? 5);
+    const producibility = scores === undefined ? null : Math.min(scores.uretilebilirlik, cap);
+    const measure = visual[video.channelId];
 
     // ---------------------------------------------------------------- durum
     let status: Status = 'aday';
     let reason = '';
     const snapshotLike = { name: video.channelName, recentUploads: uploads };
     const excluded = channelExcludedTerm(snapshotLike, excludeTerms);
-    if (isIndicChannel(snapshotLike)) {
+    if (isOwn) {
+      status = 'referans';
+      reason = 'bizim kanal (referans)';
+    } else if (isIndicChannel(snapshotLike)) {
       status = 'elendi';
       reason = 'Hint içeriği';
     } else if (excluded !== null) {
       status = 'elendi';
       reason = `yasak tür: ${excluded}`;
+    } else if (scores?.politika_riski === true) {
+      status = 'elendi';
+      reason = 'politika riski (taklit / korku-günah tıklama yemi)';
     } else if (ageNow !== null && ageNow > PRIORITY_AGE_DAYS) {
       status = 'elendi';
       reason = `kanal ${Math.round(ageNow)} günlük (>180)`;
     } else if (scores !== undefined && ELIMINATED_CATEGORIES.has(scores.kategori)) {
       status = 'elendi';
       reason = `kategori: ${scores.kategori}`;
-    } else if (scores !== undefined && scores.uretilebilirlik < MIN_PRODUCIBILITY) {
+    } else if (producibility !== null && producibility < MIN_PRODUCIBILITY) {
       status = 'elendi';
-      reason = `üretilemez (${scores.uretilebilirlik}/5)`;
+      reason =
+        producibility < (scores?.uretilebilirlik ?? 0)
+          ? `üretilemez: ${visualType} (tavan ${cap})`
+          : `üretilemez (${producibility}/5)`;
     } else if (long.length < MIN_LONG_VIDEOS || uploads30 < MIN_UPLOADS_30D) {
       status = 'izlemede';
       const parts: string[] = [];
@@ -291,19 +381,18 @@ function main(): void {
       reason,
       ageDays: ageNow,
       son10,
-      classificationInput:
-        status === 'elendi' && scores === undefined && reason.startsWith('Hint')
-          ? null
-          : {
-              id: video.channelId,
-              ad: video.channelName,
-              dil: lang,
-              yas_gun: ageNow == null ? null : Math.round(ageNow),
-              abone: subs,
-              son10_medyan: son10,
-              ort_sure_dk: avgMin == null ? null : Math.round(avgMin),
-              basliklar: titles15.length > 0 ? titles15 : uploads.slice(0, 15).map((u) => u.title),
-            },
+      classificationInput: isOwn
+        ? null
+        : {
+            id: video.channelId,
+            ad: video.channelName,
+            dil: lang,
+            yas_gun: ageNow == null ? null : Math.round(ageNow),
+            abone: subs,
+            son10_medyan: son10,
+            ort_sure_dk: avgMin == null ? null : Math.round(avgMin),
+            basliklar: titles15.length > 0 ? titles15 : uploads.slice(0, 15).map((u) => u.title),
+          },
       cells: [
         video.channelName,
         `https://www.youtube.com/channel/${video.channelId}`,
@@ -311,8 +400,16 @@ function main(): void {
         reason,
         scores?.kategori ?? '',
         scores?.alt_nis ?? '',
-        scores === undefined ? '' : String(scores.uretilebilirlik),
+        producibility === null ? '' : String(producibility),
         scores === undefined ? '' : String(scores.formul_benzerligi),
+        visualType ?? (measure?.tabaka ? 'bakılmadı' : 'ölçülmedi'),
+        measure?.tutma_orani == null ? '' : dec(measure.tutma_orani, 2),
+        measure?.tabaka ?? '',
+        medianMin === null ? '' : dec(medianMin, 0),
+        fit.label,
+        sleepy ? 'evet' : '',
+        momentum === null ? '' : dec(momentum, 2),
+        fading ? 'sönüyor' : '',
         lang,
         subs == null ? 'gizli' : int(subs),
         int(ageNow),
@@ -353,8 +450,16 @@ function main(): void {
     'durum_sebebi',
     'kategori',
     'alt_nis',
-    'uretilebilirlik (0-5)',
+    'uretilebilirlik (0-5, görsel tavanlı)',
     'formul_benzerligi (0-5)',
+    'gorsel_tipi',
+    'tutma_orani (aynı görsel 10 sn sonra)',
+    'kontak_tabaka',
+    'medyan_sure_dk',
+    'sure_uyumu (20-40 tam)',
+    'uyku_arka_plan',
+    'ivme (son5/önceki5)',
+    'ivme_isareti',
     'dil',
     'Abone',
     'Kanal yaşı (gün)',
@@ -383,16 +488,16 @@ function main(): void {
   writeFileSync(csvPath, `﻿${lines.join('\r\n')}\r\n`, 'utf8');
 
   // Puanlanmamış, elenmemiş kanallar Claude'un sınıflaması için.
+  // Madde 7: kural tabanlı elenenler de dahil — önceden 28 kanal puansız kalıyordu.
   const pending = rows
     .filter((r) => classification[r.channelId] === undefined && r.classificationInput !== null)
-    .filter((r) => r.status !== 'elendi')
     .map((r) => r.classificationInput);
   writeFileSync(resolve(OUT_DIR, 'siniflama-girdi.json'), JSON.stringify(pending, null, 1), 'utf8');
 
   const count = (s: Status) => rows.filter((r) => r.status === s).length;
   console.log(`${csvPath}`);
   console.log(
-    `${rows.length} kanal | aday ${count('aday')} | izlemede ${count('izlemede')} | elendi ${count('elendi')} | puanlanmayı bekleyen ${pending.length}`,
+    `${rows.length} kanal | referans ${count('referans')} | aday ${count('aday')} | izlemede ${count('izlemede')} | elendi ${count('elendi')} | puanlanmayı bekleyen ${pending.length}`,
   );
 }
 

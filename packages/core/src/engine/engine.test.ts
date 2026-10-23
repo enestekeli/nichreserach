@@ -1132,3 +1132,44 @@ describe('kalıcı mola', () => {
     expect(events.some((e) => e.type === 'cooldown_started')).toBe(false);
   });
 });
+
+describe('bizim kanallar', () => {
+  it('bizim kanal değerlendirilmez, kanal isteği harcanmaz ve havuza girmez', async () => {
+    const OWN = 'UCGH1GXDCNTTHkhPiLBQ3sLw';
+    const own = makeSnapshot({
+      channelId: OWN,
+      subsApprox: 4600,
+      recentUploads: makeUploads(
+        [10_000, 10_000, 10_000, 10_000, 10_000, 10_000, 10_000, 10_000],
+        OLD,
+      ),
+    });
+    const { engine, events, gateway } = harness(
+      baseScenario({
+        searchFeed: {
+          '*': [
+            makeCard({
+              videoId: 'own_hit',
+              channelId: OWN,
+              viewsApprox: 90_000,
+              publishedAgeDays: 3,
+            }),
+          ],
+        },
+        edges: { own_hit: [] },
+        channels: { [SMALL]: smallChannel, [BIG]: bigChannel, [OWN]: own },
+      }),
+    );
+    await engine.start(
+      'run1',
+      config({ mode: 'channel', maxVideosScanned: 30, maxChannelAgeDays: 3650 }),
+    );
+
+    expect(matchesOf(events).some((m) => m.channelId === OWN)).toBe(false);
+    expect(skipsOf(events).some((s) => s.videoId === 'own_hit' && s.reason === 'own_channel')).toBe(
+      true,
+    );
+    // Kanal isteği hiç atılmadı: bizim kanal için anlık görüntü yok.
+    expect(gateway.channelCalls).toBe(0);
+  });
+});

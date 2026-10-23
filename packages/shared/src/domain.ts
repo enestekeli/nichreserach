@@ -119,6 +119,8 @@ export const SkipReasonSchema = z.enum([
    * ikisi de bedava.
    */
   'indic_content',
+  /** Kanal bizim (`OWN_CHANNEL_IDS`) — rakip değil, değerlendirilmez. */
+  'own_channel',
   /* Kanal modu elemeleri — hepsi KANAL düzeyinde bir karar. */
   /**
    * Kanal aranan yaştan eski. Üç kaynaktan biriyle: önbellekteki kuruluş
