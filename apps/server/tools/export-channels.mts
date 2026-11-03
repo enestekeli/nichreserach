@@ -33,6 +33,8 @@ import {
   RawVideoCardSchema,
 } from '@hype/shared';
 import { z } from 'zod';
+import { type ChannelCard, renderChannelsHtml } from './export-html.mjs';
+import { collectImages } from './export-images.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const DB_PATH = process.env.HYPE_DB ?? resolve(REPO_ROOT, 'data/hype.db');
@@ -219,12 +221,14 @@ interface Row {
   ageDays: number | null;
   son10: number | null;
   cells: string[];
+  /** HTML sayfasının kartı (`export-html.mts`). */
+  card: ChannelCard;
   classificationInput: unknown | null;
 }
 
 const UploadsSchema = z.array(RawVideoCardSchema);
 
-function main(): void {
+async function main(): Promise<void> {
   const now = Date.now();
   const classification = loadClassification();
   const visual = loadVisual();
@@ -393,6 +397,39 @@ function main(): void {
             ort_sure_dk: avgMin == null ? null : Math.round(avgMin),
             basliklar: titles15.length > 0 ? titles15 : uploads.slice(0, 15).map((u) => u.title),
           },
+      card: {
+        id: video.channelId,
+        ad: video.channelName ?? '',
+        durum: status,
+        sebep: reason,
+        kategori: scores?.kategori ?? null,
+        altNis: scores?.alt_nis ?? null,
+        ur: producibility,
+        form: scores?.formul_benzerligi ?? null,
+        gorsel: visualType,
+        // `exports/gorsel/x.png` -> sayfa exports/ içinde olduğu için göreli yol.
+        tabaka: measure?.tabaka ? measure.tabaka.replace(/^exports\//, '') : null,
+        sure: medianMin === null ? null : Math.round(medianMin),
+        sureUyum: fit.label || null,
+        uyku: sleepy,
+        ivme: momentum === null ? null : Math.round(momentum * 100) / 100,
+        sonuyor: fading,
+        dil: lang,
+        abone: subs,
+        yas: ageNow === null ? null : Math.round(ageNow),
+        uzun: long.length,
+        son30: uploads30,
+        son10: son10 === null ? null : Math.round(son10),
+        patlama: bursts,
+        aboneGun: subsPerDay === null ? null : Math.round(subsPerDay),
+        video: {
+          id: top?.videoId ?? video.videoId,
+          baslik: top?.title ?? video.title,
+          izlenme: top?.viewsApprox ?? video.views,
+        },
+        not: scores?.not ?? null,
+        yakalanma: video.caughtAt,
+      },
       cells: [
         video.channelName,
         `https://www.youtube.com/channel/${video.channelId}`,
@@ -486,6 +523,10 @@ function main(): void {
   const csvPath = resolve(OUT_DIR, `kanallar-${stamp}.csv`);
   const lines = [header.map(cell).join(';'), ...rows.map((r) => r.cells.map(cell).join(';'))];
   writeFileSync(csvPath, `﻿${lines.join('\r\n')}\r\n`, 'utf8');
+  const htmlPath = resolve(OUT_DIR, `kanallar-${stamp}.html`);
+  const cards = rows.map((r) => r.card);
+  const images = await collectImages(cards, OUT_DIR);
+  writeFileSync(htmlPath, renderChannelsHtml(cards, stampTime(now), images), 'utf8');
 
   // Puanlanmamış, elenmemiş kanallar Claude'un sınıflaması için.
   // Madde 7: kural tabanlı elenenler de dahil — önceden 28 kanal puansız kalıyordu.
@@ -496,9 +537,12 @@ function main(): void {
 
   const count = (s: Status) => rows.filter((r) => r.status === s).length;
   console.log(`${csvPath}`);
+  console.log(`${htmlPath}`);
+  if (images.missingThumbs > 0)
+    console.log(`${images.missingThumbs} kapak indirilemedi (sayfada YouTube'dan yüklenir)`);
   console.log(
     `${rows.length} kanal | referans ${count('referans')} | aday ${count('aday')} | izlemede ${count('izlemede')} | elendi ${count('elendi')} | puanlanmayı bekleyen ${pending.length}`,
   );
 }
 
-main();
+await main();
