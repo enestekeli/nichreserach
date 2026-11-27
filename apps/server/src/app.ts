@@ -6,11 +6,13 @@ import {
   validatorCompiler,
 } from 'fastify-type-provider-zod';
 import { AppContext } from './composition.js';
+import { readIntelligence } from './intelligence-dashboard.js';
 import { registerRoutes } from './routes.js';
 import { registerWebSocket } from './ws/handler.js';
 
 export interface CreateAppOptions {
   dbPath: string;
+  exportsDir?: string;
   /** pino seçenekleri; testlerde `false` verilerek susturulur. */
   logger?: object | boolean;
 }
@@ -72,6 +74,10 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
 
   await app.register(websocket);
   registerRoutes(app, ctx);
+  app.get('/api/intelligence', async (_request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return readIntelligence(options.exportsDir);
+  });
   registerWebSocket(app, ctx);
 
   app.addHook('onClose', async () => {

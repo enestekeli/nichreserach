@@ -4,6 +4,7 @@ on:
     branches:
       - feature/trend-tracking-foundation
       - feature/market-gap-analysis
+      - feature/niche-intelligence-dashboard
   pull_request:
     branches:
       - kanal-radari-iyilestirmeleri
