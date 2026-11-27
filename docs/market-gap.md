@@ -30,6 +30,14 @@ not current velocity or search volume. Search samples are not a census,
 and language is the query language until reviewed. Missing, failed and empty
 searches remain distinguishable. No numeric opportunity score yet.
 
-Current phase uses manual query and relevance review. Automated query
-generation, budget-sharing with the live radar, semantic relevance filtering,
-large-player analysis integration and a dashboard remain future work.
+Optional local AI query suggestions: after market:prepare, run
+pnpm market:draft 3 (up to 10 drafts per run). This uses Qwen3 locally and
+writes exports/market/nis-onerileri.json, with evidence fingerprints, model
+digest and draft time. Existing matching drafts are reused. It never edits
+nisler.json or sends YouTube requests. Review suggestions, check equivalent
+topic scope and target language, and copy approved queries into nisler.json.
+The suggestions are not proof of audience demand or market gaps.
+
+Relevance review remains manual. Budget-sharing with the live radar,
+semantic relevance filtering, large-player analysis integration and
+a dashboard remain future work.
