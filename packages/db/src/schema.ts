@@ -245,7 +245,51 @@ export const runLogs = sqliteTable(
   (t) => [index('idx_logs_run').on(t.runId, t.id), index('idx_logs_level').on(t.runId, t.level)],
 );
 
+/** Actual channel observations; never overwritten by cache refreshes. */
+export const channelSnapshots = sqliteTable(
+  'channel_snapshots',
+  {
+    channelId: text('channel_id').notNull(),
+    observedAt: integer('observed_at').notNull(),
+    subsApprox: integer('subs_approx'),
+    sampledVideos: integer('sampled_videos').notNull(),
+  },
+  (t) => [uniqueIndex('uq_channel_snapshot').on(t.channelId, t.observedAt)],
+);
+
+export const videoSnapshots = sqliteTable(
+  'video_snapshots',
+  {
+    videoId: text('video_id').notNull(),
+    channelId: text('channel_id').notNull(),
+    observedAt: integer('observed_at').notNull(),
+    views: integer('views').notNull(),
+  },
+  (t) => [
+    uniqueIndex('uq_video_snapshot').on(t.videoId, t.observedAt),
+    index('idx_video_snapshot_channel').on(t.channelId, t.observedAt),
+    check('snapshot_views_sane', sql`${t.views} >= 0`),
+  ],
+);
+
+export const trackingQueue = sqliteTable(
+  'tracking_queue',
+  {
+    channelId: text('channel_id').primaryKey(),
+    intervalHours: integer('interval_hours').notNull(),
+    nextDueAt: integer('next_due_at').notNull(),
+    lastSuccessAt: integer('last_success_at'),
+    failures: integer('failures').notNull().default(0),
+    lastError: text('last_error'),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  },
+  (t) => [index('idx_tracking_due').on(t.enabled, t.nextDueAt)],
+);
+
 export const schema = {
+  trackingQueue,
+  channelSnapshots,
+  videoSnapshots,
   appState,
   presets,
   runs,

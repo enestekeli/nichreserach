@@ -8,6 +8,7 @@ import { SqliteObservationRepo } from './repos/observations.js';
 import { SqlitePresetRepo } from './repos/presets.js';
 import { SqliteRunRepo } from './repos/runs.js';
 import { SqliteSeenRepo } from './repos/seen.js';
+import { TrackingQueueRepo } from './repos/tracking-queue.js';
 import { SqliteVideoRepo } from './repos/videos.js';
 
 export * from './client.js';
@@ -20,6 +21,7 @@ export * from './repos/observations.js';
 export * from './repos/presets.js';
 export * from './repos/runs.js';
 export * from './repos/seen.js';
+export * from './repos/tracking-queue.js';
 export * from './repos/videos.js';
 export * from './schema.js';
 export * from './subscriber.js';
@@ -32,6 +34,7 @@ export interface StorageOptions {
 
 export interface Storage {
   handle: DbHandle;
+  tracking: TrackingQueueRepo;
   kv: SqliteKvRepo;
   channels: SqliteChannelCacheRepo;
   seen: SqliteSeenRepo;
@@ -65,6 +68,7 @@ export function createStorage(options: StorageOptions): Storage {
 
   const storage: Storage = {
     handle,
+    tracking: new TrackingQueueRepo(db),
     kv,
     runs,
     presets,

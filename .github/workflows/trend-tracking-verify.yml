@@ -1,0 +1,33 @@
+name: Trend tracking verification
+on:
+  push:
+    branches:
+      - feature/trend-tracking-foundation
+  pull_request:
+    branches:
+      - kanal-radari-iyilestirmeleri
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '11.20.0'
+          run_install: false
+      - run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
+      - name: Typecheck
+        if: ${{ !cancelled() }}
+        run: pnpm typecheck
+      - name: Tests
+        if: ${{ !cancelled() }}
+        run: pnpm test

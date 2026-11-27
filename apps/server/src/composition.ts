@@ -16,6 +16,7 @@ import type {
 } from '@hype/shared';
 import { ulid } from 'ulid';
 import { buildExportEnvelope } from './export-builder.js';
+import { TrackingWorker } from './tracking-worker.js';
 import { Broadcaster } from './ws/broadcaster.js';
 import { DashboardStream } from './ws/stream.js';
 
@@ -59,6 +60,7 @@ export class AppContext {
   readonly stream: DashboardStream;
   readonly engine: CrawlerEngine;
   private readonly adapter: ReturnType<typeof createInnertubeAdapter>;
+  private readonly trackingWorker: TrackingWorker;
   private running: Promise<unknown> | null = null;
   private activeRun: string | null = null;
   private cooldownUntil: number | null = null;
@@ -122,6 +124,23 @@ export class AppContext {
       persistSnapshot: createSnapshotPersister(this.storage),
     });
 
+    this.trackingWorker = new TrackingWorker({
+      repo: this.storage.tracking,
+      gateway: this.adapter.gateway,
+      now: () => systemClock.now(),
+      autoEnroll: process.env.HYPE_TRACKING_AUTO_ENROLL === '1',
+      canRun: async () => {
+        const cooldown = Number((await this.storage.kv.get('cooldown_until')) ?? 0);
+        return (
+          !this.isBusy &&
+          cooldown <= systemClock.now() &&
+          this.adapter.governor.stats.lastHourTotal + 2 <= envInt('HYPE_HOURLY_CAP', 700)
+        );
+      },
+      onError: (error) => options.logger.error({ err: error }, 'tracking worker failed'),
+    });
+    if (process.env.HYPE_TRACKING_ENABLED === '1') this.trackingWorker.start();
+
     this.bus.subscribe(createPersistenceSubscriber(this.storage));
     this.bus.subscribe((envelope) => this.stream.handle(envelope));
     this.bus.subscribe((envelope) => this.trackLiveState(envelope.event));
@@ -145,6 +164,7 @@ export class AppContext {
 
   startRun(config: CrawlConfig, presetId: number | null): string {
     if (this.isBusy) throw new RunConflictError();
+    this.trackingWorker.interrupt();
     const runId = ulid();
     this.activeRun = runId;
     this.storage.runs.create(runId, config, presetId);
@@ -158,6 +178,7 @@ export class AppContext {
   /** Kesintiye uğramış taramayı sürdürür; anlık görüntü yoksa null döner. */
   resumeRun(runId: string): boolean {
     if (this.isBusy) throw new RunConflictError();
+    this.trackingWorker.interrupt();
     const snapshot = this.storage.runs.loadSnapshot(runId);
     if (snapshot === null) return false;
     this.activeRun = runId;
@@ -267,6 +288,7 @@ export class AppContext {
   }
 
   async close(): Promise<void> {
+    await this.trackingWorker.close();
     const interrupted = this.isBusy ? this.activeRun : null;
     if (this.isBusy) this.stop();
     await this.running?.catch(() => undefined);

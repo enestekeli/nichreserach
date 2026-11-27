@@ -33,6 +33,7 @@ import {
   RawVideoCardSchema,
 } from '@hype/shared';
 import { z } from 'zod';
+import { CacheSchema } from '../src/local-intelligence.js';
 import { type ChannelCard, renderChannelsHtml } from './export-html.mjs';
 import { collectImages } from './export-images.mjs';
 
@@ -231,6 +232,16 @@ const UploadsSchema = z.array(RawVideoCardSchema);
 async function main(): Promise<void> {
   const now = Date.now();
   const classification = loadClassification();
+  const local = (() => {
+    try {
+      return CacheSchema.parse(
+        JSON.parse(readFileSync(resolve(OUT_DIR, 'siniflama-yerel.json'), 'utf8')),
+      );
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn(String(error));
+      return CacheSchema.parse({});
+    }
+  })();
   const visual = loadVisual();
   const excludeTerms = CHANNEL_RADAR_DEFAULT_CONFIG.topicExcludeTerms;
   const handle = openDatabase(DB_PATH);
@@ -332,6 +343,7 @@ async function main(): Promise<void> {
     const pattern = titlePattern(titles15);
     const top = [...long].sort((a, b) => (b.viewsApprox ?? 0) - (a.viewsApprox ?? 0))[0];
     const scores = classification[video.channelId];
+    const proposal = local[video.channelId]?.analysis;
     const isOwn = OWN_CHANNEL_IDS.includes(video.channelId);
     const visualType = scores?.gorsel_tipi ?? null;
     const cap = visualType === null ? 5 : (PRODUCIBILITY_CAP[visualType] ?? 5);
@@ -466,6 +478,10 @@ async function main(): Promise<void> {
         video.seedQuery ?? '',
         scores?.not ?? '',
         stampTime(video.caughtAt),
+        proposal?.kategori ?? '',
+        proposal?.alt_nis ?? '',
+        proposal?.icerik_formulu ?? '',
+        proposal?.guven ?? '',
       ],
     });
   }
@@ -516,6 +532,10 @@ async function main(): Promise<void> {
     'Yürüyüşün başladığı arama (kanalın konusu DEĞİL)',
     'Not',
     'Yakalanma',
+    'yerel_kategori_onerisi',
+    'yerel_alt_nis_onerisi',
+    'yerel_icerik_formulu',
+    'yerel_guven',
   ];
 
   mkdirSync(OUT_DIR, { recursive: true });
@@ -534,6 +554,13 @@ async function main(): Promise<void> {
     .filter((r) => classification[r.channelId] === undefined && r.classificationInput !== null)
     .map((r) => r.classificationInput);
   writeFileSync(resolve(OUT_DIR, 'siniflama-girdi.json'), JSON.stringify(pending, null, 1), 'utf8');
+
+  const nicheInput = rows
+    .filter(
+      (r) => (r.status === 'aday' || r.status === 'izlemede') && r.classificationInput !== null,
+    )
+    .map((r) => r.classificationInput);
+  writeFileSync(resolve(OUT_DIR, 'nis-girdi.json'), JSON.stringify(nicheInput), 'utf8');
 
   const count = (s: Status) => rows.filter((r) => r.status === s).length;
   console.log(`${csvPath}`);
