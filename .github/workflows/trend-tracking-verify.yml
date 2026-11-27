@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/trend-tracking-foundation
+      - feature/market-gap-analysis
   pull_request:
     branches:
       - kanal-radari-iyilestirmeleri

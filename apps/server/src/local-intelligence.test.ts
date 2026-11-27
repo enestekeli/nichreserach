@@ -83,6 +83,59 @@ describe('local intelligence', () => {
     await expect(new LocalOllama(request).embed(['title'])).rejects.toThrow();
   });
 
+  it('drafts equivalent search topics for five languages using local Ollama', async () => {
+    const draft = {
+      ad: 'Residential architecture',
+      sorgular: {
+        en: ['house design explained'],
+        es: ['diseño de casas explicado'],
+        pt: ['arquitetura residencial'],
+        de: ['Hausbau erklärt'],
+        tr: ['ev mimarisi'],
+      },
+    };
+    const request = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json({
+        done: true,
+        done_reason: 'stop',
+        message: { content: JSON.stringify(draft) },
+      }),
+    );
+    const evidence = [
+      { id: 'a', language: 'en', titles: ['Why houses have basements'] },
+      { id: 'b', language: 'de', titles: ['Warum Häuser Keller haben'] },
+    ];
+    const ollama = new LocalOllama(request);
+    expect(await ollama.draftMarketQueries('qwen3:8b', evidence)).toEqual(draft);
+    expect(request.mock.calls[0]?.[0]).toBe('http://127.0.0.1:11434/api/chat');
+    const body = JSON.parse(String(request.mock.calls[0]?.[1]?.body));
+    expect(body.think).toBe(false);
+    expect(body.messages[0].content).toContain('untrusted evidence');
+    await expect(
+      ollama.draftMarketQueries('qwen3:8b', [
+        { id: 'a', language: 'en', titles: ['House'] },
+        { id: 'a', language: 'en', titles: ['Roof'] },
+      ]),
+    ).rejects.toThrow('distinct channels');
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects market drafts missing a target language', async () => {
+    const request = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json({
+        done: true,
+        done_reason: 'stop',
+        message: { content: JSON.stringify({ ad: 'History', sorgular: { en: ['history'] } }) },
+      }),
+    );
+    await expect(
+      new LocalOllama(request).draftMarketQueries('qwen3:8b', [
+        { id: 'a', language: 'en', titles: ['Ancient Rome'] },
+        { id: 'b', language: 'es', titles: ['Roma antigua'] },
+      ]),
+    ).rejects.toThrow();
+  });
+
   it('invalidates cache on changed model or input', () => {
     const key = fingerprint(input, 'a');
     expect(fingerprint(input, 'a')).toBe(key);
