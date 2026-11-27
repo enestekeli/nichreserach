@@ -35,7 +35,7 @@ export const ReviewSchema = z.array(
 );
 export type Supply = z.infer<typeof SupplySchema>;
 export type Plan = z.infer<typeof PlanSchema>;
-export type Review = z.infer<typeof ReviewSchema>;
+export type Review = z.infer<typeof ReviewSchema>[number];
 type Video = z.infer<typeof VideoSchema>;
 
 function median(values: number[]): number | null {
@@ -48,8 +48,7 @@ function median(values: number[]): number | null {
 
 /** Observed search samples, not total market supply or audience demand. */
 export function summarizeMarkets(plan: Plan, samples: Supply[], reviews: Review[]) {
-  const reviewKey = (niche: string, lang: string, id: string) =>
-    JSON.stringify([niche, lang, id]);
+  const reviewKey = (niche: string, lang: string, id: string) => JSON.stringify([niche, lang, id]);
   const verdicts = new Map<string, boolean>();
   for (const review of reviews) {
     const key = reviewKey(review.nis, review.dil, review.id);

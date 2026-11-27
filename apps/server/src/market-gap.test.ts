@@ -26,7 +26,11 @@ const reviews: Review[] = [1, 2, 3].map((n) => ({
 describe('market evidence', () => {
   it('deduplicates videos and measures median channel-level daily views', () => {
     const videos = supply.sonuclar ?? [];
-    const row = summarizeMarkets(plan, [{ ...supply, sonuclar: [...videos, ...videos] }], reviews)[0];
+    const row = summarizeMarkets(
+      plan,
+      [{ ...supply, sonuclar: [...videos, ...videos] }],
+      reviews,
+    )[0];
     expect(row?.rawVideos).toBe(3);
     expect(row?.sampledChannels).toBe(3);
     expect(row?.medianChannelViewsPerDay).toBe(500);
@@ -46,6 +50,13 @@ describe('market evidence', () => {
     const empty = summarizeMarkets(plan, [{ ...supply, sonuclar: [] }], [])[0];
     expect(empty?.status).toBe('insufficient_evidence');
     expect(empty?.sampledChannels).toBe(0);
+  });
+
+  it('rejects contradictory relevance decisions', () => {
+    const conflicting: Review = { nis: 'n', dil: 'en', id: '1', relevant: false };
+    expect(() => summarizeMarkets(plan, [supply], [...reviews, conflicting])).toThrow(
+      'Conflicting relevance review',
+    );
   });
 
   it('ignores results from a different query', () => {

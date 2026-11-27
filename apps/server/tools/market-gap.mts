@@ -2,7 +2,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { MARKET_LANGS, PlanSchema, ReviewSchema, summarizeMarkets, SupplySchema } from '../src/market-gap.js';
+import {
+  MARKET_LANGS,
+  PlanSchema,
+  ReviewSchema,
+  SupplySchema,
+  summarizeMarkets,
+} from '../src/market-gap.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const out = resolve(root, 'exports', 'market');
@@ -44,7 +50,9 @@ if (process.argv[2] === 'prepare') {
   }
   writeFileSync(planPath, JSON.stringify([...existing.values()], null, 2), 'utf8');
   writeFileSync(resolve(out, 'nis-kanitlari.json'), JSON.stringify(candidates, null, 2), 'utf8');
-  console.log(`Prepared ${candidates.length} cluster candidates. Review and fill query arrays in ${planPath}`);
+  console.log(
+    `Prepared ${candidates.length} cluster candidates. Review and fill query arrays in ${planPath}`,
+  );
 } else if (process.argv[2] === 'report') {
   const plan = PlanSchema.parse(read(planPath));
   const samples = z.array(SupplySchema).parse(read(rawPath));
@@ -76,7 +84,9 @@ if (process.argv[2] === 'prepare') {
     relevant: previous.get(key) ?? null,
   }));
   writeFileSync(resolve(out, 'review-girdi.json'), JSON.stringify(template, null, 2), 'utf8');
-  console.log(`${report.length} market windows; ${report.filter((row) => row.status === 'sample_ready').length} with sufficient reviewed evidence`);
+  console.log(
+    `${report.length} market windows; ${report.filter((row) => row.status === 'sample_ready').length} with sufficient reviewed evidence`,
+  );
 } else {
   throw new Error('Usage: pnpm market:prepare or pnpm market:report');
 }
