@@ -109,6 +109,22 @@ export class LocalOllama {
     return match.digest;
   }
 
+  async embed(texts: readonly string[]): Promise<number[][]> {
+    if (texts.length === 0 || texts.length > 16) throw new Error('Invalid embedding batch');
+    const response = z
+      .object({ embeddings: z.array(z.array(z.number().finite()).length(1024)) })
+      .parse(
+        await this.json('/api/embed', {
+          model: 'bge-m3:latest',
+          input: texts,
+          truncate: false,
+          keep_alive: '5m',
+        }),
+      );
+    if (response.embeddings.length !== texts.length) throw new Error('Incomplete embedding batch');
+    return response.embeddings;
+  }
+
   async classify(model: (typeof LOCAL_MODELS)[number], input: AnalysisInput): Promise<Analysis> {
     if (!LOCAL_MODELS.includes(model)) throw new Error('Only approved local models are allowed');
     const normalized = normalizeInput(input);

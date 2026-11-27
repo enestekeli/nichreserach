@@ -555,6 +555,11 @@ async function main(): Promise<void> {
     .map((r) => r.classificationInput);
   writeFileSync(resolve(OUT_DIR, 'siniflama-girdi.json'), JSON.stringify(pending, null, 1), 'utf8');
 
+  const nicheInput = rows
+    .filter((r) => (r.status === 'aday' || r.status === 'izlemede') && r.classificationInput !== null)
+    .map((r) => r.classificationInput);
+  writeFileSync(resolve(OUT_DIR, 'nis-girdi.json'), JSON.stringify(nicheInput), 'utf8');
+
   const count = (s: Status) => rows.filter((r) => r.status === s).length;
   console.log(`${csvPath}`);
   console.log(`${htmlPath}`);

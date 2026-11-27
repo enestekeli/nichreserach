@@ -12,7 +12,9 @@ set "OLLAMA_EXE=ollama"
 if exist "%LOCALAPPDATA%\Programs\Ollama\ollama.exe" set "OLLAMA_EXE=%LOCALAPPDATA%\Programs\Ollama\ollama.exe"
 "%OLLAMA_EXE%" pull qwen3:8b
 if errorlevel 1 goto fail
-echo Model installed. Run pnpm analyze:local 25 after export.cmd.
+"%OLLAMA_EXE%" pull bge-m3
+if errorlevel 1 goto fail
+echo Models installed. Run pnpm cluster:local 100 after export.cmd.
 pause
 exit /b 0
 :fail

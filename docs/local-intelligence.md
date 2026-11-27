@@ -21,6 +21,23 @@ each channel. Invalid output fails visibly; three errors stop the batch.
 
 Titles are evidence only for topics and title formulas. The proposal is not
 used for automatic rejection, visual/production scoring or verified market
-demand. Model confidence is self-reported, not calibrated. Embedding clustering,
-market search and GUI controls are not included yet. Run only one analyzer
+demand. Model confidence is self-reported, not calibrated. Market search and GUI controls are not included yet. Run only one analyzer
 process at a time. Real model quality and AMD acceleration need local testing.
+
+## Local niche clustering
+
+`ollama pull bge-m3` downloads a multilingual 1.2 GB model. Run export.cmd
+again to generate nis-girdi.json (candidate and watch channels, including
+previously reviewed channels). Then run `pnpm cluster:local 100` for a trial
+or `pnpm cluster:local 1000 0.78` for the larger set. Run `ollama stop qwen3:8b`
+if you want to free GPU memory first. Clustering does not require the Qwen
+classification step. Only original titles are embedded in batches of eight.
+The model digest and title content invalidate stale vector cache entries.
+Outputs: exports/nis-vektorleri.json (resumable cache) and
+exports/nis-kumeleri.json (cluster members, languages and evidence titles).
+The greedy complete-link threshold 0.78 is provisional, not a calibrated
+probability; singleton clusters are valid. Membership can change when the
+input changes. The cap of 2500 bounds quadratic comparisons. Language counts
+represent only this discovered sample, not market supply or viewer demand.
+No external API, vector DB or new npm dependencies are needed. Actual model
+quality, performance and GPU acceleration still require local verification.
