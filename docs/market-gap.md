@@ -38,6 +38,21 @@ nisler.json or sends YouTube requests. Review suggestions, check equivalent
 topic scope and target language, and copy approved queries into nisler.json.
 The suggestions are not proof of audience demand or market gaps.
 
-Relevance review remains manual. Budget-sharing with the live radar,
-semantic relevance filtering, large-player analysis integration and
-a dashboard remain future work.
+Optional local AI relevance pilot: run pnpm market:review 40 after the
+probe (up to 500 new title decisions per run). It reads only the latest
+matching search samples, groups up to eight titles per local inference,
+and caches decisions by niche, language, query, title and model digest.
+Conflicting or blank title evidence is not classified. Uncertain and
+non-high-confidence outputs never count as resolved reviews. Confidence
+is model-reported, not a calibrated probability. Titles cannot establish
+actual spoken language or video format.
+
+The CLI writes review-yerel.json (cache), review-onerileri.json (current
+suggestions) and pazar-raporu-yerel.json (provisional report combining
+high-confidence AI suggestions with manual reviews, which take priority).
+The ordinary market:report remains human-review-only. Compare the two
+reports and audit errors before relying on automated evidence. No YouTube
+requests, no overwrite of review.json, no paid API.
+
+Budget-sharing with the live radar, large-player analysis integration
+and a dashboard remain future work.
