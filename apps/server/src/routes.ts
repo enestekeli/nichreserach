@@ -213,7 +213,10 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
 
   r.get('/api/tracking/videos/:videoId', { schema: { params: VideoParams } }, async (request) => {
     const now = Date.now();
-    const observations = ctx.storage.tracking.videoHistory(request.params.videoId, now - 30 * 86_400_000);
+    const observations = ctx.storage.tracking.videoHistory(
+      request.params.videoId,
+      now - 30 * 86_400_000,
+    );
     return {
       observations,
       growth: {
