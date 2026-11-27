@@ -21,7 +21,7 @@
  *
  * Kullanım: npx tsx apps/server/tools/export-channels.mts   (ya da export.cmd)
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { channelExcludedTerm, detectLanguage, isIndicChannel, median } from '@hype/core';
@@ -539,6 +539,30 @@ async function main(): Promise<void> {
   ];
 
   mkdirSync(OUT_DIR, { recursive: true });
+  // Puanlanmamış, elenmemiş kanallar Claude'un sınıflaması için.
+  // Madde 7: kural tabanlı elenenler de dahil — önceden 28 kanal puansız kalıyordu.
+  const pending = rows
+    .filter((r) => classification[r.channelId] === undefined && r.classificationInput !== null)
+    .map((r) => r.classificationInput);
+  const saveInput = (name: string, data: unknown) => {
+    const path = resolve(OUT_DIR, name);
+    writeFileSync(`${path}.tmp`, JSON.stringify(data), 'utf8');
+    renameSync(`${path}.tmp`, path);
+  };
+  saveInput('siniflama-girdi.json', pending);
+
+  const nicheInput = rows
+    .filter(
+      (r) => (r.status === 'aday' || r.status === 'izlemede') && r.classificationInput !== null,
+    )
+    .map((r) => r.classificationInput);
+  saveInput('nis-girdi.json', nicheInput);
+
+  if (process.argv.includes('--inputs-only')) {
+    console.log(`AI inputs: ${pending.length} classification, ${nicheInput.length} clustering`);
+    return;
+  }
+
   const stamp = stampDate(new Date(now));
   const csvPath = resolve(OUT_DIR, `kanallar-${stamp}.csv`);
   const lines = [header.map(cell).join(';'), ...rows.map((r) => r.cells.map(cell).join(';'))];
@@ -547,20 +571,6 @@ async function main(): Promise<void> {
   const cards = rows.map((r) => r.card);
   const images = await collectImages(cards, OUT_DIR);
   writeFileSync(htmlPath, renderChannelsHtml(cards, stampTime(now), images), 'utf8');
-
-  // Puanlanmamış, elenmemiş kanallar Claude'un sınıflaması için.
-  // Madde 7: kural tabanlı elenenler de dahil — önceden 28 kanal puansız kalıyordu.
-  const pending = rows
-    .filter((r) => classification[r.channelId] === undefined && r.classificationInput !== null)
-    .map((r) => r.classificationInput);
-  writeFileSync(resolve(OUT_DIR, 'siniflama-girdi.json'), JSON.stringify(pending, null, 1), 'utf8');
-
-  const nicheInput = rows
-    .filter(
-      (r) => (r.status === 'aday' || r.status === 'izlemede') && r.classificationInput !== null,
-    )
-    .map((r) => r.classificationInput);
-  writeFileSync(resolve(OUT_DIR, 'nis-girdi.json'), JSON.stringify(nicheInput), 'utf8');
 
   const count = (s: Status) => rows.filter((r) => r.status === s).length;
   console.log(`${csvPath}`);
