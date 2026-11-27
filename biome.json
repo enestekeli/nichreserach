@@ -1,7 +1,18 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.5.7/schema.json",
   "files": {
-    "includes": ["**", "!**/node_modules", "!**/dist", "!**/fixtures", "!data", "!**/*.css"]
+    "includes": [
+      "**",
+      "!**/node_modules",
+      "!**/dist",
+      "!**/fixtures",
+      "!data",
+      "!data-backup-*",
+      "!exports",
+      "!logs",
+      "!probes",
+      "!**/*.css"
+    ]
   },
   "formatter": {
     "enabled": true,
