@@ -67,7 +67,12 @@ describe('research priority', () => {
   });
 
   it('does not reuse an earlier success after a failed latest sample', () => {
-    const result = scoreMarkets(plan, [sample, yearly, { ...yearly, hata: 'offline' }], reviews, now);
+    const result = scoreMarkets(
+      plan,
+      [sample, yearly, { ...yearly, hata: 'offline' }],
+      reviews,
+      now,
+    );
     expect(result.ranked).toEqual([]);
     expect(result.rows[0]?.blockers).toContain('yearly_failed');
   });

@@ -1,4 +1,10 @@
-import { MARKET_LANGS, type Plan, type Review, type Supply, summarizeMarkets } from './market-gap.js';
+import {
+  MARKET_LANGS,
+  type Plan,
+  type Review,
+  type Supply,
+  summarizeMarkets,
+} from './market-gap.js';
 
 export const SCORE_VERSION = 'research-priority-v1';
 export const SCORE_WEIGHTS = { weekly: 0.6, yearly: 0.4 } as const;
@@ -26,7 +32,9 @@ export function scoreMarkets(plan: Plan, samples: Supply[], reviews: Review[], n
   const rows = [];
   for (const niche of plan) {
     for (const language of MARKET_LANGS) {
-      const group = markets.filter((row) => row.niche === niche.anahtar && row.language === language);
+      const group = markets.filter(
+        (row) => row.niche === niche.anahtar && row.language === language,
+      );
       const weekly = group.find((row) => row.window === 'bu hafta');
       const yearly = group.find((row) => row.window === 'bu yıl');
       const blockers: string[] = [];

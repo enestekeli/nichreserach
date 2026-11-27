@@ -9,11 +9,7 @@ import {
   LeaderSamplesSchema,
   summarizeLeaders,
 } from '../src/market-leaders.js';
-import {
-  collectCandidates,
-  combineReviews,
-  ReviewCacheSchema,
-} from '../src/market-review.js';
+import { collectCandidates, combineReviews, ReviewCacheSchema } from '../src/market-review.js';
 import { scoreMarkets } from '../src/market-score.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
