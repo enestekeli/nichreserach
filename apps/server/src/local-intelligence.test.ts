@@ -112,7 +112,10 @@ describe('local intelligence', () => {
     expect(body.think).toBe(false);
     expect(body.messages[0].content).toContain('untrusted evidence');
     await expect(
-      ollama.draftMarketQueries('qwen3:8b', [{ id: 'a', language: 'en', titles: ['House'] }, { id: 'a', language: 'en', titles: ['Roof'] }]),
+      ollama.draftMarketQueries('qwen3:8b', [
+        { id: 'a', language: 'en', titles: ['House'] },
+        { id: 'a', language: 'en', titles: ['Roof'] },
+      ]),
     ).rejects.toThrow('distinct channels');
     expect(request).toHaveBeenCalledTimes(1);
   });

@@ -15,7 +15,12 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const out = resolve(root, 'exports', 'market');
 const path = resolve(out, 'nis-onerileri.json');
 const model = z.enum(LOCAL_MODELS).parse(process.env.HYPE_LOCAL_MODEL ?? 'qwen3:8b');
-const limit = z.coerce.number().int().min(1).max(10).parse(process.argv[2] ?? '3');
+const limit = z.coerce
+  .number()
+  .int()
+  .min(1)
+  .max(10)
+  .parse(process.argv[2] ?? '3');
 const EvidenceFileSchema = z.array(
   z.object({
     id: z.string(),
