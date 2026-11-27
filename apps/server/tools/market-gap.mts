@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { NetworkEvidenceSchema } from '@hype/shared';
 import { z } from 'zod';
 import {
   MARKET_LANGS,
@@ -25,6 +26,7 @@ if (process.argv[2] === 'prepare') {
         id: z.string(),
         members: z.array(z.string()),
         languages: z.record(z.string(), z.number()),
+        networkEvidence: NetworkEvidenceSchema.optional(),
         channels: z.array(
           z.object({
             id: z.string(),
@@ -37,7 +39,14 @@ if (process.argv[2] === 'prepare') {
     ),
   });
   const source = ClusterSchema.parse(read(resolve(root, 'exports', 'nis-kumeleri.json')));
-  const candidates = source.clusters.filter((cluster) => cluster.members.length >= 2).slice(0, 10);
+  const candidates = source.clusters
+    .filter((cluster) => cluster.members.length >= 2)
+    .sort((a, b) => {
+      const aCount = a.networkEvidence?.evidenceGroups ?? a.members.length;
+      const bCount = b.networkEvidence?.evidenceGroups ?? b.members.length;
+      return bCount - aCount || a.id.localeCompare(b.id);
+    })
+    .slice(0, 10);
   const previous = existsSync(planPath) ? PlanSchema.parse(read(planPath)) : [];
   const existing = new Map(previous.map((niche) => [niche.anahtar, niche]));
   for (const cluster of candidates) {
@@ -48,8 +57,12 @@ if (process.argv[2] === 'prepare') {
       sorgular: Object.fromEntries(MARKET_LANGS.map((lang) => [lang, []])),
     });
   }
-  writeFileSync(planPath, JSON.stringify([...existing.values()], null, 2), 'utf8');
-  writeFileSync(resolve(out, 'nis-kanitlari.json'), JSON.stringify(candidates, null, 2), 'utf8');
+  const save = (path: string, value: unknown) => {
+    writeFileSync(`${path}.tmp`, JSON.stringify(value, null, 2), 'utf8');
+    renameSync(`${path}.tmp`, path);
+  };
+  save(planPath, [...existing.values()]);
+  save(resolve(out, 'nis-kanitlari.json'), candidates);
   console.log(
     `Prepared ${candidates.length} cluster candidates. Review and fill query arrays in ${planPath}`,
   );

@@ -261,6 +261,27 @@ export function IntelligenceDashboard() {
                           .join(' · ')}
                         {' · '}Min. benzerlik: {formatNumber(cluster.minimumSimilarity)}
                       </p>
+                      <p className="mt-2 text-muted">
+                        Dil dağılımı video başlıklarına dayanır; ses dili doğrulanmadı.
+                      </p>
+                      {cluster.networkEvidence &&
+                        cluster.networkEvidence.suspectedGroups.length > 0 && (
+                          <div className="mt-2 rounded border border-heat-hot/30 p-2">
+                            <p className="text-heat-hot">
+                              Olası içerik ağı / tekrarlanan içerik: {cluster.members.length} kanal,
+                              {cluster.networkEvidence.evidenceGroups} farklı kanıt grubu.
+                            </p>
+                            <p className="text-muted">
+                              Ortak sahiplik doğrulanmadı; bu sayı bağımsız rakip sayısı değildir.
+                            </p>
+                            {cluster.networkEvidence.suspectedGroups.map((group) => (
+                              <p key={group.members.join(',')} className="text-muted">
+                                {group.namePrefix ?? 'Ortak başlıklar'}: {group.members.length} kanal,
+                                en az {group.sharedTitleCount} ortak başlık
+                              </p>
+                            ))}
+                          </div>
+                        )}
                       {cluster.channels.map((channel) => (
                         <div key={channel.id} className="mt-2 border-line border-t pt-2">
                           <p>

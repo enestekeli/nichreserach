@@ -5,6 +5,16 @@ const DateTime = z.iso.datetime();
 const Measure = z.number().finite().nonnegative().nullable();
 const Ratio = z.number().min(0).max(1).nullable();
 
+export const NetworkEvidenceSchema = z.object({
+  evidenceGroups: Count,
+  suspectedGroups: z.array(
+    z.object({
+      members: z.array(z.string()).min(2),
+      sharedTitleCount: Count,
+      namePrefix: z.string().nullable(),
+    }),
+  ),
+});
 export const ClusterReportSchema = z.object({
   model: z.string(),
   createdAt: DateTime,
@@ -17,6 +27,7 @@ export const ClusterReportSchema = z.object({
       members: z.array(z.string()).min(1),
       languages: z.record(z.string(), Count),
       minimumSimilarity: z.number().min(-1).max(1).nullable(),
+      networkEvidence: NetworkEvidenceSchema.optional(),
       channels: z.array(
         z.object({
           id: z.string(),

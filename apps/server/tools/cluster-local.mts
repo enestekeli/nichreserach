@@ -12,6 +12,7 @@ import {
   embeddingKey,
   unitVector,
 } from '../src/niche-clusters.js';
+import { assessChannelNetwork } from '../src/network-evidence.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const out = resolve(root, 'exports');
@@ -89,6 +90,12 @@ save(outputPath, {
   eligibleChannels: input.length,
   clusters: clusters.map((cluster) => ({
     ...cluster,
+    networkEvidence: assessChannelNetwork(
+      cluster.members.flatMap((id) => {
+        const item = byId.get(id);
+        return item ? [{ id, name: item.ad, titles: item.basliklar }] : [];
+      }),
+    ),
     channels: cluster.members.map((id) => {
       const item = byId.get(id);
       return { id, name: item?.ad, language: item?.dil, sampleTitles: item?.basliklar.slice(0, 3) };
