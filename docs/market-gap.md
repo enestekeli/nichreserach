@@ -1,0 +1,35 @@
+# Market Gap Analyzer (phase 1)
+
+No paid API or new dependency. This phase links local clusters with the
+existing market probe, and reports evidence instead of making unsupported
+market-gap claims.
+
+1. Run export.cmd and pnpm cluster:local 1000.
+2. Run pnpm market:prepare. It writes exports/market/nisler.json and
+   nis-kanitlari.json for up to ten multi-channel clusters. Existing edited
+   plans are preserved. Remove obsolete cluster IDs manually.
+3. Inspect evidence titles and fill the query arrays in nisler.json, in
+   EN/ES/PT/DE/TR. Empty arrays mean unplanned, not zero competition.
+   The existing niche-market tool uses only the first query for supply.
+4. Pause the radar and its watchdog before running the existing probe.
+   It uses a separate governor; do not run simultaneously. For a small pilot,
+   keep only one or two niches in the plan. Run:
+   pnpm exec tsx packages/innertube/tools/niche-market.ts exports/market/nisler.json exports/market
+5. Run pnpm market:report. Review titles in exports/market/review-girdi.json.
+   Copy reviewed entries into review.json with relevant true or false.
+   Check both topical relevance and target language; omit uncertain entries.
+6. Run pnpm market:report again. Read exports/market/pazar-raporu.json.
+
+Weekly and yearly windows are separate. Results are deduplicated by video ID.
+Only reviewed relevant long videos (20+ min), known channel, known views
+and age >=2 days within the requested window enter the rate metric.
+The median of per-channel median views/day prevents prolific channels from
+dominating. At least 80% review coverage and three eligible channels are
+required. These thresholds are provisional. Views/day is lifetime average,
+not current velocity or search volume. Search samples are not a census,
+and language is the query language until reviewed. Missing, failed and empty
+searches remain distinguishable. No numeric opportunity score yet.
+
+Current phase uses manual query and relevance review. Automated query
+generation, budget-sharing with the live radar, semantic relevance filtering,
+large-player analysis integration and a dashboard remain future work.
