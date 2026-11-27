@@ -57,6 +57,13 @@
       "when": 1795770000000,
       "tag": "0007_tracking_snapshots",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1795770000001,
+      "tag": "0008_tracking_queue",
+      "breakpoints": true
     }
   ]
 }

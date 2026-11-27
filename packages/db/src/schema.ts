@@ -272,7 +272,22 @@ export const videoSnapshots = sqliteTable(
   ],
 );
 
+export const trackingQueue = sqliteTable(
+  'tracking_queue',
+  {
+    channelId: text('channel_id').primaryKey(),
+    intervalHours: integer('interval_hours').notNull(),
+    nextDueAt: integer('next_due_at').notNull(),
+    lastSuccessAt: integer('last_success_at'),
+    failures: integer('failures').notNull().default(0),
+    lastError: text('last_error'),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  },
+  (t) => [index('idx_tracking_due').on(t.enabled, t.nextDueAt)],
+);
+
 export const schema = {
+  trackingQueue,
   channelSnapshots,
   videoSnapshots,
   appState,

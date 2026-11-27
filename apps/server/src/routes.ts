@@ -1,3 +1,4 @@
+import { measureViewGrowth } from '@hype/core';
 import {
   CHANNEL_RADAR_DEFAULT_CONFIG,
   ExportRequestSchema,
@@ -168,6 +169,49 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
       return reply.send({ ok: true, queued: ctx.isBusy });
     },
   );
+
+  // --------------------------------------------------------------- tracking
+  r.get('/api/tracking', async () => ({
+    enabled: process.env.HYPE_TRACKING_ENABLED === '1',
+    jobs: ctx.storage.tracking.list(),
+  }));
+
+  r.put('/api/tracking/:channelId', {
+    schema: {
+      params: ChannelParams,
+      body: z.object({ intervalHours: z.number().int().min(6).max(720).default(24) }),
+    },
+  }, async (request, reply) => {
+    const { channelId } = request.params;
+    const channel = await ctx.storage.channels.get(channelId);
+    if (channel?.verdict === 'user_blocked' || channel?.verdict === 'blocklisted') {
+      return reply.code(409).send({ error: 'channel_blocked' });
+    }
+    ctx.storage.tracking.enroll(channelId, request.body.intervalHours, Date.now());
+    return reply.send({ ok: true });
+  });
+
+  r.delete('/api/tracking/:channelId', { schema: { params: ChannelParams } }, async (request) => {
+    ctx.storage.tracking.disable(request.params.channelId);
+    return { ok: true };
+  });
+
+  r.get('/api/tracking/channels/:channelId', { schema: { params: ChannelParams } }, async (request) => ({
+    observations: ctx.storage.tracking.channelHistory(request.params.channelId, Date.now() - 30 * 86_400_000),
+  }));
+
+  r.get('/api/tracking/videos/:videoId', { schema: { params: VideoParams } }, async (request) => {
+    const now = Date.now();
+    const observations = ctx.storage.tracking.videoHistory(request.params.videoId, now - 30 * 86_400_000);
+    return {
+      observations,
+      growth: {
+        h24: measureViewGrowth(observations, now, 24, 6),
+        h72: measureViewGrowth(observations, now, 72, 12),
+        d7: measureViewGrowth(observations, now, 168, 24),
+      },
+    };
+  });
 
   // ---------------------------------------------------------------- export
 
