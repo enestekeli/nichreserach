@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fingerprint, LocalOllama, type AnalysisInput } from './local-intelligence.js';
+import { type AnalysisInput, fingerprint, LocalOllama } from './local-intelligence.js';
 
 const input: AnalysisInput = {
   id: 'UC_test',

@@ -13,9 +13,25 @@ export type AnalysisInput = z.infer<typeof InputSchema>;
 
 export const AnalysisSchema = z.object({
   kategori: z.enum([
-    'mimari', 'cografya', 'tarih', 'bilim', 'teknoloji', 'ekonomi', 'din',
-    'psikoloji', 'saglik', 'yasam', 'egitim', 'eglence', 'cocuk', 'oyun',
-    'muzik', 'haber', 'vlog', 'diger', 'belirsiz',
+    'mimari',
+    'cografya',
+    'tarih',
+    'bilim',
+    'teknoloji',
+    'ekonomi',
+    'din',
+    'psikoloji',
+    'saglik',
+    'yasam',
+    'egitim',
+    'eglence',
+    'cocuk',
+    'oyun',
+    'muzik',
+    'haber',
+    'vlog',
+    'diger',
+    'belirsiz',
   ]),
   alt_nis: z.string().min(1).max(160),
   icerik_formulu: z.string().min(1).max(300),
@@ -40,7 +56,9 @@ export function normalizeInput(input: AnalysisInput): AnalysisInput {
     id: input.id,
     ad: input.ad?.slice(0, 250) ?? null,
     dil: input.dil,
-    basliklar: input.basliklar.filter((title) => title.trim() !== '').slice(0, 15)
+    basliklar: input.basliklar
+      .filter((title) => title.trim() !== '')
+      .slice(0, 15)
       .map((title) => title.slice(0, 250)),
   };
 }
@@ -74,7 +92,9 @@ export class LocalOllama {
   private async json(path: string, body?: object): Promise<unknown> {
     const response = await this.request(`http://127.0.0.1:11434${path}`, {
       method: body ? 'POST' : 'GET',
-      ...(body ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}),
+      ...(body
+        ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+        : {}),
       signal: AbortSignal.timeout(180_000),
       redirect: 'error',
     });
@@ -94,18 +114,6 @@ export class LocalOllama {
     const normalized = normalizeInput(input);
     if (normalized.basliklar.length === 0) throw new Error('No title evidence');
     const format = z.toJSONSchema(AnalysisSchema);
-    const response = ChatSchema.parse(await this.json('/api/chat', {
-      model,
-      stream: false,
-      think: false,
-      keep_alive: '5m',
-      format,
-      options: { temperature: 0, num_ctx: 4096, num_predict: 512 },
-      messages: [
-        { role: 'system', content: SYSTEM },
-        { role: 'user', content: JSON.stringify({ schema: format, data: normalized }) },
-      ],
-    }));
     const analysis = AnalysisSchema.parse(JSON.parse(response.message.content));
     if (analysis.kanit_indeksleri.some((index) => index >= normalized.basliklar.length)) {
       throw new Error('Evidence index outside input');

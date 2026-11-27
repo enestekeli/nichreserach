@@ -16,10 +16,15 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const out = resolve(root, 'exports');
 const path = resolve(out, 'siniflama-yerel.json');
 const model = z.enum(LOCAL_MODELS).parse(process.env.HYPE_LOCAL_MODEL ?? 'qwen3:8b');
-const limit = z.coerce.number().int().min(1).max(10000).parse(process.argv[2] ?? '25');
-const input = z.array(InputSchema).parse(
-  JSON.parse(readFileSync(resolve(out, 'siniflama-girdi.json'), 'utf8')),
-);
+const limit = z.coerce
+  .number()
+  .int()
+  .min(1)
+  .max(10000)
+  .parse(process.argv[2] ?? '25');
+const input = z
+  .array(InputSchema)
+  .parse(JSON.parse(readFileSync(resolve(out, 'siniflama-girdi.json'), 'utf8')));
 const cache = (() => {
   try {
     return CacheSchema.parse(JSON.parse(readFileSync(path, 'utf8')));

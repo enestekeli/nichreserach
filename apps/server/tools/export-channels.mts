@@ -234,7 +234,9 @@ async function main(): Promise<void> {
   const classification = loadClassification();
   const local = (() => {
     try {
-      return CacheSchema.parse(JSON.parse(readFileSync(resolve(OUT_DIR, 'siniflama-yerel.json'), 'utf8')));
+      return CacheSchema.parse(
+        JSON.parse(readFileSync(resolve(OUT_DIR, 'siniflama-yerel.json'), 'utf8')),
+      );
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn(String(error));
       return CacheSchema.parse({});
