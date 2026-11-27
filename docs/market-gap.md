@@ -54,5 +54,23 @@ The ordinary market:report remains human-review-only. Compare the two
 reports and audit errors before relying on automated evidence. No YouTube
 requests, no overwrite of review.json, no paid API.
 
-Budget-sharing with the live radar, large-player analysis integration
-and a dashboard remain future work.
+Large-player evidence: run pnpm market:leaders after the probe.
+This reads the English-only buyukler.json sample and creates
+buyukler-inceleme.json (review template) and buyukler-raporu.json.
+Copy manually verified decisions into buyukler-review.json, including
+the exact fingerprint, and rerun. Changing the niche, queries, channel
+titles or channel name invalidates the review. No decisions are inferred
+from subscriber count, and no extra network requests are made.
+
+Only manually verified relevant English competitors contribute to the
+metrics. The provisional thresholds are 80% review coverage and three
+channels with known subscriber counts. Established means known age of
+at least 365 days; large means at least 100,000 known subscribers.
+Unknown ages and subscriber counts remain unknown. The counts describe
+a selected sample, not the market population. Recent upload statistics
+are based on the first page only; the legacy tool uses an 8-minute
+threshold, unlike the 20-minute search sample. The legacy output does
+not prove freshness or query provenance; rerun the probe when queries
+change. The report is not a market-share or concentration estimate.
+
+Budget-sharing with the live radar and a dashboard remain future work.

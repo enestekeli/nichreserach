@@ -30,7 +30,9 @@ const limit = z.coerce
   .parse(process.argv[2] ?? '40');
 const plan = PlanSchema.parse(read('nisler.json'));
 const samples = z.array(SupplySchema).parse(read('arz-ham.json'));
-const manual = ReviewSchema.parse(existsSync(resolve(out, 'review.json')) ? read('review.json') : []);
+const manual = ReviewSchema.parse(
+  existsSync(resolve(out, 'review.json')) ? read('review.json') : [],
+);
 const cache = ReviewCacheSchema.parse(
   existsSync(resolve(out, 'review-yerel.json')) ? read('review-yerel.json') : {},
 );

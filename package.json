@@ -25,7 +25,8 @@
     "market:prepare": "tsx apps/server/tools/market-gap.mts prepare",
     "market:report": "tsx apps/server/tools/market-gap.mts report",
     "market:draft": "tsx apps/server/tools/market-draft.mts",
-    "market:review": "tsx apps/server/tools/market-review.mts"
+    "market:review": "tsx apps/server/tools/market-review.mts",
+    "market:leaders": "tsx apps/server/tools/market-leaders.mts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.7",
