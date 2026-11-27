@@ -6,6 +6,7 @@ import {
 import { useEffect, useState } from 'react';
 import { Button, Panel } from '../../components/ui.js';
 import { LocalJobsPanel } from './LocalJobsPanel.js';
+import { MarketPlanPanel } from './MarketPlanPanel.js';
 
 const formatNumber = (value: number | null | undefined) =>
   value == null ? '—' : new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 }).format(value);
@@ -85,6 +86,7 @@ export function IntelligenceDashboard() {
           <Button onClick={() => setRefresh((value) => value + 1)}>Raporları yenile</Button>
         </header>
         <LocalJobsPanel onFinished={() => setRefresh((value) => value + 1)} />
+        <MarketPlanPanel refresh={refresh} />
         {error && (
           <p role="alert" className="text-danger">
             Raporlar yüklenemedi. Tekrar deneyin.

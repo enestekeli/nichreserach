@@ -79,6 +79,10 @@ export class LocalJobManager {
 
   constructor(private readonly runner: Runner) {}
 
+  get isActive(): boolean {
+    return this.active !== null;
+  }
+
   snapshot(): LocalJob | null {
     return this.job === null ? null : structuredClone(this.job);
   }

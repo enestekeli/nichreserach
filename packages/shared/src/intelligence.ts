@@ -113,3 +113,35 @@ export const LocalJobStatusSchema = z.object({
   enabled: z.boolean(),
   job: LocalJobSchema.nullable(),
 });
+
+const EditQueriesSchema = z.object({
+  en: z.array(z.string().trim().min(1).max(100)).max(2),
+  es: z.array(z.string().trim().min(1).max(100)).max(2),
+  pt: z.array(z.string().trim().min(1).max(100)).max(2),
+  de: z.array(z.string().trim().min(1).max(100)).max(2),
+  tr: z.array(z.string().trim().min(1).max(100)).max(2),
+});
+export type EditQueries = z.infer<typeof EditQueriesSchema>;
+export const MarketPlanEditSchema = z.strictObject({
+  revision: z.string().regex(/^[0-9a-f]{64}$/),
+  niche: z.string().min(1).max(200),
+  name: z.string().trim().min(1).max(120),
+  queries: EditQueriesSchema,
+});
+export type MarketPlanEdit = z.infer<typeof MarketPlanEditSchema>;
+export const MarketPlanViewSchema = z.object({
+  revision: z.string(),
+  entries: z.array(
+    z.object({
+      niche: z.string(),
+      name: z.string(),
+      queries: z.record(z.string(), z.array(z.string())),
+      suggestion: z.object({
+        name: z.string(),
+        queries: EditQueriesSchema,
+        promptVersion: z.string(),
+      }).nullable(),
+    }),
+  ),
+});
+export type MarketPlanView = z.infer<typeof MarketPlanViewSchema>;
