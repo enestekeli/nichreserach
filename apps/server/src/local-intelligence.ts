@@ -130,6 +130,20 @@ export class LocalOllama {
     const normalized = normalizeInput(input);
     if (normalized.basliklar.length === 0) throw new Error('No title evidence');
     const format = z.toJSONSchema(AnalysisSchema);
+    const response = ChatSchema.parse(
+      await this.json('/api/chat', {
+        model,
+        stream: false,
+        think: false,
+        keep_alive: '5m',
+        format,
+        options: { temperature: 0, num_ctx: 4096, num_predict: 512 },
+        messages: [
+          { role: 'system', content: SYSTEM },
+          { role: 'user', content: JSON.stringify({ schema: format, data: normalized }) },
+        ],
+      }),
+    );
     const analysis = AnalysisSchema.parse(JSON.parse(response.message.content));
     if (analysis.kanit_indeksleri.some((index) => index >= normalized.basliklar.length)) {
       throw new Error('Evidence index outside input');

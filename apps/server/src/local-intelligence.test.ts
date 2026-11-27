@@ -29,6 +29,11 @@ describe('local intelligence', () => {
     expect(result.kategori).toBe('mimari');
     expect(request.mock.calls[0]?.[0]).toBe('http://127.0.0.1:11434/api/chat');
     expect(request.mock.calls[0]?.[1]?.redirect).toBe('error');
+    const body = JSON.parse(String(request.mock.calls[0]?.[1]?.body));
+    expect(body.model).toBe('qwen3:8b');
+    expect(body.stream).toBe(false);
+    expect(body.format.type).toBe('object');
+    expect(body.messages[0].role).toBe('system');
   });
 
   it('rejects invented evidence indices', async () => {
@@ -51,13 +56,27 @@ describe('local intelligence', () => {
   });
 
   it('requests local embeddings and rejects incomplete batches', async () => {
-    const request = vi.fn<typeof fetch>().mockResolvedValue(
+    const request = vi.fn<typeof fetch>().mockImplementation(async () =>
       Response.json({ embeddings: [Array.from({ length: 1024 }, () => 0.1)] }),
     );
     const ollama = new LocalOllama(request);
     expect(await ollama.embed(['title'])).toHaveLength(1);
     expect(request.mock.calls[0]?.[0]).toBe('http://127.0.0.1:11434/api/embed');
     await expect(ollama.embed(['first', 'second'])).rejects.toThrow('Incomplete');
+  });
+
+  it('rejects truncated model output', async () => {
+    const request = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json({ done: true, done_reason: 'length', message: { content: '{}' } }),
+    );
+    await expect(new LocalOllama(request).classify('qwen3:8b', input)).rejects.toThrow();
+  });
+
+  it('rejects an incorrect embedding dimension', async () => {
+    const request = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({ embeddings: [[1, 2]] }));
+    await expect(new LocalOllama(request).embed(['title'])).rejects.toThrow();
   });
 
   it('invalidates cache on changed model or input', () => {

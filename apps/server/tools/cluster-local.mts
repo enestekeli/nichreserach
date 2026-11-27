@@ -17,8 +17,17 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const out = resolve(root, 'exports');
 const cachePath = resolve(out, 'nis-vektorleri.json');
 const outputPath = resolve(out, 'nis-kumeleri.json');
-const limit = z.coerce.number().int().min(1).max(2500).parse(process.argv[2] ?? '1000');
-const threshold = z.coerce.number().gt(0).max(1).parse(process.argv[3] ?? DEFAULT_SIMILARITY);
+const limit = z.coerce
+  .number()
+  .int()
+  .min(1)
+  .max(2500)
+  .parse(process.argv[2] ?? '1000');
+const threshold = z.coerce
+  .number()
+  .gt(0)
+  .max(1)
+  .parse(process.argv[3] ?? DEFAULT_SIMILARITY);
 const input = z
   .array(InputSchema)
   .parse(JSON.parse(readFileSync(resolve(out, 'nis-girdi.json'), 'utf8')));
@@ -26,10 +35,7 @@ const items = [...new Map(input.map((item) => [item.id, normalizeInput(item)])).
   .filter((item) => item.basliklar.length > 0)
   .slice(0, limit);
 const VectorSchema = z.array(z.number().finite()).length(1024);
-const VectorCacheSchema = z.record(
-  z.string(),
-  z.object({ key: z.string(), vector: VectorSchema }),
-);
+const VectorCacheSchema = z.record(z.string(), z.object({ key: z.string(), vector: VectorSchema }));
 const cache = (() => {
   try {
     return VectorCacheSchema.parse(JSON.parse(readFileSync(cachePath, 'utf8')));
