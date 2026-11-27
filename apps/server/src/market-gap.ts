@@ -15,6 +15,7 @@ export const SupplySchema = z.object({
   dil: z.enum(MARKET_LANGS),
   pencere: WindowSchema,
   sorgu: z.string(),
+  observedAt: z.iso.datetime().optional(),
   sonuclar: z.array(VideoSchema).optional(),
   hata: z.string().optional(),
 });
@@ -113,6 +114,7 @@ export function summarizeMarkets(plan: Plan, samples: Supply[], reviews: Review[
           language,
           window,
           query: query ?? null,
+          observedAt: latest?.observedAt ?? null,
           status: !query
             ? 'unplanned'
             : !latest

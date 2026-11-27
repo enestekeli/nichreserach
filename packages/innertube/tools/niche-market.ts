@@ -116,6 +116,7 @@ for (const niche of niches) {
           dil: lang,
           pencere: window === 'hafta_uzun' ? 'bu hafta' : 'bu yıl',
           sorgu: query,
+          observedAt: new Date().toISOString(),
           sonuclar: cards.map((c) => ({
             id: c.videoId,
             baslik: c.title,
@@ -133,6 +134,7 @@ for (const niche of niches) {
           dil: lang,
           pencere: window,
           sorgu: query,
+          observedAt: new Date().toISOString(),
           hata: String(error),
         });
         console.log(`arz | ${niche.anahtar} | ${lang} | ${window} | HATA ${String(error)}`);

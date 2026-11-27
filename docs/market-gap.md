@@ -28,7 +28,7 @@ dominating. At least 80% review coverage and three eligible channels are
 required. These thresholds are provisional. Views/day is lifetime average,
 not current velocity or search volume. Search samples are not a census,
 and language is the query language until reviewed. Missing, failed and empty
-searches remain distinguishable. No numeric opportunity score yet.
+searches remain distinguishable. See the provisional research-priority score below.
 
 Optional local AI query suggestions: after market:prepare, run
 pnpm market:draft 3 (up to 10 drafts per run). This uses Qwen3 locally and
@@ -72,5 +72,31 @@ are based on the first page only; the legacy tool uses an 8-minute
 threshold, unlike the 20-minute search sample. The legacy output does
 not prove freshness or query provenance; rerun the probe when queries
 change. The report is not a market-share or concentration estimate.
+
+Research-priority score (v1): run pnpm market:score after collecting
+fresh search samples and reviewing them. Add --local to include the
+current local model's cached high-confidence title decisions; no new
+inferences or YouTube requests are made by the scoring command.
+It recomputes the sample statistics rather than trusting old reports.
+It writes firsat-raporu.json (manual) or firsat-raporu-yerel.json
+(provisional AI-assisted) with all rows, evidence, blockers and rankings.
+
+The score measures observed performance only, not overall opportunity:
+60% weekly and 40% yearly sample median channel lifetime views/day.
+Each component is scaled logarithmically from 100 views/day (0) to
+100,000 views/day (100), clipped at the endpoints. These weights and
+anchors are provisional and not learned from historical outcomes.
+Both windows must meet the existing review and channel-count gates,
+have a known collection timestamp within 72 hours, and be collected
+within 24 hours of each other. Legacy results without timestamps require
+a fresh probe. The review-coverage and sample sizes are displayed
+separately; they are not calibrated confidence. Missing data is not zero.
+A weekly/yearly difference is not a growth measurement: the windows
+overlap and the samples may differ. Low search-result counts do not
+establish low competition. English leader statistics are optional
+context only and never influence rank. Competition, actual demand,
+true growth, production cost, sustainability, localization feasibility,
+and revenue are not yet scored. Use the ranking to select research
+candidates, not to promise earnings or market gaps.
 
 Budget-sharing with the live radar and a dashboard remain future work.
