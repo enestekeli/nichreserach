@@ -72,3 +72,33 @@ export const IntelligenceDashboardSchema = z.object({
   local: slot(ResearchReportSchema),
 });
 export type IntelligenceDashboardData = z.infer<typeof IntelligenceDashboardSchema>;
+
+export const LocalJobKindSchema = z.enum(['pipeline', 'classify', 'cluster', 'draft', 'score']);
+export type LocalJobKind = z.infer<typeof LocalJobKindSchema>;
+export const LocalJobRequestSchema = z.strictObject({ kind: LocalJobKindSchema });
+export const LocalJobStepSchema = z.enum([
+  'inputs',
+  'classify',
+  'cluster',
+  'prepare',
+  'draft',
+  'score',
+]);
+export type LocalJobStep = z.infer<typeof LocalJobStepSchema>;
+export const LocalJobSchema = z.object({
+  id: z.string(),
+  kind: LocalJobKindSchema,
+  state: z.enum(['running', 'cancelling', 'succeeded', 'failed', 'cancelled']),
+  steps: z.array(LocalJobStepSchema),
+  completedSteps: Count,
+  currentStep: LocalJobStepSchema.nullable(),
+  startedAt: DateTime,
+  endedAt: DateTime.nullable(),
+  log: z.array(z.string()),
+  error: z.string().nullable(),
+});
+export type LocalJob = z.infer<typeof LocalJobSchema>;
+export const LocalJobStatusSchema = z.object({
+  enabled: z.boolean(),
+  job: LocalJobSchema.nullable(),
+});

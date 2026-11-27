@@ -5,6 +5,7 @@ on:
       - feature/trend-tracking-foundation
       - feature/market-gap-analysis
       - feature/niche-intelligence-dashboard
+      - feature/local-ai-orchestrator
   pull_request:
     branches:
       - kanal-radari-iyilestirmeleri
