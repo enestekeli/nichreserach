@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cx, Panel } from './components/ui.js';
 import { ControlPanel } from './features/control/ControlPanel.js';
+import { IntelligenceDashboard } from './features/intelligence/IntelligenceDashboard.js';
 import { PoolGrid } from './features/pool/PoolGrid.js';
 import { FunnelStrip } from './features/telemetry/FunnelStrip.js';
 import { RadarTerminal } from './features/terminal/RadarTerminal.js';
@@ -18,6 +19,7 @@ export function App() {
   const phase = useRealtime((s) => s.phase);
 
   const [terminalOpen, setTerminalOpen] = useState(false);
+  const [view, setView] = useState<'radar' | 'intelligence'>('radar');
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -62,7 +64,37 @@ export function App() {
       )}
       {fatal !== null && <Banner tone="danger">Tarama hatası: {fatal}</Banner>}
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
+      <nav aria-label="Görünüm" className="flex shrink-0 gap-2 border-line border-b px-3 py-2">
+        <button
+          type="button"
+          aria-pressed={view === 'radar'}
+          onClick={() => setView('radar')}
+          className={cx(
+            'rounded px-3 py-1.5',
+            view === 'radar' ? 'bg-surface-2 text-accent' : 'text-muted',
+          )}
+        >
+          Radar
+        </button>
+        <button
+          type="button"
+          aria-pressed={view === 'intelligence'}
+          onClick={() => setView('intelligence')}
+          className={cx(
+            'rounded px-3 py-1.5',
+            view === 'intelligence' ? 'bg-surface-2 text-accent' : 'text-muted',
+          )}
+        >
+          Niş analizi
+        </button>
+      </nav>
+      {view === 'intelligence' && <IntelligenceDashboard />}
+      <div
+        className={cx(
+          'min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden',
+          view === 'radar' ? 'flex' : 'hidden',
+        )}
+      >
         <Panel
           title="Yeni kanal taraması"
           className="h-[72vh] w-full shrink-0 border-b md:h-auto md:w-[320px] md:border-r md:border-b-0"
