@@ -130,9 +130,12 @@ export class AppContext {
       now: () => systemClock.now(),
       autoEnroll: process.env.HYPE_TRACKING_AUTO_ENROLL === '1',
       canRun: async () => {
-        const cooldown = Number(await this.storage.kv.get('cooldown_until') ?? 0);
-        return !this.isBusy && cooldown <= systemClock.now() &&
-          this.adapter.governor.stats.lastHourTotal + 2 <= envInt('HYPE_HOURLY_CAP', 700);
+        const cooldown = Number((await this.storage.kv.get('cooldown_until')) ?? 0);
+        return (
+          !this.isBusy &&
+          cooldown <= systemClock.now() &&
+          this.adapter.governor.stats.lastHourTotal + 2 <= envInt('HYPE_HOURLY_CAP', 700)
+        );
       },
       onError: (error) => options.logger.error({ err: error }, 'tracking worker failed'),
     });

@@ -21,8 +21,8 @@ export * from './repos/observations.js';
 export * from './repos/presets.js';
 export * from './repos/runs.js';
 export * from './repos/seen.js';
-export * from './repos/videos.js';
 export * from './repos/tracking-queue.js';
+export * from './repos/videos.js';
 export * from './schema.js';
 export * from './subscriber.js';
 

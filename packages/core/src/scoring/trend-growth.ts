@@ -27,11 +27,15 @@ export function measureViewGrowth(
     windowHours <= 0 ||
     toleranceHours < 0 ||
     toleranceHours >= windowHours
-  ) return null;
+  )
+    return null;
   const sorted = observations
-    .filter((p) =>
-      Number.isFinite(p.observedAt) && p.observedAt <= now &&
-      Number.isFinite(p.views) && p.views >= 0,
+    .filter(
+      (p) =>
+        Number.isFinite(p.observedAt) &&
+        p.observedAt <= now &&
+        Number.isFinite(p.views) &&
+        p.views >= 0,
     )
     .sort((a, b) => b.observedAt - a.observedAt);
   const latest = sorted[0];

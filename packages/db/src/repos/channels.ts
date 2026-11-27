@@ -61,8 +61,7 @@ export class SqliteChannelCacheRepo implements ChannelCacheRepo {
     };
 
     this.db.transaction((tx) => {
-      tx
-        .insert(channels)
+      tx.insert(channels)
         .values({ ...values, fetchErrorCount: 0, createdAt: now })
         .onConflictDoUpdate({
           target: channels.channelId,

@@ -21,7 +21,9 @@ export class TrackingWorker {
 
   start(): void {
     if (this.timer || this.closed) return;
-    this.timer = setInterval(() => { void this.tick(); }, 60_000);
+    this.timer = setInterval(() => {
+      void this.tick();
+    }, 60_000);
     this.timer.unref();
   }
 
@@ -30,10 +32,12 @@ export class TrackingWorker {
     if (this.work) return this.work;
     const controller = new AbortController();
     this.controller = controller;
-    this.work = this.run(controller).catch(this.options.onError).finally(() => {
-      this.controller = undefined;
-      this.work = undefined;
-    });
+    this.work = this.run(controller)
+      .catch(this.options.onError)
+      .finally(() => {
+        this.controller = undefined;
+        this.work = undefined;
+      });
     return this.work;
   }
 
@@ -58,14 +62,22 @@ export class TrackingWorker {
     try {
       const snapshot = await gateway.fetchChannelSnapshot(job.channelId, controller.signal);
       if (controller.signal.aborted) return;
-      if (snapshot.channelId !== job.channelId || !snapshot.recentUploads.some(
-        (video) => video.kind === 'video' && video.viewsApprox !== null,
-      )) throw new Error('Empty or mismatched channel snapshot');
+      if (
+        snapshot.channelId !== job.channelId ||
+        !snapshot.recentUploads.some(
+          (video) => video.kind === 'video' && video.viewsApprox !== null,
+        )
+      )
+        throw new Error('Empty or mismatched channel snapshot');
       repo.success(snapshot, job.intervalHours);
     } catch (error) {
       if (!controller.signal.aborted) {
-        repo.failure(job.channelId, job.failures + 1, now(),
-          error instanceof Error ? error.message : String(error));
+        repo.failure(
+          job.channelId,
+          job.failures + 1,
+          now(),
+          error instanceof Error ? error.message : String(error),
+        );
       }
     } finally {
       clearTimeout(timeout);
