@@ -36,7 +36,10 @@ describe('local job manager', () => {
   it('holds the lock until cancelled work has settled', async () => {
     let release: (() => void) | undefined;
     const manager = new LocalJobManager(
-      () => new Promise<void>((done) => { release = done; }),
+      () =>
+        new Promise<void>((done) => {
+          release = done;
+        }),
     );
     manager.start('pipeline');
     await Promise.resolve();

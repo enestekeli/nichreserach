@@ -78,22 +78,34 @@ export function LocalJobsPanel({ onFinished }: { onFinished: () => void }) {
     <Panel title="Yerel AI işleri">
       <div className="space-y-3 p-4">
         <p className="text-muted">
-          Aynı anda bir iş. Akış: girdi, 25 kanal, 1000 kanala kadar küme, pazar planı ve 3 sorgu önerisi.
-          YouTube pazar taraması başlatılmaz; sorgular manuel onaylanır.
+          Aynı anda bir iş. Akış: girdi, 25 kanal, 1000 kanala kadar küme, pazar planı ve 3 sorgu
+          önerisi. YouTube pazar taraması başlatılmaz; sorgular manuel onaylanır.
         </p>
         <div className="flex flex-wrap gap-2">
           {actions.map(({ kind, label }) => (
-            <Button key={kind} disabled={!status?.enabled || active || busy} onClick={() => void command(kind)}>
+            <Button
+              key={kind}
+              disabled={!status?.enabled || active || busy}
+              onClick={() => void command(kind)}
+            >
               {label}
             </Button>
           ))}
-          <Button variant="danger" disabled={job?.state !== 'running' || busy} onClick={() => void command('cancel')}>
+          <Button
+            variant="danger"
+            disabled={job?.state !== 'running' || busy}
+            onClick={() => void command('cancel')}
+          >
             İptal et
           </Button>
         </div>
         {status === null && <p className="text-muted">İş durumu bekleniyor veya bağlantı yok.</p>}
         {status?.enabled === false && <p className="text-muted">Yerel işler bu sunucuda kapalı.</p>}
-        {error !== null && <p role="alert" className="text-danger">{error}</p>}
+        {error !== null && (
+          <p role="alert" className="text-danger">
+            {error}
+          </p>
+        )}
         {job && (
           <div className="space-y-2">
             <p className="tnum">

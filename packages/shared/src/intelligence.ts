@@ -76,7 +76,14 @@ export type IntelligenceDashboardData = z.infer<typeof IntelligenceDashboardSche
 export const LocalJobKindSchema = z.enum(['pipeline', 'classify', 'cluster', 'draft', 'score']);
 export type LocalJobKind = z.infer<typeof LocalJobKindSchema>;
 export const LocalJobRequestSchema = z.strictObject({ kind: LocalJobKindSchema });
-export const LocalJobStepSchema = z.enum(['inputs', 'classify', 'cluster', 'prepare', 'draft', 'score']);
+export const LocalJobStepSchema = z.enum([
+  'inputs',
+  'classify',
+  'cluster',
+  'prepare',
+  'draft',
+  'score',
+]);
 export type LocalJobStep = z.infer<typeof LocalJobStepSchema>;
 export const LocalJobSchema = z.object({
   id: z.string(),
