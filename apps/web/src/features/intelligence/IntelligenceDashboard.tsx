@@ -37,7 +37,10 @@ export function IntelligenceDashboard() {
   useEffect(() => {
     const controller = new AbortController();
     setError(false);
-    fetch('/api/intelligence', { signal: controller.signal, cache: 'no-store' })
+    fetch(`/api/intelligence?refresh=${refresh}`, {
+      signal: controller.signal,
+      cache: 'no-store',
+    })
       .then(async (response) => {
         if (!response.ok) throw new Error('Report request failed');
         return IntelligenceDashboardSchema.parse(await response.json());
@@ -80,7 +83,11 @@ export function IntelligenceDashboard() {
           </div>
           <Button onClick={() => setRefresh((value) => value + 1)}>Raporları yenile</Button>
         </header>
-        {error && <p role="alert" className="text-danger">Raporlar yüklenemedi. Tekrar deneyin.</p>}
+        {error && (
+          <p role="alert" className="text-danger">
+            Raporlar yüklenemedi. Tekrar deneyin.
+          </p>
+        )}
         {!error && data === null && <p role="status">Raporlar yükleniyor…</p>}
         {data !== null && (
           <>
@@ -138,13 +145,20 @@ export function IntelligenceDashboard() {
             <Panel title="Araştırma önceliği">
               <div className="space-y-3 p-4">
                 <p className="text-muted">
-                  Geçici izlenme performansı puanı; rekabet, gerçek talep veya gelir tahmini değildir.
+                  Geçici izlenme performansı puanı; rekabet, gerçek talep veya gelir tahmini
+                  değildir.
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button variant={mode === 'manual' ? 'primary' : 'ghost'} onClick={() => setMode('manual')}>
+                  <Button
+                    variant={mode === 'manual' ? 'primary' : 'ghost'}
+                    onClick={() => setMode('manual')}
+                  >
                     Manuel kanıt
                   </Button>
-                  <Button variant={mode === 'local' ? 'primary' : 'ghost'} onClick={() => setMode('local')}>
+                  <Button
+                    variant={mode === 'local' ? 'primary' : 'ghost'}
+                    onClick={() => setMode('local')}
+                  >
                     AI destekli
                   </Button>
                   <select
@@ -155,45 +169,75 @@ export function IntelligenceDashboard() {
                   >
                     <option value="all">Tüm diller</option>
                     {['en', 'es', 'pt', 'de', 'tr'].map((lang) => (
-                      <option key={lang} value={lang}>{lang.toUpperCase()}</option>
+                      <option key={lang} value={lang}>
+                        {lang.toUpperCase()}
+                      </option>
                     ))}
                   </select>
                 </div>
                 {mode === 'local' && (
-                  <p className="text-heat-hot">AI kararları başlık temelli ve doğrulukları kalibre edilmemiştir.</p>
+                  <p className="text-heat-hot">
+                    AI kararları başlık temelli ve doğrulukları kalibre edilmemiştir.
+                  </p>
                 )}
                 {research?.status === 'ready' ? (
                   <>
                     <p className="text-muted">
-                      Rapor: {formatTime(research.data.createdAt)} · {rows.filter((item) => item.currentScore !== null).length} / {rows.length} puanlanabilir pazar
+                      Rapor: {formatTime(research.data.createdAt)} ·{' '}
+                      {rows.filter((item) => item.currentScore !== null).length} / {rows.length}{' '}
+                      puanlanabilir pazar
                     </p>
                     <div className="overflow-x-auto">
                       <table className="w-full text-left">
                         <caption className="sr-only">Niş ve dil bazında araştırma önceliği</caption>
                         <thead className="text-muted">
                           <tr>
-                            {['Niş', 'Dil', 'Puan / 100', 'Haftalık izlenme/gün', 'Yıllık izlenme/gün', 'Kanıt durumu'].map((heading) => (
-                              <th key={heading} scope="col" className="p-2">{heading}</th>
+                            {[
+                              'Niş',
+                              'Dil',
+                              'Puan / 100',
+                              'Haftalık izlenme/gün',
+                              'Yıllık izlenme/gün',
+                              'Kanıt durumu',
+                            ].map((heading) => (
+                              <th key={heading} scope="col" className="p-2">
+                                {heading}
+                              </th>
                             ))}
                           </tr>
                         </thead>
                         <tbody>
                           {rows.map(({ row, currentScore }) => (
-                            <tr key={JSON.stringify([row.niche, row.language])} className="border-line border-t">
+                            <tr
+                              key={JSON.stringify([row.niche, row.language])}
+                              className="border-line border-t"
+                            >
                               <td className="p-2">{row.name}</td>
                               <td className="p-2">{row.language.toUpperCase()}</td>
-                              <td className="tnum p-2 font-semibold">{formatNumber(currentScore)}</td>
-                              <td className="tnum p-2">{formatNumber(row.weekly?.medianChannelViewsPerDay)}</td>
-                              <td className="tnum p-2">{formatNumber(row.yearly?.medianChannelViewsPerDay)}</td>
+                              <td className="tnum p-2 font-semibold">
+                                {formatNumber(currentScore)}
+                              </td>
+                              <td className="tnum p-2">
+                                {formatNumber(row.weekly?.medianChannelViewsPerDay)}
+                              </td>
+                              <td className="tnum p-2">
+                                {formatNumber(row.yearly?.medianChannelViewsPerDay)}
+                              </td>
                               <td className="p-2 text-muted">
-                                {row.blockers.length > 0 ? row.blockers.join(', ') : currentScore === null ? 'Veri eski veya eksik' : 'Örneklem hazır'}
+                                {row.blockers.length > 0
+                                  ? row.blockers.join(', ')
+                                  : currentScore === null
+                                    ? 'Veri eski veya eksik'
+                                    : 'Örneklem hazır'}
                               </td>
                             </tr>
                           ))}
                         </tbody>
                       </table>
                     </div>
-                    {rows.length === 0 && <p className="text-muted">Bu görünümde pazar kaydı yok.</p>}
+                    {rows.length === 0 && (
+                      <p className="text-muted">Bu görünümde pazar kaydı yok.</p>
+                    )}
                   </>
                 ) : research !== undefined ? (
                   <p className="text-muted">{statuses[research.status]}</p>
@@ -206,17 +250,24 @@ export function IntelligenceDashboard() {
                   {data.clusters.data.clusters.slice(0, 100).map((cluster) => (
                     <details key={cluster.id} className="rounded border border-line p-3">
                       <summary className="cursor-pointer">
-                        {cluster.channels[0]?.sampleTitles?.[0] ?? cluster.id} · {cluster.members.length} kanal
+                        {cluster.channels[0]?.sampleTitles?.[0] ?? cluster.id} ·{' '}
+                        {cluster.members.length} kanal
                       </summary>
                       <p className="mt-2 text-muted">
-                        {Object.entries(cluster.languages).map(([lang, count]) => `${lang}: ${count}`).join(' · ')}
+                        {Object.entries(cluster.languages)
+                          .map(([lang, count]) => `${lang}: ${count}`)
+                          .join(' · ')}
                         {' · '}Min. benzerlik: {formatNumber(cluster.minimumSimilarity)}
                       </p>
                       {cluster.channels.map((channel) => (
                         <div key={channel.id} className="mt-2 border-line border-t pt-2">
-                          <p>{channel.name ?? channel.id} · {channel.language ?? '—'}</p>
-                          {channel.sampleTitles?.map((title, index) => (
-                            <p key={`${index}-${title}`} className="text-muted">{title}</p>
+                          <p>
+                            {channel.name ?? channel.id} · {channel.language ?? '—'}
+                          </p>
+                          {[...new Set(channel.sampleTitles ?? [])].map((title) => (
+                            <p key={title} className="text-muted">
+                              {title}
+                            </p>
                           ))}
                         </div>
                       ))}

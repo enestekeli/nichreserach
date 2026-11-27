@@ -69,7 +69,10 @@ export function App() {
           type="button"
           aria-pressed={view === 'radar'}
           onClick={() => setView('radar')}
-          className={cx('rounded px-3 py-1.5', view === 'radar' ? 'bg-surface-2 text-accent' : 'text-muted')}
+          className={cx(
+            'rounded px-3 py-1.5',
+            view === 'radar' ? 'bg-surface-2 text-accent' : 'text-muted',
+          )}
         >
           Radar
         </button>
@@ -77,7 +80,10 @@ export function App() {
           type="button"
           aria-pressed={view === 'intelligence'}
           onClick={() => setView('intelligence')}
-          className={cx('rounded px-3 py-1.5', view === 'intelligence' ? 'bg-surface-2 text-accent' : 'text-muted')}
+          className={cx(
+            'rounded px-3 py-1.5',
+            view === 'intelligence' ? 'bg-surface-2 text-accent' : 'text-muted',
+          )}
         >
           Niş analizi
         </button>

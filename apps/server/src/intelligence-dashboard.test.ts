@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { IntelligenceDashboardSchema } from '@hype/shared';
@@ -25,14 +25,17 @@ describe('read-only intelligence reports', () => {
 
   it('returns valid empty reports as ready rather than missing', async () => {
     writeFileSync(join(dir, 'siniflama-yerel.json'), '{}');
-    writeFileSync(join(dir, 'nis-kumeleri.json'), JSON.stringify({
-      model: 'bge-m3:latest',
-      createdAt: '2026-11-27T12:00:00Z',
-      threshold: 0.78,
-      sampledChannels: 0,
-      eligibleChannels: 0,
-      clusters: [],
-    }));
+    writeFileSync(
+      join(dir, 'nis-kumeleri.json'),
+      JSON.stringify({
+        model: 'bge-m3:latest',
+        createdAt: '2026-11-27T12:00:00Z',
+        threshold: 0.78,
+        sampledChannels: 0,
+        eligibleChannels: 0,
+        clusters: [],
+      }),
+    );
     const result = await readIntelligence(dir);
     expect(result.classifications).toEqual({
       status: 'ready',
@@ -42,18 +45,25 @@ describe('read-only intelligence reports', () => {
   });
 
   it('refuses a report filed under the wrong evidence mode', async () => {
-    writeFileSync(join(dir, 'market', 'firsat-raporu.json'), JSON.stringify({
-      createdAt: '2026-11-27T12:00:00Z',
-      version: 'research-priority-v1',
-      provisional: true,
-      evidenceMode: 'manual plus uncalibrated title decisions',
-      rows: [],
-    }));
+    writeFileSync(
+      join(dir, 'market', 'firsat-raporu.json'),
+      JSON.stringify({
+        createdAt: '2026-11-27T12:00:00Z',
+        version: 'research-priority-v1',
+        provisional: true,
+        evidenceMode: 'manual plus uncalibrated title decisions',
+        rows: [],
+      }),
+    );
     expect((await readIntelligence(dir)).manual.status).toBe('invalid');
   });
 
   it('exposes only the fixed report endpoint and does not start a crawl', async () => {
-    const { app, ctx } = await createApp({ dbPath: join(dir, 'test.db'), exportsDir: dir, logger: false });
+    const { app, ctx } = await createApp({
+      dbPath: join(dir, 'test.db'),
+      exportsDir: dir,
+      logger: false,
+    });
     try {
       const result = await app.inject({ method: 'GET', url: '/api/intelligence?path=../test.db' });
       expect(result.statusCode).toBe(200);
