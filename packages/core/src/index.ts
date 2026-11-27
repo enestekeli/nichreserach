@@ -23,3 +23,4 @@ export * from './scoring/robust.js';
 export * from './scoring/score.js';
 export * from './scoring/subject-focus.js';
 export * from './scoring/velocity.js';
+export * from './scoring/trend-growth.js';

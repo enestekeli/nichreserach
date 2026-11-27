@@ -4,6 +4,7 @@ import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '../client.js';
 import { channels } from '../schema.js';
+import { recordChannelSnapshot } from './tracking.js';
 
 const UploadsSchema = z.array(RawVideoCardSchema);
 
@@ -59,20 +60,23 @@ export class SqliteChannelCacheRepo implements ChannelCacheRepo {
       updatedAt: now,
     };
 
-    this.db
-      .insert(channels)
-      .values({ ...values, fetchErrorCount: 0, createdAt: now })
-      .onConflictDoUpdate({
-        target: channels.channelId,
-        set: {
-          ...values,
-          // Kullanıcının engeli bir anlık görüntü yenilemesiyle EZİLMEZ.
-          verdict: sql`CASE WHEN ${channels.verdict} = 'user_blocked' THEN ${channels.verdict} ELSE ${verdict} END`,
-          verdictExpiresAt: sql`CASE WHEN ${channels.verdict} = 'user_blocked' THEN NULL ELSE ${verdictExpiresAt} END`,
-          fetchErrorCount: 0,
-        },
-      })
-      .run();
+    this.db.transaction((tx) => {
+      tx
+        .insert(channels)
+        .values({ ...values, fetchErrorCount: 0, createdAt: now })
+        .onConflictDoUpdate({
+          target: channels.channelId,
+          set: {
+            ...values,
+            // Kullanıcının engeli bir anlık görüntü yenilemesiyle EZİLMEZ.
+            verdict: sql`CASE WHEN ${channels.verdict} = 'user_blocked' THEN ${channels.verdict} ELSE ${verdict} END`,
+            verdictExpiresAt: sql`CASE WHEN ${channels.verdict} = 'user_blocked' THEN NULL ELSE ${verdictExpiresAt} END`,
+            fetchErrorCount: 0,
+          },
+        })
+        .run();
+      recordChannelSnapshot(tx, snapshot, fetchedAt);
+    });
   }
 
   /**
