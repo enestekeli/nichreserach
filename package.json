@@ -27,7 +27,8 @@
     "market:draft": "tsx apps/server/tools/market-draft.mts",
     "market:review": "tsx apps/server/tools/market-review.mts",
     "market:leaders": "tsx apps/server/tools/market-leaders.mts",
-    "market:score": "tsx apps/server/tools/market-score.mts"
+    "market:score": "tsx apps/server/tools/market-score.mts",
+    "research:export": "tsx apps/server/tools/export-channels.mts --llm-only"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.7",
