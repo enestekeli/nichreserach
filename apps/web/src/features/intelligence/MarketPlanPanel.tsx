@@ -57,7 +57,7 @@ function NicheEditor({
   return (
     <details className="rounded border border-line p-3">
       <summary className="cursor-pointer">
-          {entry.name} {languages.filter((lang) => (entry.queries[lang] ?? []).length > 0).length}/5
+        {entry.name} {languages.filter((lang) => (entry.queries[lang] ?? []).length > 0).length}/5
         dil
       </summary>
       <div className="mt-3 space-y-3">

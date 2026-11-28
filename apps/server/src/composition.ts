@@ -202,7 +202,7 @@ export class AppContext {
   }
 
   startRun(config: CrawlConfig, presetId: number | null): string {
-    if (this.isBusy || this.marketActive) throw new RunConflictError();
+    if (this.isBusy || this.running !== null || this.marketActive) throw new RunConflictError();
     this.trackingWorker.interrupt();
     const runId = ulid();
     this.activeRun = runId;
@@ -216,7 +216,7 @@ export class AppContext {
 
   /** Kesintiye uğramış taramayı sürdürür; anlık görüntü yoksa null döner. */
   resumeRun(runId: string): boolean {
-    if (this.isBusy || this.marketActive) throw new RunConflictError();
+    if (this.isBusy || this.running !== null || this.marketActive) throw new RunConflictError();
     this.trackingWorker.interrupt();
     const snapshot = this.storage.runs.loadSnapshot(runId);
     if (snapshot === null) return false;
