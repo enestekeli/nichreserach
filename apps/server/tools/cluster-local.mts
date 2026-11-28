@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { InputSchema, LocalOllama, normalizeInput } from '../src/local-intelligence.js';
+import { assessChannelNetwork } from '../src/network-evidence.js';
 import {
   type ChannelVector,
   clusterChannels,
@@ -89,6 +90,12 @@ save(outputPath, {
   eligibleChannels: input.length,
   clusters: clusters.map((cluster) => ({
     ...cluster,
+    networkEvidence: assessChannelNetwork(
+      cluster.members.flatMap((id) => {
+        const item = byId.get(id);
+        return item ? [{ id, name: item.ad, titles: item.basliklar }] : [];
+      }),
+    ),
     channels: cluster.members.map((id) => {
       const item = byId.get(id);
       return { id, name: item?.ad, language: item?.dil, sampleTitles: item?.basliklar.slice(0, 3) };

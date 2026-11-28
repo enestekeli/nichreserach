@@ -27,6 +27,7 @@ const EvidenceFileSchema = z.array(
     channels: z.array(
       z.object({
         id: z.string(),
+        name: z.string().nullable().optional(),
         language: z.string().optional(),
         sampleTitles: z.array(z.string()).optional(),
       }),
@@ -59,6 +60,7 @@ for (const cluster of clusters) {
     [...new Map(cluster.channels.map((channel) => [channel.id, channel])).values()]
       .map((channel) => ({
         id: channel.id,
+        name: channel.name?.slice(0, 200) ?? null,
         language: channel.language ?? 'unknown',
         titles: (channel.sampleTitles ?? [])
           .map((title) => title.trim().slice(0, 160))

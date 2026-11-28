@@ -6,6 +6,7 @@ on:
       - feature/market-gap-analysis
       - feature/niche-intelligence-dashboard
       - feature/local-ai-orchestrator
+      - feature/query-intelligence-quality
   pull_request:
     branches:
       - kanal-radari-iyilestirmeleri
