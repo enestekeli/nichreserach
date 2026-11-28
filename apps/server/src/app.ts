@@ -82,8 +82,16 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
     reply.header('Cache-Control', 'no-store');
     return readIntelligence(options.exportsDir);
   });
-  const jobs = options.repoRoot
-    ? new LocalJobManager(runLocalStep(options.repoRoot, options.dbPath))
+  const runner = options.repoRoot ? runLocalStep(options.repoRoot, options.dbPath) : null;
+  const jobs = runner
+    ? new LocalJobManager(async (step, signal, output) => {
+        if (step === 'probe') {
+          if (!options.exportsDir) throw new Error('Market exports disabled');
+          await ctx.probeMarket(options.exportsDir, signal, output);
+        } else {
+          await runner(step, signal, output);
+        }
+      })
     : null;
   app.get('/api/intelligence/jobs', async (_request, reply) => {
     reply.header('Cache-Control', 'no-store');
@@ -96,6 +104,9 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
     if (!jobs) return reply.code(503).send({ error: 'jobs_disabled' });
     const parsed = LocalJobRequestSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_job' });
+    if (parsed.data.kind === 'probe' && ctx.isBusy) {
+      return reply.code(409).send({ error: 'radar_active' });
+    }
     const job = jobs.start(parsed.data.kind);
     if (!job) return reply.code(409).send({ error: 'job_active' });
     return reply.code(202).send(job);

@@ -9,9 +9,10 @@ const PIPELINES: Record<LocalJobKind, LocalJobStep[]> = {
   cluster: ['inputs', 'cluster'],
   draft: ['prepare', 'draft'],
   score: ['score'],
+  probe: ['probe'],
 };
 
-const COMMANDS: Record<LocalJobStep, string[]> = {
+const COMMANDS: Record<Exclude<LocalJobStep, 'probe'>, string[]> = {
   inputs: ['export-channels.mts', '--inputs-only'],
   classify: ['analyze-local.mts', '25'],
   cluster: ['cluster-local.mts', '1000'],
@@ -31,6 +32,7 @@ export function runLocalStep(root: string, dbPath: string): Runner {
   return (step, signal, output) =>
     new Promise<void>((done, fail) => {
       signal.throwIfAborted();
+      if (step === 'probe') throw new Error('Market probe must run in the server');
       const [script, ...args] = COMMANDS[step];
       if (!script) throw new Error('Unknown local step');
       const child = spawn(

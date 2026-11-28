@@ -8,6 +8,7 @@ const actions: { kind: LocalJobKind; label: string }[] = [
   { kind: 'cluster', label: 'Nişleri kümele' },
   { kind: 'draft', label: 'Pazar sorgusu öner' },
   { kind: 'score', label: 'AI raporunu puanla' },
+  { kind: 'probe', label: 'Pazar örnekle (radar boşta)' },
 ];
 
 export function LocalJobsPanel({ onFinished }: { onFinished: () => void }) {
@@ -62,7 +63,11 @@ export function LocalJobsPanel({ onFinished }: { onFinished: () => void }) {
           body: JSON.stringify(kind === 'cancel' ? {} : { kind }),
         },
       );
-      if (!response.ok) throw new Error(`İşlem reddedildi (HTTP ${response.status})`);
+      if (!response.ok) {
+        const result = await response.json();
+        if (result.error === 'radar_active') throw new Error('Önce radarın boşta olması gerekir.');
+        throw new Error(`İşlem reddedildi (HTTP ${response.status})`);
+      }
       const next = LocalJobStatusSchema.parse({ enabled: true, job: await response.json() });
       setStatus(next);
     } catch (err) {
@@ -79,7 +84,7 @@ export function LocalJobsPanel({ onFinished }: { onFinished: () => void }) {
       <div className="space-y-3 p-4">
         <p className="text-muted">
           Aynı anda bir iş. Akış: girdi, 25 kanal, 1000 kanala kadar küme, pazar planı ve 3 sorgu
-          önerisi. YouTube pazar taraması başlatılmaz; sorgular manuel onaylanır.
+          önerisi. Pazar örneklemesi ayrı, manuel bir iştir; yalnızca radar boşta çalışır.
         </p>
         <div className="flex flex-wrap gap-2">
           {actions.map(({ kind, label }) => (
