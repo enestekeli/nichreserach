@@ -213,5 +213,6 @@ kasıtlı olarak insan-hızında sınırlandırılmıştır. YouTube Hizmet Şar
 
 ## LLM ile tek dosyadan niş araştırması
 
-Windows'ta `llm-arastirma.cmd` çalıştır veya `pnpm.cmd research:export` kullan.
-`exports/llm-arastirma.json` dosyasını web erişimli bir LLM'e ver. [Kullanım ve kapsam](docs/llm-research-pack.md).
+Radar panelindeki **LLM araştırma dosyasını indir** bağlantısını kullan veya Windows'ta
+`llm-arastirma.cmd` çalıştır. `exports/llm-arastirma.json` dosyasını web erişimli bir LLM'e ver.
+Yerel Ollama, embedding, kümeleme ve pazar puanlama kaldırıldı. [Kullanım ve kapsam](docs/llm-research-pack.md).

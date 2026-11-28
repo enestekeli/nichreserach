@@ -10,6 +10,7 @@ on:
       - feature/shared-market-budget
       - fix/market-query-repair
       - feature/llm-research-pack
+      - feature/llm-only-research
   pull_request:
     branches:
       - kanal-radari-iyilestirmeleri

@@ -16,7 +16,6 @@ import type {
 } from '@hype/shared';
 import { ulid } from 'ulid';
 import { buildExportEnvelope } from './export-builder.js';
-import { sampleMarket } from './market-probe.js';
 import { TrackingWorker } from './tracking-worker.js';
 import { Broadcaster } from './ws/broadcaster.js';
 import { DashboardStream } from './ws/stream.js';
@@ -62,7 +61,6 @@ export class AppContext {
   readonly engine: CrawlerEngine;
   private readonly adapter: ReturnType<typeof createInnertubeAdapter>;
   private readonly trackingWorker: TrackingWorker;
-  private marketActive = false;
   private running: Promise<unknown> | null = null;
   private activeRun: string | null = null;
   private cooldownUntil: number | null = null;
@@ -135,7 +133,6 @@ export class AppContext {
         const cooldown = Number((await this.storage.kv.get('cooldown_until')) ?? 0);
         return (
           !this.isBusy &&
-          !this.marketActive &&
           cooldown <= systemClock.now() &&
           this.adapter.governor.stats.lastHourTotal + 2 <= envInt('HYPE_HOURLY_CAP', 700)
         );
@@ -165,41 +162,8 @@ export class AppContext {
     return this.adapter.governor.stats;
   }
 
-  /** No second adapter or visitor identity; discovery has priority. */
-  async probeMarket(
-    directory: string,
-    signal: AbortSignal,
-    output: (line: string) => void,
-  ): Promise<void> {
-    if (this.isBusy || this.running !== null || this.marketActive) {
-      throw new Error('Radar must be idle for a market sample');
-    }
-    this.marketActive = true;
-    try {
-      await this.trackingWorker.quiesce();
-      signal.throwIfAborted();
-      const boundedSignal = AbortSignal.any([signal, AbortSignal.timeout(120_000)]);
-      await sampleMarket(directory, {
-        region: this.adapter.session.currentRegion,
-        signal: boundedSignal,
-        search: async (query, window, requestSignal) => {
-          const cooldown = Number((await this.storage.kv.get('cooldown_until')) ?? 0);
-          if (cooldown > systemClock.now()) throw new Error('YouTube cooldown active');
-          if (this.adapter.governor.stats.lastHourTotal + 20 > envInt('HYPE_HOURLY_CAP', 700)) {
-            throw new Error('Shared hourly budget reserve reached');
-          }
-          requestSignal.throwIfAborted();
-          return this.adapter.gateway.fetchMarketSearch(query, window, requestSignal);
-        },
-        output,
-      });
-    } finally {
-      this.marketActive = false;
-    }
-  }
-
   startRun(config: CrawlConfig, presetId: number | null): string {
-    if (this.isBusy || this.running !== null || this.marketActive) throw new RunConflictError();
+    if (this.isBusy || this.running !== null) throw new RunConflictError();
     this.trackingWorker.interrupt();
     const runId = ulid();
     this.activeRun = runId;
@@ -213,7 +177,7 @@ export class AppContext {
 
   /** Kesintiye uğramış taramayı sürdürür; anlık görüntü yoksa null döner. */
   resumeRun(runId: string): boolean {
-    if (this.isBusy || this.running !== null || this.marketActive) throw new RunConflictError();
+    if (this.isBusy || this.running !== null) throw new RunConflictError();
     this.trackingWorker.interrupt();
     const snapshot = this.storage.runs.loadSnapshot(runId);
     if (snapshot === null) return false;

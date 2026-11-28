@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-node "%~dp0node_modules\tsx\dist\cli.mjs" apps\server\tools\export-channels.mts --llm-only
+node "%~dp0node_modules\tsx\dist\cli.mjs" apps\server\tools\research-export.mts
 if errorlevel 1 (
   echo Export failed.
   pause

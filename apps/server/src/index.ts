@@ -21,7 +21,6 @@ async function main(): Promise<void> {
   const { app, ctx } = await createApp({
     dbPath: DB_PATH,
     exportsDir: resolve(REPO_ROOT, 'exports'),
-    repoRoot: REPO_ROOT,
     logger: {
       level: process.env.LOG_LEVEL ?? 'info',
       ...(process.env.NODE_ENV === 'production'
