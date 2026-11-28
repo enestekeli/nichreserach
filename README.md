@@ -210,3 +210,8 @@ Bu araç YouTube'un resmî olmayan InnerTube API'sini kullanır ve yalnızca her
 açık metadata okur; medya indirmez, giriş yapmaz, proxy kullanmaz. İstekler
 kasıtlı olarak insan-hızında sınırlandırılmıştır. YouTube Hizmet Şartları'yla
 çelişebilir; kişisel araştırma amaçlı, kendi sorumluluğunuzda kullanın.
+
+## LLM ile tek dosyadan niş araştırması
+
+Windows'ta `llm-arastirma.cmd` çalıştır veya `pnpm.cmd research:export` kullan.
+`exports/llm-arastirma.json` dosyasını web erişimli bir LLM'e ver. [Kullanım ve kapsam](docs/llm-research-pack.md).
