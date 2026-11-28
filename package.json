@@ -20,15 +20,7 @@
     "dedupe-pool": "tsx apps/server/tools/dedupe-pool.mts",
     "prune-pool": "tsx apps/server/tools/prune-pool.mts",
     "keep-only": "tsx apps/server/tools/keep-only.mts",
-    "analyze:local": "tsx apps/server/tools/analyze-local.mts",
-    "cluster:local": "tsx apps/server/tools/cluster-local.mts",
-    "market:prepare": "tsx apps/server/tools/market-gap.mts prepare",
-    "market:report": "tsx apps/server/tools/market-gap.mts report",
-    "market:draft": "tsx apps/server/tools/market-draft.mts",
-    "market:review": "tsx apps/server/tools/market-review.mts",
-    "market:leaders": "tsx apps/server/tools/market-leaders.mts",
-    "market:score": "tsx apps/server/tools/market-score.mts",
-    "research:export": "tsx apps/server/tools/export-channels.mts --llm-only"
+    "research:export": "tsx apps/server/tools/research-export.mts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.7",

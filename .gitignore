@@ -1,5 +1,6 @@
 node_modules/
 data/
+data-backup-*/
 # Zaman damgalı ölçüm çıktıları. Sonuçlar plana/commit mesajına yazılır;
 # ham dosyalar yerel kalır (fixtures/ ile karıştırılmamalı — orası golden set).
 probes/

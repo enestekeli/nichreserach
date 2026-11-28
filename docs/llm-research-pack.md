@@ -1,17 +1,18 @@
-# Tek dosyalık LLM araştırması
+# Radar + LLM: tek dosya
 
-Radar açıkken depo kökünde `pnpm research:export` çalıştır (Windows: `pnpm.cmd research:export`).
-Windows'ta `llm-arastirma.cmd` dosyasına çift tıklamak da aynı işlemi yapar ve çıktıyı Explorer'da seçer.
+Radar çalışırken panelde **LLM araştırma dosyasını indir** bağlantısına tıkla.
+Windows'ta `llm-arastirma.cmd` veya `pnpm.cmd research:export` aynı JSON'u
+`exports/llm-arastirma.json` olarak yazar. Dosyayı ChatGPT, Claude veya Gemini'ye
+yükle ve "Dosyadaki araştırma görevini uygula" de. Canlı rakip araştırması için web erişimi gerekir.
 
-Çıktı: `exports/llm-arastirma.json`. ChatGPT, Claude, Gemini veya dosya okuyabilen başka bir modele yükle.
-"Dosyadaki araştırma talimatını uygula" demen yeterli. Canlı araştırma için modelin web erişimi olmalı.
+Paket, kanal modunda yakalanmış ve kullanıcı tarafından çöpe atılmamış tüm kanalları
+tekilleştirerek aktarır. Kanal başına en yeni 15 gözlenen video, yakalama kartı,
+uzun video metrikleri ve varsa aynı videonun iki son gerçek izlenme gözlemi bulunur.
+Dil başlıklardan tahmindir. Kanal ülke beyanı izleyici ülkesi değildir.
+Önceden toplanan ham pazar örnekleri varsa tarih ve bölgesiyle tarihsel kanıt olarak eklenir.
+Büyük dosyalarda modelin bağlam sınırı olabilir; kapsamı ve okunabilen kayıtları raporlaması istenir.
 
-Varsayılan paket ilk 100 aday, 20 izleme kanalı ve referansları içerir. Tüm aday ve izleme kanallarını
-aktarmak için `pnpm.cmd research:export --all` kullan. Daha büyük paketler modelin bağlam sınırına
-takılabilir. Elenen kanallar aktarılmaz; sayıları ve seçim yöntemi pakette belirtilir.
-Video listesi kanal başına en yeni 8 uygun uzun video ve en çok izlenen gözlenen videoyu içerir.
-Mevcut ham pazar örnekleri varsa aynı dosyaya eklenir; eski olabilecekleri gözlem tarihlerinden anlaşılır.
-
-Bu komut yeni YouTube isteği, Ollama çağrısı, embedding veya görsel indirme yapmaz.
-Mevcut keşif veritabanından okur ve tek JSON yazar. Eski yerel AI akışının çalıştırılması gerekmez.
-Radarın kendisi değişmez. Öncelik puanı, canlı rekabet veya gelir tahmini üretmez.
+Yerel model, embedding, semantik kümeleme, sorgu onayları, pazar örneklemesi ve
+puanlama kodları kaldırılmıştır. Keşif, SQLite, gerçek izlenme gözlemleri, CSV/HTML
+ve tekil video dışa aktarımı korunur. Mevcut veritabanı, yedekler ve eski raporlar silinmez.
+Ollama ve modelleri bilgisayardan otomatik kaldırılmaz.
