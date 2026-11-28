@@ -136,6 +136,76 @@ describe('local intelligence', () => {
     ).rejects.toThrow();
   });
 
+  it('deduplicates optional queries and repairs only flagged languages', async () => {
+    const draft = {
+      ad: 'Abandoned places documentaries',
+      sorgular: {
+        en: ['abandoned places documentary'],
+        es: ['documental lugares abandonados'],
+        pt: ['documental lugares abandonados'],
+        de: ['verlassene Orte Doku'],
+        tr: ['terk edilmiş yerler belgeseli', 'Terk edilmiş yerler belgeseli'],
+      },
+    };
+    const repaired = {
+      ad: 'Unrelated name',
+      sorgular: {
+        ...draft.sorgular,
+        en: ['unrelated English query'],
+        pt: ['documentário lugares abandonados'],
+      },
+    };
+    const response = (value: unknown) =>
+      Response.json({
+        done: true,
+        done_reason: 'stop',
+        message: { content: JSON.stringify(value) },
+      });
+    const request = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(response(draft))
+      .mockResolvedValueOnce(response(repaired));
+    const evidence = [
+      { id: 'a', language: 'en', titles: ['Abandoned skyscrapers'] },
+      { id: 'b', language: 'es', titles: ['Lugares abandonados'] },
+    ];
+    const result = await new LocalOllama(request).draftMarketQueries('qwen3:8b', evidence);
+    expect(result.ad).toBe(draft.ad);
+    expect(result.sorgular.en).toEqual(draft.sorgular.en);
+    expect(result.sorgular.pt).toEqual(repaired.sorgular.pt);
+    expect(result.sorgular.tr).toEqual(['terk edilmiş yerler belgeseli']);
+    expect(request).toHaveBeenCalledTimes(2);
+    const body = JSON.parse(String(request.mock.calls[1]?.[1]?.body));
+    expect(JSON.parse(body.messages[1].content).issues).toEqual(['pt:same_primary_as_es']);
+  });
+
+  it('stops after two failed repair attempts without accepting an invalid draft', async () => {
+    const draft = {
+      ad: 'Abandoned places documentaries',
+      sorgular: {
+        en: ['abandoned places documentary'],
+        es: ['documental lugares abandonados'],
+        pt: ['documental lugares abandonados'],
+        de: ['verlassene Orte Doku'],
+        tr: ['terk edilmiş yerler belgeseli'],
+      },
+    };
+    const request = vi.fn<typeof fetch>().mockImplementation(async () =>
+      Response.json({
+        done: true,
+        done_reason: 'stop',
+        message: { content: JSON.stringify(draft) },
+      }),
+    );
+    await expect(
+      new LocalOllama(request).draftMarketQueries('qwen3:8b', [
+        { id: 'a', language: 'en', titles: ['Abandoned skyscrapers'] },
+        { id: 'b', language: 'es', titles: ['Lugares abandonados'] },
+      ]),
+    ).rejects.toThrow('Invalid query draft after repair: pt:same_primary_as_es');
+    expect(request).toHaveBeenCalledTimes(3);
+  });
+
   it('invalidates cache on changed model or input', () => {
     const key = fingerprint(input, 'a');
     expect(fingerprint(input, 'a')).toBe(key);

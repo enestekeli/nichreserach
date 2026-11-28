@@ -8,6 +8,7 @@ on:
       - feature/local-ai-orchestrator
       - feature/query-intelligence-quality
       - feature/shared-market-budget
+      - fix/market-query-repair
   pull_request:
     branches:
       - kanal-radari-iyilestirmeleri
