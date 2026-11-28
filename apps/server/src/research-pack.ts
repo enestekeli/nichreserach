@@ -109,8 +109,7 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       snapshotAt: record.snapshotAt === null ? null : new Date(record.snapshotAt).toISOString(),
       sampledVideos: videos.length,
       longVideosInSnapshot: long.length,
-      uploads30DaysInSnapshot: long.filter((v) => (v.publishedAgeDays ?? 0) + elapsed <= 30)
-        .length,
+      uploads30DaysInSnapshot: long.filter((v) => (v.publishedAgeDays ?? 0) + elapsed <= 30).length,
       recent10MedianViews: recentMedian,
       medianLongDurationMinutes: median(long.map((v) => (v.durationSec ?? 0) / 60)),
       capturedCard: {
