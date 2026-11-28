@@ -84,7 +84,15 @@ export const IntelligenceDashboardSchema = z.object({
 });
 export type IntelligenceDashboardData = z.infer<typeof IntelligenceDashboardSchema>;
 
-export const LocalJobKindSchema = z.enum(['pipeline', 'classify', 'cluster', 'draft', 'score']);
+export const LocalJobKindSchema = z.enum([
+  'pipeline',
+  'classify',
+  'cluster',
+  'draft',
+  'score',
+  'probe',
+  'review',
+]);
 export type LocalJobKind = z.infer<typeof LocalJobKindSchema>;
 export const LocalJobRequestSchema = z.strictObject({ kind: LocalJobKindSchema });
 export const LocalJobStepSchema = z.enum([
@@ -94,6 +102,8 @@ export const LocalJobStepSchema = z.enum([
   'prepare',
   'draft',
   'score',
+  'probe',
+  'review',
 ]);
 export type LocalJobStep = z.infer<typeof LocalJobStepSchema>;
 export const LocalJobSchema = z.object({
@@ -109,9 +119,18 @@ export const LocalJobSchema = z.object({
   error: z.string().nullable(),
 });
 export type LocalJob = z.infer<typeof LocalJobSchema>;
+export const ScheduleRequestSchema = z.strictObject({ enabled: z.boolean() });
+export const ScheduleStatusSchema = z.object({
+  enabled: z.boolean(),
+  intervalMinutes: z.number().int().positive(),
+  nextRunAt: DateTime.nullable(),
+  lastScheduledJobId: z.string().nullable(),
+});
+export type ScheduleStatus = z.infer<typeof ScheduleStatusSchema>;
 export const LocalJobStatusSchema = z.object({
   enabled: z.boolean(),
   job: LocalJobSchema.nullable(),
+  schedule: ScheduleStatusSchema.nullable().optional(),
 });
 
 const EditQueriesSchema = z.object({

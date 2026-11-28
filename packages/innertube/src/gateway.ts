@@ -62,6 +62,25 @@ export class InnertubeGateway implements YouTubeGateway {
     }
   }
 
+  /** First-page long-video search through the same governed fetch as discovery. */
+  async fetchMarketSearch(
+    query: string,
+    window: 'week' | 'year',
+    signal: AbortSignal,
+  ): Promise<RawVideoCard[]> {
+    return this.guard(signal, async (yt) => {
+      const params = window === 'week' ? 'EgYIAxABGAI=' : 'EgYIBRABGAI=';
+      const response = await yt.actions.execute('/search', {
+        query,
+        params: encodeURIComponent(params),
+      });
+      const result = new YT.Search(yt.actions, response);
+      return normalizeNodes(result.videos as unknown as Helpers.YTNode[]).filter(
+        (card) => card.kind === 'video',
+      );
+    });
+  }
+
   async fetchHomeFeed(signal: AbortSignal): Promise<RawVideoCard[]> {
     return this.guard(signal, async (yt) => {
       const feed = await yt.getHomeFeed();

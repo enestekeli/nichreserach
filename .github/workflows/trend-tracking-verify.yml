@@ -7,6 +7,7 @@ on:
       - feature/niche-intelligence-dashboard
       - feature/local-ai-orchestrator
       - feature/query-intelligence-quality
+      - feature/shared-market-budget
   pull_request:
     branches:
       - kanal-radari-iyilestirmeleri

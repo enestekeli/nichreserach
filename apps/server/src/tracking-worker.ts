@@ -45,6 +45,11 @@ export class TrackingWorker {
     this.controller?.abort();
   }
 
+  async quiesce(): Promise<void> {
+    this.interrupt();
+    await this.work;
+  }
+
   async close(): Promise<void> {
     this.closed = true;
     clearInterval(this.timer);
