@@ -10,6 +10,7 @@ const PIPELINES: Record<LocalJobKind, LocalJobStep[]> = {
   draft: ['prepare', 'draft'],
   score: ['score'],
   probe: ['probe'],
+  review: ['review', 'score'],
 };
 
 const COMMANDS: Record<Exclude<LocalJobStep, 'probe'>, string[]> = {
@@ -19,6 +20,7 @@ const COMMANDS: Record<Exclude<LocalJobStep, 'probe'>, string[]> = {
   prepare: ['market-gap.mts', 'prepare'],
   draft: ['market-draft.mts', '3'],
   score: ['market-score.mts', '--local'],
+  review: ['market-review.mts', '40'],
 };
 
 type Runner = (

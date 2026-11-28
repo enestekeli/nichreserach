@@ -1,5 +1,5 @@
 import websocket from '@fastify/websocket';
-import { LocalJobRequestSchema, MarketPlanEditSchema } from '@hype/shared';
+import { LocalJobRequestSchema, MarketPlanEditSchema, ScheduleRequestSchema } from '@hype/shared';
 import Fastify, { type FastifyInstance } from 'fastify';
 import {
   hasZodFastifySchemaValidationErrors,
@@ -9,6 +9,7 @@ import {
 import { AppContext } from './composition.js';
 import { readIntelligence } from './intelligence-dashboard.js';
 import { LocalJobManager, runLocalStep } from './local-jobs.js';
+import { LocalSchedule } from './local-schedule.js';
 import { MarketPlanConflict, readMarketPlan, saveMarketPlan } from './market-plan-editor.js';
 import { registerRoutes } from './routes.js';
 import { registerWebSocket } from './ws/handler.js';
@@ -93,9 +94,15 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
         }
       })
     : null;
+  const schedule = jobs ? new LocalSchedule(jobs) : null;
+  schedule?.start();
   app.get('/api/intelligence/jobs', async (_request, reply) => {
     reply.header('Cache-Control', 'no-store');
-    return { enabled: jobs !== null, job: jobs?.snapshot() ?? null };
+    return {
+      enabled: jobs !== null,
+      job: jobs?.snapshot() ?? null,
+      schedule: schedule?.snapshot() ?? null,
+    };
   });
   app.post('/api/intelligence/jobs', async (request, reply) => {
     if (request.headers['x-hype-local-job'] !== '1') {
@@ -110,6 +117,16 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
     const job = jobs.start(parsed.data.kind);
     if (!job) return reply.code(409).send({ error: 'job_active' });
     return reply.code(202).send(job);
+  });
+  app.put('/api/intelligence/schedule', async (request, reply) => {
+    if (request.headers['x-hype-local-job'] !== '1') {
+      return reply.code(403).send({ error: 'local_request_required' });
+    }
+    if (!schedule) return reply.code(503).send({ error: 'jobs_disabled' });
+    const parsed = ScheduleRequestSchema.safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'invalid_schedule' });
+    schedule.setEnabled(parsed.data.enabled);
+    return schedule.snapshot();
   });
   app.post('/api/intelligence/jobs/cancel', async (request, reply) => {
     if (request.headers['x-hype-local-job'] !== '1') {
@@ -143,6 +160,7 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
   registerWebSocket(app, ctx);
 
   app.addHook('onClose', async () => {
+    schedule?.close();
     await jobs?.close();
     await ctx.close();
   });

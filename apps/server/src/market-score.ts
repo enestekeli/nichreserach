@@ -48,6 +48,9 @@ export function scoreMarkets(plan: Plan, samples: Supply[], reviews: Review[], n
           if (row?.status !== 'sample_ready') blockers.push(`${label}_${row?.status ?? 'missing'}`);
           if (validTime(row, now) === null) blockers.push(`${label}_freshness_unverified`);
         }
+        if ((weekly?.region ?? null) !== (yearly?.region ?? null)) {
+          blockers.push('collection_regions_not_comparable');
+        }
         const w = validTime(weekly, now);
         const y = validTime(yearly, now);
         if (w !== null && y !== null && Math.abs(w - y) > MAX_SKEW) {
