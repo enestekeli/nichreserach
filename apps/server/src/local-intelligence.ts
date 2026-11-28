@@ -287,7 +287,8 @@ export class LocalOllama {
       }
     }
     const issues = queryQualityIssues(draft);
-    if (issues.length > 0) throw new Error(`Invalid query draft after repair: ${issues.join(', ')}`);
+    if (issues.length > 0)
+      throw new Error(`Invalid query draft after repair: ${issues.join(', ')}`);
     return draft;
   }
 
