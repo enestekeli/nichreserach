@@ -31,8 +31,16 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('bounded market samples', () => {
   it('uses approved primary queries and skips fresh matching samples', async () => {
-    const search = vi.fn(async (_query: string, _window: 'week' | 'year', _signal: AbortSignal) => [card]);
-    const options = { region: 'US', signal: new AbortController().signal, search, now, output: vi.fn() };
+    const search = vi.fn(async (_query: string, _window: 'week' | 'year', _signal: AbortSignal) => [
+      card,
+    ]);
+    const options = {
+      region: 'US',
+      signal: new AbortController().signal,
+      search,
+      now,
+      output: vi.fn(),
+    };
     expect(await sampleMarket(dir, options)).toBe(2);
     expect(search).toHaveBeenCalledTimes(2);
     expect(search.mock.calls.map((call) => call.slice(0, 2))).toEqual([

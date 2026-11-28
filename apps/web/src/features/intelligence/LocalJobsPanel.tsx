@@ -1,8 +1,4 @@
-import {
-  type LocalJobKind,
-  LocalJobStatusSchema,
-  ScheduleStatusSchema,
-} from '@hype/shared';
+import { type LocalJobKind, LocalJobStatusSchema, ScheduleStatusSchema } from '@hype/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Panel } from '../../components/ui.js';
 
@@ -140,15 +136,12 @@ export function LocalJobsPanel({ onFinished }: { onFinished: () => void }) {
                 ? new Date(status.schedule.nextRunAt).toLocaleString('tr-TR')
                 : '—'}
             </p>
-            <Button
-              disabled={busy}
-              onClick={() => void toggleSchedule(!status.schedule?.enabled)}
-            >
+            <Button disabled={busy} onClick={() => void toggleSchedule(!status.schedule?.enabled)}>
               {status.schedule.enabled ? 'Otomatik analizi kapat' : 'Otomatik analizi aç'}
             </Button>
             <p className="text-muted">
-              Kapatmak yeni işleri engeller; çalışan işi ayrıca iptal edebilirsin.
-              Sunucu yeniden başlarsa otomasyon kapalı başlar.
+              Kapatmak yeni işleri engeller; çalışan işi ayrıca iptal edebilirsin. Sunucu yeniden
+              başlarsa otomasyon kapalı başlar.
             </p>
           </div>
         )}

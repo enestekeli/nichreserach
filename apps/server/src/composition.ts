@@ -185,10 +185,7 @@ export class AppContext {
         search: async (query, window, requestSignal) => {
           const cooldown = Number((await this.storage.kv.get('cooldown_until')) ?? 0);
           if (cooldown > systemClock.now()) throw new Error('YouTube cooldown active');
-          if (
-            this.adapter.governor.stats.lastHourTotal + 20 >
-            envInt('HYPE_HOURLY_CAP', 700)
-          ) {
+          if (this.adapter.governor.stats.lastHourTotal + 20 > envInt('HYPE_HOURLY_CAP', 700)) {
             throw new Error('Shared hourly budget reserve reached');
           }
           requestSignal.throwIfAborted();

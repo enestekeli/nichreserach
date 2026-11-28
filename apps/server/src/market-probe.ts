@@ -100,7 +100,9 @@ export async function sampleMarket(directory: string, options: Options): Promise
         samples = next;
         raw = serialized;
         completed++;
-        options.output(`${niche.anahtar} | ${lang} | ${window} | ${cards.length} | ${options.region}`);
+        options.output(
+          `${niche.anahtar} | ${lang} | ${window} | ${cards.length} | ${options.region}`,
+        );
       }
     }
   }
