@@ -253,7 +253,7 @@ export class LocalOllama {
               'Use native search vocabulary, not literal translations. Second queries may vary wording, never scope.',
               'Example: staged 3 AM horror challenges are not home security cameras; use horror challenge search terms.',
               'Example: Stone Age human life documentaries are not Earth geological evolution timelines.',
-              'Example: biblical mysteries explained / misterios bíblicos explicados / mistérios bíblicos explicados / biblische Geheimnisse erklärt / İncil\'in bilinmeyen hikâyeleri.',
+              "Example: biblical mysteries explained / misterios bíblicos explicados / mistérios bíblicos explicados / biblische Geheimnisse erklärt / İncil'in bilinmeyen hikâyeleri.",
               'Prophecy means kehanet, not peygamber; closet means dolap, not koltuk; prehistoric means tarih öncesi.',
               'Do not invent demand, competition, revenue or market findings.',
             ].join(' '),

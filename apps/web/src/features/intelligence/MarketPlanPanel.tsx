@@ -28,7 +28,10 @@ function NicheEditor({
       const nextQueries = Object.fromEntries(
         languages.map((lang) => [
           lang,
-          (queries[lang] ?? '').split('\n').map((line) => line.trim()).filter(Boolean),
+          (queries[lang] ?? '')
+            .split('\n')
+            .map((line) => line.trim())
+            .filter(Boolean),
         ]),
       ) as EditQueries;
       const response = await fetch('/api/intelligence/market-plan', {
@@ -54,7 +57,8 @@ function NicheEditor({
   return (
     <details className="rounded border border-line p-3">
       <summary className="cursor-pointer">
-        {entry.name} · {languages.filter((lang) => (entry.queries[lang] ?? []).length > 0).length}/5 dil
+ ·      {entry.name}   {languages.filter((lang) => (entry.queries[lang] ?? []).length > 0).length}/5
+        dil
       </summary>
       <div className="mt-3 space-y-3">
         {suggestion && (
@@ -67,7 +71,9 @@ function NicheEditor({
               onClick={() => {
                 setName(suggestion.name);
                 setQueries(
-                  Object.fromEntries(languages.map((lang) => [lang, suggestion.queries[lang].join('\n')])),
+                  Object.fromEntries(
+                    languages.map((lang) => [lang, suggestion.queries[lang].join('\n')]),
+                  ),
                 );
                 setMessage('Öneri düzenleyiciye alındı; henüz kaydedilmedi.');
               }}
@@ -78,7 +84,12 @@ function NicheEditor({
         )}
         <label className="block">
           Niş adı
-          <input className={inputClass} value={name} maxLength={120} onChange={(event) => setName(event.target.value)} />
+          <input
+            className={inputClass}
+            value={name}
+            maxLength={120}
+            onChange={(event) => setName(event.target.value)}
+          />
         </label>
         <div className="grid gap-3 md:grid-cols-2">
           {languages.map((lang) => (
@@ -88,14 +99,16 @@ function NicheEditor({
                 className={inputClass}
                 rows={2}
                 value={queries[lang] ?? ''}
-                onChange={(event) => setQueries((previous) => ({ ...previous, [lang]: event.target.value }))}
+                onChange={(event) =>
+                  setQueries((previous) => ({ ...previous, [lang]: event.target.value }))
+                }
               />
             </label>
           ))}
         </div>
         <p className="text-muted">
-          İlk sorgu temel pazar örneklemidir. Boş dil araştırma dışı kalır.
-          Değişen sorgular için eski raporları yeniden üretmek gerekir.
+          İlk sorgu temel pazar örneklemidir. Boş dil araştırma dışı kalır. Değişen sorgular için
+          eski raporları yeniden üretmek gerekir.
         </p>
         <Button variant="primary" disabled={busy} onClick={() => void save()}>
           Sorguları onayla ve kaydet
@@ -135,16 +148,28 @@ export function MarketPlanPanel({ refresh }: { refresh: number }) {
     <Panel title="Pazar sorgusu düzenleyici">
       <div className="space-y-3 p-4">
         <p className="text-muted">
-          AI önerilerini incele, düzenle ve onayla. Kaydetmek YouTube isteği başlatmaz.
-          AI işi çalışırken kayıt engellenir.
+          AI önerilerini incele, düzenle ve onayla. Kaydetmek YouTube isteği başlatmaz. AI işi
+          çalışırken kayıt engellenir.
         </p>
         <Button onClick={() => setReload((value) => value + 1)}>Planı yenile</Button>
-        {error && <p role="alert" className="text-danger">Plan okunamadı. Dosyaları kontrol et.</p>}
+        {error && (
+          <p role="alert" className="text-danger">
+            Plan okunamadı. Dosyaları kontrol et.
+          </p>
+        )}
         {!error && view === null && <p className="text-muted">Plan yükleniyor…</p>}
-        {!error && view?.entries.length === 0 && <p className="text-muted">Önce pazar sorgusu öner işini çalıştır.</p>}
-        {!error && view?.entries.map((entry) => (
-          <NicheEditor key={`${entry.niche}:${view.revision}`} entry={entry} revision={view.revision} onSaved={setView} />
-        ))}
+        {!error && view?.entries.length === 0 && (
+          <p className="text-muted">Önce pazar sorgusu öner işini çalıştır.</p>
+        )}
+        {!error &&
+          view?.entries.map((entry) => (
+            <NicheEditor
+              key={`${entry.niche}:${view.revision}`}
+              entry={entry}
+              revision={view.revision}
+              onSaved={setView}
+            />
+          ))}
       </div>
     </Panel>
   );

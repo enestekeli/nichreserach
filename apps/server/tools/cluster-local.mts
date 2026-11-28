@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { InputSchema, LocalOllama, normalizeInput } from '../src/local-intelligence.js';
+import { assessChannelNetwork } from '../src/network-evidence.js';
 import {
   type ChannelVector,
   clusterChannels,
@@ -12,7 +13,6 @@ import {
   embeddingKey,
   unitVector,
 } from '../src/niche-clusters.js';
-import { assessChannelNetwork } from '../src/network-evidence.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const out = resolve(root, 'exports');

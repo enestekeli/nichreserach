@@ -5,12 +5,20 @@ type Channel = { id: string; name: string | null; titles: readonly string[] };
 type Evidence = z.infer<typeof NetworkEvidenceSchema>;
 
 function normalize(value: string): string {
-  return value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
 }
 
 function prefix(channel: Channel): string | null {
   const token = normalize(channel.name ?? '').split(' ')[0];
-  if (!token || token.length < 3 || ['the', 'official', 'history', 'world', 'daily'].includes(token)) {
+  if (
+    !token ||
+    token.length < 3 ||
+    ['the', 'official', 'history', 'world', 'daily'].includes(token)
+  ) {
     return null;
   }
   return token;
@@ -40,17 +48,20 @@ export function assessChannelNetwork(channels: readonly Channel[]): Evidence {
     if (group) group.push(point);
     else groups.push([point]);
   }
-  const suspectedGroups = groups.filter((group) => group.length >= 2).map((group) => {
-    let minimum = Number.POSITIVE_INFINITY;
-    for (const [index, left] of group.entries()) {
-      for (const right of group.slice(index + 1)) minimum = Math.min(minimum, shared(left, right));
-    }
-    const first = group[0]?.prefix ?? null;
-    return {
-      members: group.map((member) => member.id),
-      sharedTitleCount: minimum,
-      namePrefix: group.every((member) => member.prefix === first) ? first : null,
-    };
-  });
+  const suspectedGroups = groups
+    .filter((group) => group.length >= 2)
+    .map((group) => {
+      let minimum = Number.POSITIVE_INFINITY;
+      for (const [index, left] of group.entries()) {
+        for (const right of group.slice(index + 1))
+          minimum = Math.min(minimum, shared(left, right));
+      }
+      const first = group[0]?.prefix ?? null;
+      return {
+        members: group.map((member) => member.id),
+        sharedTitleCount: minimum,
+        namePrefix: group.every((member) => member.prefix === first) ? first : null,
+      };
+    });
   return { evidenceGroups: groups.length, suspectedGroups };
 }

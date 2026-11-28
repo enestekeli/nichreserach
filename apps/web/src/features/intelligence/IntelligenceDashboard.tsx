@@ -278,8 +278,8 @@ export function IntelligenceDashboard() {
                             </p>
                             {cluster.networkEvidence.suspectedGroups.map((group) => (
                               <p key={group.members.join(',')} className="text-muted">
-                                {group.namePrefix ?? 'Ortak başlıklar'}: {group.members.length} kanal,
-                                en az {group.sharedTitleCount} ortak başlık
+                                {group.namePrefix ?? 'Ortak başlıklar'}: {group.members.length}{' '}
+                                kanal, en az {group.sharedTitleCount} ortak başlık
                               </p>
                             ))}
                           </div>

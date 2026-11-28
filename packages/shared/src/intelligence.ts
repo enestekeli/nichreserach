@@ -136,11 +136,13 @@ export const MarketPlanViewSchema = z.object({
       niche: z.string(),
       name: z.string(),
       queries: z.record(z.string(), z.array(z.string())),
-      suggestion: z.object({
-        name: z.string(),
-        queries: EditQueriesSchema,
-        promptVersion: z.string(),
-      }).nullable(),
+      suggestion: z
+        .object({
+          name: z.string(),
+          queries: EditQueriesSchema,
+          promptVersion: z.string(),
+        })
+        .nullable(),
     }),
   ),
 });

@@ -22,17 +22,21 @@ describe('duplicate-content evidence', () => {
   });
 
   it('does not group on branding or a single copied title alone', () => {
-    expect(assessChannelNetwork([
-      { id: 'a', name: 'BRN Malay', titles },
-      { id: 'b', name: 'BRN German', titles: [titles[0] ?? '', 'Unrelated topics entirely'] },
-    ]).suspectedGroups).toEqual([]);
+    expect(
+      assessChannelNetwork([
+        { id: 'a', name: 'BRN Malay', titles },
+        { id: 'b', name: 'BRN German', titles: [titles[0] ?? '', 'Unrelated topics entirely'] },
+      ]).suspectedGroups,
+    ).toEqual([]);
   });
 
   it('keeps all original channel ids and handles empty evidence', () => {
-    expect(assessChannelNetwork([
-      { id: 'a', name: 'BRN Malay', titles: [] },
-      { id: 'b', name: 'BRN German', titles: [] },
-    ])).toEqual({ evidenceGroups: 2, suspectedGroups: [] });
+    expect(
+      assessChannelNetwork([
+        { id: 'a', name: 'BRN Malay', titles: [] },
+        { id: 'b', name: 'BRN German', titles: [] },
+      ]),
+    ).toEqual({ evidenceGroups: 2, suspectedGroups: [] });
   });
 });
 
@@ -53,16 +57,20 @@ describe('query output quality gates', () => {
   });
 
   it('flags repeated queries and obvious encoding corruption', () => {
-    expect(queryQualityIssues({
-      ...draft,
-      sorgular: { ...draft.sorgular, es: ['cÃ¡maras ocultas', 'cÃ¡maras ocultas'] },
-    })).toEqual(['es:duplicate_query', 'es:encoding']);
+    expect(
+      queryQualityIssues({
+        ...draft,
+        sorgular: { ...draft.sorgular, es: ['cÃ¡maras ocultas', 'cÃ¡maras ocultas'] },
+      }),
+    ).toEqual(['es:duplicate_query', 'es:encoding']);
   });
 
   it('flags a copied English primary query across target languages', () => {
-    expect(queryQualityIssues({
-      ...draft,
-      sorgular: { ...draft.sorgular, tr: ['biblical mysteries explained'] },
-    })).toContain('tr:same_primary_as_en');
+    expect(
+      queryQualityIssues({
+        ...draft,
+        sorgular: { ...draft.sorgular, tr: ['biblical mysteries explained'] },
+      }),
+    ).toContain('tr:same_primary_as_en');
   });
 });
