@@ -43,23 +43,25 @@ export function openTranscriptStore(path: string) {
       return enqueue.run(videoId, language, now, now).changes;
     },
     claim() {
-      return db.transaction(() => {
-        if (db.prepare("select 1 from transcript_jobs where state = 'running' limit 1").get()) {
-          throw new Error('A transcript job is already running. Check status before retrying.');
-        }
-        const job = db
-          .prepare(
-            `select video_id as videoId, language, state from transcript_jobs
+      return db
+        .transaction(() => {
+          if (db.prepare("select 1 from transcript_jobs where state = 'running' limit 1").get()) {
+            throw new Error('A transcript job is already running. Check status before retrying.');
+          }
+          const job = db
+            .prepare(
+              `select video_id as videoId, language, state from transcript_jobs
              where state = 'pending' order by queued_at, video_id limit 1`,
-          )
-          .get() as TranscriptJob | undefined;
-        if (job) {
-          db.prepare(
-            "update transcript_jobs set state = 'running', updated_at = ? where video_id = ? and language = ?",
-          ).run(Date.now(), job.videoId, job.language);
-        }
-        return job;
-      }).immediate();
+            )
+            .get() as TranscriptJob | undefined;
+          if (job) {
+            db.prepare(
+              "update transcript_jobs set state = 'running', updated_at = ? where video_id = ? and language = ?",
+            ).run(Date.now(), job.videoId, job.language);
+          }
+          return job;
+        })
+        .immediate();
     },
     finish(
       job: TranscriptJob,
