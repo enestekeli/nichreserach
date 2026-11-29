@@ -584,6 +584,8 @@ export const CrawlConfigSchema = z
      * tarama daha ilk adımda filtrenin dışında bir yerden başlıyordu.
      */
     seedQueries: z.array(z.string().min(1).max(100)).max(50).default([]),
+    /** Automatic discovery runs separate search phrases from hard topic gates. */
+    discoveryProfile: z.enum(['broad', 'early', 'related', 'language']).optional(),
   })
   /*
    * Boş tohum listesi, taramanın DİLİNE göre doldurulur. Kullanıcı özel
@@ -625,7 +627,7 @@ export const CrawlConfigSchema = z
       return {
         ...migrated,
         topicIncludeTerms:
-          migrated.topicIncludeTerms.length > 0 || generatedDefaults
+          migrated.topicIncludeTerms.length > 0 || generatedDefaults || migrated.discoveryProfile
             ? migrated.topicIncludeTerms
             : [...migrated.seedQueries],
       };

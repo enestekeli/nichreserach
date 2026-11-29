@@ -35,6 +35,16 @@ export const FunnelStatsSchema = z.object({
   requestBudgetCap: z.number().int().nonnegative(),
   startedAt: z.number().int(),
   elapsedMs: z.number().int().nonnegative(),
+  seedPerformance: z
+    .array(
+      z.object({
+        query: z.string(),
+        searches: z.number().int().nonnegative(),
+        budgetRequests: z.number().int().nonnegative(),
+        scanned: z.number().int().nonnegative(),
+      }),
+    )
+    .optional(),
 });
 export type FunnelStats = z.infer<typeof FunnelStatsSchema>;
 

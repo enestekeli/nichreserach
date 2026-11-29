@@ -98,6 +98,7 @@ export interface EngineSnapshot {
    */
   evaluatedChannels?: string[];
   seedScans?: Record<string, number>;
+  queryWork?: [string, { searches: number; budgetRequests: number }][];
   seededQueries?: string[];
   nextSeedIndex?: number;
   expansionsSinceSeed?: number;
@@ -171,6 +172,7 @@ export class CrawlerEngine {
   private seedAttempts = 0;
   private homeFeedExhausted = false;
   private seedScans = new Map<string, number>();
+  private queryWork = new Map<string, { searches: number; budgetRequests: number }>();
   private seededQueries = new Set<string>();
   private nextSeedIndex = 0;
   private expansionsSinceSeed = 0;
@@ -207,6 +209,7 @@ export class CrawlerEngine {
     this.currentDepth = 0;
     this.homeFeedExhausted = false;
     this.seedScans.clear();
+    this.queryWork.clear();
     this.seededQueries.clear();
     this.nextSeedIndex = 0;
     this.expansionsSinceSeed = 0;
@@ -288,6 +291,7 @@ export class CrawlerEngine {
       currentDepth: this.currentDepth,
       evaluatedChannels: [...this.evaluatedChannels],
       seedScans: Object.fromEntries(this.seedScans),
+      queryWork: [...this.queryWork],
       seededQueries: [...this.seededQueries],
       nextSeedIndex: this.nextSeedIndex,
       expansionsSinceSeed: this.expansionsSinceSeed,
@@ -306,6 +310,7 @@ export class CrawlerEngine {
     this.currentSeedId = snapshot.currentSeedId;
     this.currentDepth = snapshot.currentDepth;
     this.seedScans = new Map(Object.entries(snapshot.seedScans ?? {}));
+    this.queryWork = new Map(snapshot.queryWork ?? []);
     this.seededQueries = new Set(snapshot.seededQueries ?? []);
     this.nextSeedIndex = snapshot.nextSeedIndex ?? 0;
     this.expansionsSinceSeed = snapshot.expansionsSinceSeed ?? 0;
@@ -499,7 +504,38 @@ export class CrawlerEngine {
       return;
     }
 
+    if (
+      config.discoveryProfile &&
+      this.frontier.size === 0 &&
+      config.seedQueries.every((query) => this.seededQueries.has(query))
+    ) {
+      this.stopRequested = 'completed';
+      return;
+    }
+
+    const before = this.budgets?.snapshot.requestsTotal ?? 0;
     const source = await this.fetchSeedCards(config);
+    try {
+      await this.consumeSeedCards(config, source);
+    } finally {
+      this.recordQueryWork(source.query, before, 1);
+    }
+  }
+
+  private recordQueryWork(query: string | null, before: number, searches: number): void {
+    if (query === null || !this.config?.discoveryProfile) return;
+    const previous = this.queryWork.get(query) ?? { searches: 0, budgetRequests: 0 };
+    this.queryWork.set(query, {
+      searches: previous.searches + searches,
+      budgetRequests:
+        previous.budgetRequests + Math.max(0, (this.budgets?.snapshot.requestsTotal ?? before) - before),
+    });
+  }
+
+  private async consumeSeedCards(
+    config: CrawlConfig,
+    source: { cards: RawVideoCard[]; query: string | null },
+  ): Promise<void> {
     const cards = source.cards;
 
     const usable: RawVideoCard[] = [];
@@ -662,7 +698,7 @@ export class CrawlerEngine {
     if (query === null) return { cards: [], query: null };
     this.seededQueries.add(query);
     const results = await this.deps.gateway.fetchSearchFeed(query, this.abort.signal);
-    this.budgets?.recordClassA();
+    this.budgets?.recordClassA(config.discoveryProfile ? 2 : 1);
     return { cards: results, query };
   }
 
@@ -687,6 +723,16 @@ export class CrawlerEngine {
     const config = this.requireConfig();
     const node = pickNext(this.frontier, config.epsilon, this.deps.rng, this.seedScans);
     if (node === null) return;
+    const before = this.budgets?.snapshot.requestsTotal ?? 0;
+    try {
+      await this.expandNode(node);
+    } finally {
+      this.recordQueryWork(node.seedQuery, before, 0);
+    }
+  }
+
+  private async expandNode(node: NonNullable<ReturnType<typeof pickNext>>): Promise<void> {
+    const config = this.requireConfig();
     this.frontier.remove(node.videoId);
     this.expansionsSinceSeed += 1;
 
@@ -1506,12 +1552,21 @@ export class CrawlerEngine {
     if (stats === null || budgets === null || config === null) {
       throw new Error('Tarama başlatılmadan istatistik istenemez');
     }
-    return stats.snapshot({
+    const snapshot = stats.snapshot({
       now: this.deps.clock.now(),
       frontierSize: this.frontier.size,
       depth: this.currentDepth,
       budgets,
     });
+    if (!config.discoveryProfile) return snapshot;
+    return {
+      ...snapshot,
+      seedPerformance: [...this.queryWork].map(([query, work]) => ({
+        query,
+        ...work,
+        scanned: this.seedScans.get(`query:${query}`) ?? 0,
+      })),
+    };
   }
 
   private requireConfig(): CrawlConfig {
