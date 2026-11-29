@@ -155,47 +155,46 @@ export function RadarDashboard() {
           {!data.tracking.enabled && <p className="text-heat-hot">Takip motoru kapalı.</p>}
           <Section title="Yükselen kanallar · en hızlı ölçülen uzun video">
             <div className="mb-2 flex gap-2">
-              {(
-                [  'h24', 'd7'] as const).map((value) => (
-                  <button
-                    type="button"
-                    key={value}
-                    onClick={() => setWindow(value)}
-                    aria-pressed={window === value}
-                    className={`rounded border border-line px-3 py-1 ${window === value ? 'text-accent' : 'text-muted'}`}
-                  >
-                    {value === 'h24' ? '24 saat' : '7 gün'}
-                  </button>
-                ))}
-              </div>
+              {(['h24', 'd7'] as const).map((value) => (
+                <button
+                  type="button"
+                  key={value}
+                  onClick={() => setWindow(value)}
+                  aria-pressed={window === value}
+                  className={`rounded border border-line px-3 py-1 ${window === value ? 'text-accent' : 'text-muted'}`}
+                >
+                  {value === 'h24' ? '24 saat' : '7 gün'}
+                </button>
+              ))}
+            </div>
+            <p className="mb-3 text-muted">
+              Kanal toplamı değil; her kanaldan en hızlı artan bir video. Sıralama gerçek ölçüm
+              aralığının günlük hızına göre.
+            </p>
+            <GrowthTable rows={window === 'h24' ? data.rising24h : data.rising7d} />
+          </Section>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Section title="Başlık dili dağılımı">
               <p className="mb-3 text-muted">
-                Kanal toplamı değil; her kanaldan en hızlı artan bir video. Sıralama gerçek ölçüm
-                aralığının günlük hızına göre.
+                Başlık tahmini; ses dili veya izleyici ülkesi değil.
               </p>
-              <GrowthTable rows={window === 'h24' ? data.rising24h : data.rising7d} />
-            </Section>
-            <div className="grid gap-4 lg:grid-cols-2">
-              <Section title="Başlık dili dağılımı">
-                <p className="mb-3 text-muted">
-                  Başlık tahmini; ses dili veya izleyici ülkesi değil.
-                </p>
-                {data.languages.map((row) => (
-                  <div key={row.language} className="mb-2">
-                    <div className="flex justify-between">
-                      <span>{labels[row.language] ?? row.language}</span>
-                      <span className="tnum">{fmt(row.channels)}</span>
-                    </div>
-                    <div className="mt-1 h-1.5 rounded bg-line">
-                      <div
-                        className="h-full rounded bg-accent/70"
-                        style={{ width: `${(row.channels * 100) / Math.max(1, data.channels)}%` }}
-                      />
-                    </div>
+              {data.languages.map((row) => (
+                <div key={row.language} className="mb-2">
+                  <div className="flex justify-between">
+                    <span>{labels[row.language] ?? row.language}</span>
+                    <span className="tnum">{fmt(row.channels)}</span>
                   </div>
-                ))}
-              </Section>
-              <Section title="Veri kalitesi">
-                {(
+                  <div className="mt-1 h-1.5 rounded bg-line">
+                    <div
+                      className="h-full rounded bg-accent/70"
+                      style={{ width: `${(row.channels * 100) / Math.max(1, data.channels)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </Section>
+            <Section title="Veri kalitesi">
+              {(
                 [
                   ['Eksik snapshot', data.quality.missingSnapshots],
                   ['72 saati geçmiş snapshot', data.quality.staleSnapshots],
