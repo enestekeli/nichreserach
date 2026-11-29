@@ -79,9 +79,8 @@ export function discoveryEvidence(raw: DbHandle['raw']) {
       .map(({ ids, ...item }) => ({
         ...item,
         uniqueRetainedChannels: ids.size,
-        channelsPer100BudgetRequests: item.budgetRequests > 0
-          ? (ids.size * 100) / item.budgetRequests
-          : null,
+        channelsPer100BudgetRequests:
+          item.budgetRequests > 0 ? (ids.size * 100) / item.budgetRequests : null,
       }))
       .sort((a, b) => b.uniqueRetainedChannels - a.uniqueRetainedChannels),
   };

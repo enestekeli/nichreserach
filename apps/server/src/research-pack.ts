@@ -181,7 +181,8 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
         !latestSubs ||
         latestSubs.subsApprox === null ||
         now - latestSubs.observedAt > tolerance * 3_600_000
-      ) return null;
+      )
+        return null;
       const target = latestSubs.observedAt - hours * 3_600_000;
       const earlier = subs
         .filter((item) => item.subsApprox !== null && item.observedAt < latestSubs.observedAt)
@@ -190,7 +191,8 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
         !earlier ||
         earlier.subsApprox === null ||
         Math.abs(earlier.observedAt - target) > tolerance * 3_600_000
-      ) return null;
+      )
+        return null;
       return {
         from: earlier.observedAt,
         to: latestSubs.observedAt,
@@ -210,7 +212,9 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       subscribersAtSnapshot: record.snapshotAt === null ? null : record.snapshotSubs,
       tracking: tracking.get(record.channelId) ?? null,
       verdict: record.verdict,
-      firstCapturedAt: new Date(firstCapture.get(record.channelId) ?? record.caughtAt).toISOString(),
+      firstCapturedAt: new Date(
+        firstCapture.get(record.channelId) ?? record.caughtAt,
+      ).toISOString(),
       captureCount: captureCounts.get(record.channelId) ?? 1,
       captureQueries: [...(sources.get(record.channelId) ?? [])],
       latestCaptureRunId: record.runId,
@@ -297,11 +301,22 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       order: 'Gözlenen son 10 olgun uzun video medyanı azalan',
     },
     definitions: {
-      videoTuple: ['id', 'title', 'views', 'ageDaysAtSnapshot', 'durationSec', 'viewHistory', 'thumbnailUrl'],
+      videoTuple: [
+        'id',
+        'title',
+        'views',
+        'ageDaysAtSnapshot',
+        'durationSec',
+        'viewHistory',
+        'thumbnailUrl',
+      ],
       subscriberHistoryTuple: ['observedAt', 'approxSubscribers', 'sampledVideos'],
-      firstCapturedAt: 'Saklanan ve çöpe atılmamış kanal kartlarının en eski yakalama zamanı; kanalın ilk görülme zamanı değildir.',
-      growth: 'Gerçek zaman aralığıyla ölçülen fark; h24 toleransı 6 saat, d7 toleransı 24 saat. Eksik pencere null.',
-      budgetRequests: 'Motorun bütçe muhasebesi; başarısız ağ çağrıları ve ek player istekleri tam sayılmayabilir.',
+      firstCapturedAt:
+        'Saklanan ve çöpe atılmamış kanal kartlarının en eski yakalama zamanı; kanalın ilk görülme zamanı değildir.',
+      growth:
+        'Gerçek zaman aralığıyla ölçülen fark; h24 toleransı 6 saat, d7 toleransı 24 saat. Eksik pencere null.',
+      budgetRequests:
+        'Motorun bütçe muhasebesi; başarısız ağ çağrıları ve ek player istekleri tam sayılmayabilir.',
       topVideoTuple: ['id', 'title', 'views', 'ageDaysAtSnapshot', 'durationSec'],
       viewHistoryTuple: ['observedAt', 'views'],
       videoUrl: 'https://www.youtube.com/watch?v= + video id',
