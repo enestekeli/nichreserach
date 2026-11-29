@@ -32,3 +32,16 @@ pair is unique. Timestamped text stays local. Exact overlapping identical cues
 are merged; automatic captions can still contain partial repetitions. Later
 phases will select comparable video samples, build an analysis pack and derive
 original structural patterns, not republish transcripts or infer retention.
+
+## Phase 7 — Script Sampling
+
+Run `pnpm.cmd script:sample` for all retained external channels, or pass channel
+IDs to limit the scope. Output: `exports/senaryo-orneklem.json`. No YouTube
+requests are made and no transcript jobs are automatically enqueued. Existing
+permission-based enqueue commands can use the selected IDs and verified caption
+language tags. Age comparison uses the largest group within a 2x age ratio,
+minimum 2 days old, preferring 20–40 minute videos if four are comparable.
+Ranking is lifetime average views/day, not observed growth. High/low roles are
+relative to that sample only. Stale snapshots and insufficient groups are
+explicitly marked. Fewer than four comparable videos yields only the latest
+eligible long video. No claim of causality, originality or retention.
