@@ -1,0 +1,87 @@
+import type { DbHandle } from '@hype/db';
+import { FunnelStatsSchema } from '@hype/shared';
+
+interface RunRow {
+  runId: string;
+  profile: string;
+  language: string | null;
+  status: string;
+  statsJson: string;
+}
+
+/** Denominator and numerator are from the same completed/aborted automatic runs. */
+export function discoveryEvidence(raw: DbHandle['raw']) {
+  const runs = raw
+    .prepare(
+      `select run_id as runId, json_extract(config_json, '$.discoveryProfile') as profile,
+              json_extract(config_json, '$.crawlLanguages[0]') as language, status,
+              stats_json as statsJson
+         from runs where json_valid(config_json)
+          and json_extract(config_json, '$.discoveryProfile') is not null
+          and status in ('completed', 'aborted') and stats_json is not null
+         order by started_at desc limit 400`,
+    )
+    .all() as RunRow[];
+  const captures = raw.prepare(
+    `select seed_query as query, channel_id as channelId from videos
+       where run_id = ? and score_type = 'channel' and status != 'discarded'`,
+  );
+  const totals = new Map<
+    string,
+    {
+      query: string;
+      language: string | null;
+      searches: number;
+      budgetRequests: number;
+      scanned: number;
+      runCount: number;
+      ids: Set<string>;
+    }
+  >();
+  let measuredRuns = 0;
+  for (const run of runs) {
+    let stats: ReturnType<typeof FunnelStatsSchema.safeParse>;
+    try {
+      stats = FunnelStatsSchema.safeParse(JSON.parse(run.statsJson));
+    } catch {
+      continue;
+    }
+    if (!stats.success || !stats.data.seedPerformance?.length) continue;
+    measuredRuns += 1;
+    const cards = captures.all(run.runId) as { query: string | null; channelId: string }[];
+    for (const seed of stats.data.seedPerformance) {
+      if (seed.searches < 1) continue;
+      const key = JSON.stringify([run.language, seed.query]);
+      const item = totals.get(key) ?? {
+        query: seed.query,
+        language: run.language,
+        searches: 0,
+        budgetRequests: 0,
+        scanned: 0,
+        runCount: 0,
+        ids: new Set<string>(),
+      };
+      item.searches += seed.searches;
+      item.budgetRequests += seed.budgetRequests;
+      item.scanned += seed.scanned;
+      item.runCount += 1;
+      for (const card of cards) {
+        if (card.query === seed.query) item.ids.add(card.channelId);
+      }
+      totals.set(key, item);
+    }
+  }
+  return {
+    eligibleRuns: runs.length,
+    measuredRuns,
+    maxRuns: 400,
+    queries: [...totals.values()]
+      .map(({ ids, ...item }) => ({
+        ...item,
+        uniqueRetainedChannels: ids.size,
+        channelsPer100BudgetRequests:
+          item.budgetRequests > 0 ? (ids.size * 100) / item.budgetRequests : null,
+      }))
+      .sort((a, b) => b.uniqueRetainedChannels - a.uniqueRetainedChannels),
+  };
+}
