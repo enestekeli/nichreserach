@@ -23,7 +23,8 @@
     "research:export": "tsx apps/server/tools/research-export.mts",
     "script:transcripts": "tsx apps/server/tools/transcripts.mts",
     "script:sample": "tsx apps/server/tools/script-sample.mts",
-    "script:export": "tsx apps/server/tools/script-export.mts"
+    "script:export": "tsx apps/server/tools/script-export.mts",
+    "script:dna": "tsx apps/server/tools/script-dna.mts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.7",

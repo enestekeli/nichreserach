@@ -59,3 +59,24 @@ not possible. No network calls or automated uploads are made. Missing caption
 records remain explicit, and high/low comparisons require the same caption tag.
 Word-like counts use whitespace and may be inflated by rolling auto captions;
 minute bins use cue starts, not actual speech timing. No retention inference.
+
+## Phase 9 — Script DNA library
+
+Ask the analysis model for the JSON shape specified by task.dnaOutput in the
+research pack. Save its result as a JSON file. Import against the exact same
+text-enabled research pack (optionally pass its saved path):
+
+```powershell
+pnpm.cmd script:dna import analysis.json
+pnpm.cmd script:dna status
+pnpm.cmd script:dna export
+```
+
+Each evidence item must refer to a ready caption language and overlap an actual
+cue within the selected video duration. Source references are validated; the
+model's interpretation is not independently verified. Every pattern remains a
+hypothesis. High/low roles, snapshot dates and comparison coverage are preserved.
+Batches are content-addressed under data/script-dna and identical imports are
+not duplicated. The library export is exports/script-dna-kutuphanesi.json.
+Raw caption cues are not copied into the library; use original paraphrases,
+not source quotes. No model call or network request is performed.
