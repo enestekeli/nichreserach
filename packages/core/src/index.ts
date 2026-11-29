@@ -7,6 +7,7 @@ export * from './engine/stats.js';
 export * from './events/bus.js';
 export * from './health/throttle-detector.js';
 export * from './pipeline/country.js';
+export * from './pipeline/format-signals.js';
 export * from './pipeline/gates.js';
 export * from './pipeline/indic.js';
 export * from './pipeline/language.js';
