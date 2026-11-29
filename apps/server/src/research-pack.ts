@@ -237,7 +237,9 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       missingSnapshots: channels.filter((c) => c.quality.flags.includes('missing_snapshot')).length,
       staleSnapshots: channels.filter((c) => c.quality.flags.includes('stale_snapshot')).length,
       smallSamples: channels.filter((c) => c.quality.flags.includes('small_mature_sample')).length,
-      singleVideoDominance: channels.filter((c) => c.quality.flags.includes('single_video_dominance')).length,
+      singleVideoDominance: channels.filter((c) =>
+        c.quality.flags.includes('single_video_dominance'),
+      ).length,
       repeatedOffFormat: channels.filter((c) => c.quality.format.repeatedOffFormat).length,
       possibleRepeatPairs: possibleContentRepeats.length,
     },

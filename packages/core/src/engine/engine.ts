@@ -613,8 +613,12 @@ export class CrawlerEngine {
               config.allowUnknownLanguage,
               card.channelName,
             ) === 'accepted' &&
-            checkTopic(card.title, card.channelName, config.topicIncludeTerms, config.topicExcludeTerms)
-              .verdict === 'accepted' &&
+            checkTopic(
+              card.title,
+              card.channelName,
+              config.topicIncludeTerms,
+              config.topicExcludeTerms,
+            ).verdict === 'accepted' &&
             discoveryFormatPriority(card) >= 0,
         )
       : ordered;

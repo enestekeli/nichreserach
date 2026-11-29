@@ -3,11 +3,16 @@ import { normalizeTopicText } from './topic.js';
 
 // Explicit title evidence only; a title cannot establish how the video was made.
 const PATTERNS = {
-  gameplay: /\b(gameplay|walkthrough|lets play|roblox gameplay|minecraft gameplay|jugando a|jogando|oyun oynuyorum)\b/,
-  episodic: /\b(full episode|full movie|episodio completo|capitulo completo|filme completo|bolum izle|tek parca film|ganze folge)\b/,
-  music: /\b(official music video|official lyric video|karaoke|letra oficial|sarki sozleri|musikvideo)\b/,
-  footage: /\b(dashcam footage|bodycam footage|full match replay|raw footage|uncut footage|mac ozeti|partido completo)\b/,
-  personal: /\b(daily vlog|travel vlog|day in my life|get ready with me|mein alltag|un dia conmigo|gunluk vlog)\b/,
+  gameplay:
+    /\b(gameplay|walkthrough|lets play|roblox gameplay|minecraft gameplay|jugando a|jogando|oyun oynuyorum)\b/,
+  episodic:
+    /\b(full episode|full movie|episodio completo|capitulo completo|filme completo|bolum izle|tek parca film|ganze folge)\b/,
+  music:
+    /\b(official music video|official lyric video|karaoke|letra oficial|sarki sozleri|musikvideo)\b/,
+  footage:
+    /\b(dashcam footage|bodycam footage|full match replay|raw footage|uncut footage|mac ozeti|partido completo)\b/,
+  personal:
+    /\b(daily vlog|travel vlog|day in my life|get ready with me|mein alltag|un dia conmigo|gunluk vlog)\b/,
 } as const;
 
 export function titleFormatSignals(title: string): (keyof typeof PATTERNS)[] {

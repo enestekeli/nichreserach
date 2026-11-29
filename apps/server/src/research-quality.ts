@@ -11,9 +11,7 @@ export function channelQuality(
   const videos = uploads.filter((video) => video.kind === 'video');
   const long = videos.filter((video) => (video.durationSec ?? 0) >= 480);
   const mature = long
-    .filter(
-      (video) => video.viewsApprox !== null && (video.publishedAgeDays ?? 0) >= 2,
-    )
+    .filter((video) => video.viewsApprox !== null && (video.publishedAgeDays ?? 0) >= 2)
     .sort((a, b) => (a.publishedAgeDays ?? 0) - (b.publishedAgeDays ?? 0))
     .slice(0, 10);
   const views = mature.map((video) => video.viewsApprox ?? 0).sort((a, b) => b - a);
@@ -28,9 +26,8 @@ export function channelQuality(
       (video) => (video.durationSec ?? 0) >= 1200 && (video.durationSec ?? 0) <= 2400,
     ).length,
     targetDurationShare: long.length
-      ? long.filter(
-          (video) => (video.durationSec ?? 0) >= 1200 && (video.durationSec ?? 0) <= 2400,
-        ).length / long.length
+      ? long.filter((video) => (video.durationSec ?? 0) >= 1200 && (video.durationSec ?? 0) <= 2400)
+          .length / long.length
       : null,
     recentMedianWithoutTop: median(views.slice(1)),
     topViewShare: total > 0 ? (views[0] ?? 0) / total : null,
