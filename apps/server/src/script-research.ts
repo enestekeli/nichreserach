@@ -173,6 +173,23 @@ export function buildScriptResearch(
     },
     task: {
       language: 'tr',
+      dnaOutput: {
+        schema: 'hype-radar.script-dna-analysis.v1',
+        patternFields: ['niche', 'category', 'principle', 'limitations', 'evidence'],
+        categories: ['hook', 're_hook', 'structure', 'pacing', 'payoff', 'cta', 'ending'],
+        evidenceFields: [
+          'channelId',
+          'videoId',
+          'language',
+          'startMs',
+          'endMs',
+          'observation',
+          'relation',
+        ],
+        relations: ['supports', 'contrasts', 'neutral'],
+        instruction:
+          'Return JSON with schema and patterns array; use original paraphrased findings, not quotes.',
+      },
       instructions: [
         'Kanal başına önce veri kapsamını, eksik kayıtları ve snapshot tarihini raporla.',
         'Yalnızca hazır altyazılarda 15/30/60 saniye hook, merak boşluğu ve açılan soruları incele.',
