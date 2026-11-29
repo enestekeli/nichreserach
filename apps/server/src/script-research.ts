@@ -164,10 +164,12 @@ export function buildScriptResearch(
     },
     definitions: {
       cueTuple: ['startMs', 'endMs', 'text'],
-      minuteBins: 'Whitespace token count assigned to each cue start minute; zero is no cue starts.',
+      minuteBins:
+        'Whitespace token count assigned to each cue start minute; zero is no cue starts.',
       hookWindows: 'Cumulative cue starts and tokens for first 15/30/60 seconds.',
       performance: 'Relative lifetime average views/day at frozen sample snapshot; not growth.',
-      comparableCaptionLanguages: 'At least one high and one low role with ready captions in same tag.',
+      comparableCaptionLanguages:
+        'At least one high and one low role with ready captions in same tag.',
     },
     task: {
       language: 'tr',
