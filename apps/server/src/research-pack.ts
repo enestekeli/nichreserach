@@ -2,12 +2,21 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { detectLanguage, measureViewGrowth, median } from '@hype/core';
 import type { DbHandle } from '@hype/db';
-import { OWN_CHANNEL_IDS, type RawVideoCard, RawVideoCardSchema } from '@hype/shared';
+import {
+  FunnelStatsSchema,
+  OWN_CHANNEL_IDS,
+  type RawVideoCard,
+  RawVideoCardSchema,
+} from '@hype/shared';
+import { discoveryEvidence } from './research-discovery.js';
 import { channelQuality, repeatedContentEvidence } from './research-quality.js';
 
 interface CapturedChannel {
   channelId: string;
   channelName: string | null;
+  thumbnailUrl: string | null;
+  runId: string;
+  verdict: string | null;
   subsApprox: number | null;
   channelAgeDays: number | null;
   country: string | null;
@@ -43,10 +52,15 @@ function historicalMarket(directory?: string): unknown {
 
 /** A fresh, self-contained research brief; no model or network calls. */
 export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
+  return raw.transaction(() => collectResearchPack(raw, exportsDir))();
+}
+
+function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
   const now = Date.now();
   const records = raw
     .prepare(
       `select v.channel_id as channelId, v.channel_name as channelName,
+              v.thumbnail_url as thumbnailUrl, v.run_id as runId, c.verdict,
               case when v.subs_hidden = 1 then null else v.subs_approx end as subsApprox,
               v.channel_age_days as channelAgeDays, c.country, c.joined_at as joinedAt,
               c.uploads_json as uploadsJson, c.snapshot_fetched_at as snapshotAt,
@@ -61,16 +75,32 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
     .all() as CapturedChannel[];
 
   const latest = new Map<string, CapturedChannel>();
+  const firstCapture = new Map<string, number>();
+  const sources = new Map<string, Set<string>>();
+  const captureCounts = new Map<string, number>();
   for (const record of records) {
     if (!latest.has(record.channelId)) latest.set(record.channelId, record);
+    firstCapture.set(record.channelId, record.caughtAt);
+    captureCounts.set(record.channelId, (captureCounts.get(record.channelId) ?? 0) + 1);
+    if (record.seedQuery) {
+      const queries = sources.get(record.channelId) ?? new Set<string>();
+      queries.add(record.seedQuery);
+      sources.set(record.channelId, queries);
+    }
   }
   const observations = raw.prepare(
     `select observed_at as observedAt, views from video_snapshots
-      where video_id = ? order by observed_at desc limit 2`,
+      where video_id = ? and channel_id = ? and observed_at <= ? order by observed_at desc limit 2`,
+  );
+  const subscribers = raw.prepare(
+    `select observed_at as observedAt, subs_approx as subsApprox, sampled_videos as sampledVideos
+       from channel_snapshots where channel_id = ? and observed_at between ? and ?
+       order by observed_at desc`,
   );
   const historyWindow = raw.prepare(
     `select observed_at as observedAt, views from video_snapshots
-      where video_id = ? and observed_at >= ? order by observed_at desc`,
+      where video_id = ? and channel_id = ? and observed_at between ? and ?
+      order by observed_at desc`,
   );
   const tracking = raw.prepare(
     `select interval_hours as intervalHours, last_success_at as lastSuccessAt,
@@ -123,6 +153,51 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
     const sample = [...videos]
       .sort((a, b) => (a.publishedAgeDays ?? Infinity) - (b.publishedAgeDays ?? Infinity))
       .slice(0, 15);
+    const growth = sample.map((video) => {
+      const history = historyWindow.all(
+        video.videoId,
+        record.channelId,
+        now - 9 * day,
+        now,
+      ) as ViewObservation[];
+      const latestTwo = observations.all(video.videoId, record.channelId, now) as ViewObservation[];
+      return {
+        id: video.videoId,
+        history: latestTwo
+          .reverse()
+          .map((item) => [new Date(item.observedAt).toISOString(), item.views]),
+        h24: measureViewGrowth(history, now, 24, 6),
+        d7: measureViewGrowth(history, now, 168, 24),
+      };
+    });
+    const subs = subscribers.all(record.channelId, now - 9 * day, now) as {
+      observedAt: number;
+      subsApprox: number | null;
+      sampledVideos: number;
+    }[];
+    const latestSubs = subs[0];
+    const subsGrowth = (hours: number, tolerance: number) => {
+      if (
+        !latestSubs ||
+        latestSubs.subsApprox === null ||
+        now - latestSubs.observedAt > tolerance * 3_600_000
+      ) return null;
+      const target = latestSubs.observedAt - hours * 3_600_000;
+      const earlier = subs
+        .filter((item) => item.subsApprox !== null && item.observedAt < latestSubs.observedAt)
+        .sort((a, b) => Math.abs(a.observedAt - target) - Math.abs(b.observedAt - target))[0];
+      if (
+        !earlier ||
+        earlier.subsApprox === null ||
+        Math.abs(earlier.observedAt - target) > tolerance * 3_600_000
+      ) return null;
+      return {
+        from: earlier.observedAt,
+        to: latestSubs.observedAt,
+        elapsedHours: (latestSubs.observedAt - earlier.observedAt) / 3_600_000,
+        deltaSubscribers: latestSubs.subsApprox - earlier.subsApprox,
+      };
+    };
     return {
       id: record.channelId,
       name: record.channelName,
@@ -134,16 +209,22 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       subscribersAtCapture: record.subsApprox,
       subscribersAtSnapshot: record.snapshotAt === null ? null : record.snapshotSubs,
       tracking: tracking.get(record.channelId) ?? null,
-      videoGrowth: sample
-        .map((video) => {
-          const history = historyWindow.all(video.videoId, now - 9 * day) as ViewObservation[];
-          return {
-            id: video.videoId,
-            h24: measureViewGrowth(history, now, 24, 6),
-            d7: measureViewGrowth(history, now, 168, 24),
-          };
-        })
-        .filter((video) => video.h24 !== null || video.d7 !== null),
+      verdict: record.verdict,
+      firstCapturedAt: new Date(firstCapture.get(record.channelId) ?? record.caughtAt).toISOString(),
+      captureCount: captureCounts.get(record.channelId) ?? 1,
+      captureQueries: [...(sources.get(record.channelId) ?? [])],
+      latestCaptureRunId: record.runId,
+      subscriberGrowth: { h24: subsGrowth(24, 6), d7: subsGrowth(168, 24) },
+      subscriberHistory: subs
+        .map((item) => [
+          new Date(item.observedAt).toISOString(),
+          item.subsApprox,
+          item.sampledVideos,
+        ])
+        .reverse(),
+      videoGrowth: growth
+        .filter((video) => video.h24 !== null || video.d7 !== null)
+        .map(({ id, h24, d7 }) => ({ id, h24, d7 })),
       channelAgeDaysAtCapture: record.channelAgeDays,
       joinedAt: record.joinedAt === null ? null : new Date(record.joinedAt).toISOString(),
       capturedAt: new Date(record.caughtAt).toISOString(),
@@ -155,6 +236,7 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       medianLongDurationMinutes: median(long.map((v) => (v.durationSec ?? 0) / 60)),
       capturedCard: {
         id: record.videoId,
+        thumbnailUrl: record.thumbnailUrl,
         title: record.title,
         views: record.views,
         ageDays: record.publishedAgeDays,
@@ -165,15 +247,15 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       topObservedLongVideo: top
         ? [top.videoId, top.title, top.viewsApprox, top.publishedAgeDays, top.durationSec]
         : null,
-      recentVideos: sample.map((video) => {
-        const history = observations.all(video.videoId) as ViewObservation[];
+      recentVideos: sample.map((video, index) => {
         return [
           video.videoId,
           video.title,
           video.viewsApprox,
           video.publishedAgeDays,
           video.durationSec,
-          history.reverse().map((item) => [new Date(item.observedAt).toISOString(), item.views]),
+          growth[index]?.history ?? [],
+          video.thumbnailUrl,
         ];
       }),
     };
@@ -182,7 +264,7 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
   const possibleContentRepeats = repeatedContentEvidence(samples);
 
   return {
-    schema: 'hype-radar.llm-research.v2',
+    schema: 'hype-radar.llm-research.v3',
     createdAt: new Date(now).toISOString(),
     task: {
       goal: 'Kanal havuzunun veri kalitesini, yeni formatları ve gerçek büyüme sinyallerini incelemek; kanal açma kararı zorunlu değildir.',
@@ -198,10 +280,10 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
         'Güçlü görünen kanallarda yaş, abone, medyan izlenme, yayın sıklığı ve tek viral videoya bağımlılığı incele.',
         'Aynı videonun tarihli izlenme gözlemleri varsa farkı gerçek geçen süreye böl. Tek gözlemden büyüme çıkarma.',
         'Benzer markalar ve tekrarlanan içerikleri olası ağ say; doğrulanmamış ortak sahipliği kesin bilgi gibi yazma.',
-        'Web erişimin varsa ilk 10 nişin güncel rakiplerini ve yakın tarihli uzun videolarını araştır. Her nişte EN, ES, PT, DE, TR için doğal sorgular kullan; güçlü dillerde yeni ve yerleşik rakipleri doğrula.',
+        'Kanal açma hedefi yoksa önce takip kapsamı, dil dağılımı, sorgu verimi ve veri kör noktalarını değerlendir. Web araştırması gerektiğinde kapsamı ve güncel kaynakları açıkça belirt.',
         'Her iddiaya kanal veya video URL ve gözlem tarihi ekle. Arama örneklemini toplam rekabet veya talep sayma.',
         'Nişleri güncel performans, bağımsız rakip kanıtı, içerik sürekliliği, üretilebilirlik ve farklılaşma bakımından karşılaştır.',
-        'İlk 10 aday için dil, örnek rakipler, ölçülen metrikler, avantaj, risk, eksik kanıt ve gerekçeli öncelik ver.',
+        'Yeni format örneklerini ve hangi sorguların sonraki keşifte denenmesi gerektiğini belirt. Niş sıralaması yalnız istenirse yap.',
         'Veri kalitesi, büyüme kanıtı, arama kör noktaları ve sonraki veri toplama önceliklerini belirt.',
         'Kanal açma veya yayın planı ancak kullanıcı açıkça isterse öner.',
         'Kanıt yetersizse bekle kararı ver ve hangi verinin kararı değiştireceğini açıkla. Web erişimin yoksa bunu belirt, yalnız dosya temelli ön karar ver.',
@@ -215,7 +297,11 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       order: 'Gözlenen son 10 olgun uzun video medyanı azalan',
     },
     definitions: {
-      videoTuple: ['id', 'title', 'views', 'ageDaysAtSnapshot', 'durationSec', 'viewHistory'],
+      videoTuple: ['id', 'title', 'views', 'ageDaysAtSnapshot', 'durationSec', 'viewHistory', 'thumbnailUrl'],
+      subscriberHistoryTuple: ['observedAt', 'approxSubscribers', 'sampledVideos'],
+      firstCapturedAt: 'Saklanan ve çöpe atılmamış kanal kartlarının en eski yakalama zamanı; kanalın ilk görülme zamanı değildir.',
+      growth: 'Gerçek zaman aralığıyla ölçülen fark; h24 toleransı 6 saat, d7 toleransı 24 saat. Eksik pencere null.',
+      budgetRequests: 'Motorun bütçe muhasebesi; başarısız ağ çağrıları ve ek player istekleri tam sayılmayabilir.',
       topVideoTuple: ['id', 'title', 'views', 'ageDaysAtSnapshot', 'durationSec'],
       viewHistoryTuple: ['observedAt', 'views'],
       videoUrl: 'https://www.youtube.com/watch?v= + video id',
@@ -230,9 +316,20 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       'Başlık dili ses dili değildir. Beyan edilen ülke izleyici ülkesi değildir.',
       'Eski ham pazar örnekleri varsa bunlar geçmiş arama örneklemleridir; güncel talep veya rekabet sayımı değildir.',
       'Null ölçülmedi anlamına gelir. Boş gözlemden düşük performans sonucu çıkarma.',
+      'Abone sayısı yuvarlanabilir; negatif abone farkı gerçek kayıp veya düzeltme olabilir.',
+      'Büyüme kapsamı yalnız seçili en yeni 15 video ile sınırlıdır; toplam kanal büyümesi değildir.',
       'Format işaretleri yalnızca başlık kanıtıdır; gerçek çekim veya AI kullanımı doğrulanmış değildir.',
       'Olası tekrar çiftleri en az üç normalleştirilmiş başlık ve tam süre eşleşmesidir; sahiplik kanıtı değildir.',
     ],
+    trackingSummary: {
+      channelsWithTwoObservations: channels.filter((c) =>
+        c.recentVideos.some((v) => Array.isArray(v[5]) && v[5].length >= 2),
+      ).length,
+      channelsWithH24: channels.filter((c) => c.videoGrowth.some((v) => v.h24 !== null)).length,
+      channelsWithD7: channels.filter((c) => c.videoGrowth.some((v) => v.d7 !== null)).length,
+      channelsWithSubscriberH24: channels.filter((c) => c.subscriberGrowth.h24 !== null).length,
+      channelsWithSubscriberD7: channels.filter((c) => c.subscriberGrowth.d7 !== null).length,
+    },
     qualitySummary: {
       missingSnapshots: channels.filter((c) => c.quality.flags.includes('missing_snapshot')).length,
       staleSnapshots: channels.filter((c) => c.quality.flags.includes('stale_snapshot')).length,
@@ -245,6 +342,7 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
     },
     possibleContentRepeats,
     channels,
+    discovery: discoveryEvidence(raw),
     discoveryRuns: raw
       .prepare(
         `select run_id as runId, started_at as startedAt, status, config_json as configJson,
@@ -262,7 +360,8 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
           statsJson: string | null;
         };
         const config = JSON.parse(run.configJson);
-        const stats = JSON.parse(run.statsJson ?? 'null');
+        const parsed = FunnelStatsSchema.safeParse(JSON.parse(run.statsJson ?? 'null'));
+        const stats = parsed.success ? parsed.data : null;
         return {
           runId: run.runId,
           startedAt: new Date(run.startedAt).toISOString(),
