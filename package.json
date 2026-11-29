@@ -20,7 +20,8 @@
     "dedupe-pool": "tsx apps/server/tools/dedupe-pool.mts",
     "prune-pool": "tsx apps/server/tools/prune-pool.mts",
     "keep-only": "tsx apps/server/tools/keep-only.mts",
-    "research:export": "tsx apps/server/tools/research-export.mts"
+    "research:export": "tsx apps/server/tools/research-export.mts",
+    "script:transcripts": "tsx apps/server/tools/transcripts.mts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.7",
