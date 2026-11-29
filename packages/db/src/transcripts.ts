@@ -8,6 +8,13 @@ export interface TranscriptJob {
   language: string;
   state: TranscriptState;
 }
+export interface TranscriptRecord extends TranscriptJob {
+  updatedAt: number;
+  source: string | null;
+  segmentsJson: string | null;
+  error: string | null;
+}
+
 export interface TranscriptSegment {
   startMs: number;
   endMs: number;
@@ -37,7 +44,15 @@ export function openTranscriptStore(path: string) {
     `insert or ignore into transcript_jobs
        (video_id, language, queued_at, updated_at) values (?, ?, ?, ?)`,
   );
+  const byVideo = db.prepare(
+    `select video_id as videoId, language, state, updated_at as updatedAt,
+            source, segments_json as segmentsJson, error
+       from transcript_jobs where video_id = ? order by language`,
+  );
   return {
+    records(videoId: string): TranscriptRecord[] {
+      return byVideo.all(videoId) as TranscriptRecord[];
+    },
     enqueue(videoId: string, language: string) {
       const now = Date.now();
       return enqueue.run(videoId, language, now, now).changes;
