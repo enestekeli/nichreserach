@@ -212,6 +212,35 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       'Null ölçülmedi anlamına gelir. Boş gözlemden düşük performans sonucu çıkarma.',
     ],
     channels,
+    discoveryRuns: raw
+      .prepare(
+        `select run_id as runId, started_at as startedAt, status, config_json as configJson,
+                stats_json as statsJson
+           from runs where json_extract(config_json, '$.discoveryProfile') is not null
+           order by started_at desc limit 100`,
+      )
+      .all()
+      .map((row) => {
+        const run = row as {
+          runId: string;
+          startedAt: number;
+          status: string;
+          configJson: string;
+          statsJson: string | null;
+        };
+        const config = JSON.parse(run.configJson);
+        const stats = JSON.parse(run.statsJson ?? 'null');
+        return {
+          runId: run.runId,
+          startedAt: new Date(run.startedAt).toISOString(),
+          status: run.status,
+          profile: config.discoveryProfile,
+          region: config.region,
+          language: config.crawlLanguages?.[0] ?? null,
+          plannedQueries: config.seedQueries,
+          seedPerformance: stats?.seedPerformance ?? null,
+        };
+      }),
     historicalMarketSamples: historicalMarket(exportsDir),
   };
 }

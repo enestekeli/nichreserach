@@ -20,6 +20,8 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDatabase, pruneStaleSnapshots } from '@hype/db';
+import { type CrawlConfig, CrawlConfigSchema } from '@hype/shared';
+import { chooseDiscoveryConfig } from './discovery-profile.mjs';
 
 const BASE = process.env.HYPE_URL ?? 'http://127.0.0.1:5178';
 /** İki tarama arası nefes payı (dakika). YouTube'a insan gibi görünmenin ucuz kısmı. */
@@ -82,19 +84,25 @@ async function health(): Promise<Health> {
 }
 
 async function startRun(): Promise<string> {
-  const defaults = await (
-    await fetch(`${BASE}/api/config/defaults`, { signal: AbortSignal.timeout(10_000) })
-  ).json();
+  const defaults = CrawlConfigSchema.parse(
+    await (
+      await fetch(`${BASE}/api/config/defaults`, { signal: AbortSignal.timeout(10_000) })
+    ).json(),
+  );
+  const handle = openDatabase(DB_PATH);
+  let config: CrawlConfig;
+  try {
+    config = chooseDiscoveryConfig(handle.raw, defaults, DISCOVERY_BUDGET);
+  } finally {
+    handle.close();
+  }
+  log(
+    `keşif: ${config.discoveryProfile} / ${config.crawlLanguages?.[0]} / ${config.seedQueries.join(' | ')}`,
+  );
   const response = await fetch(`${BASE}/api/runs`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      config: {
-        ...defaults,
-        requestBudget: Math.min(defaults.requestBudget, DISCOVERY_BUDGET),
-        channelRequestBudget: Math.min(defaults.channelRequestBudget, DISCOVERY_BUDGET),
-      },
-    }),
+    body: JSON.stringify({ config }),
     signal: AbortSignal.timeout(20_000),
   });
   if (!response.ok)
