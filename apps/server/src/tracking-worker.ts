@@ -16,6 +16,8 @@ export class TrackingWorker {
   private controller: AbortController | undefined;
   private work: Promise<void> | undefined;
   private closed = false;
+  private nextEnrollmentAt = 0;
+  private retryAfter = 0;
 
   constructor(private readonly options: Options) {}
 
@@ -23,7 +25,7 @@ export class TrackingWorker {
     if (this.timer || this.closed) return;
     this.timer = setInterval(() => {
       void this.tick();
-    }, 60_000);
+    }, 10_000);
     this.timer.unref();
   }
 
@@ -54,14 +56,24 @@ export class TrackingWorker {
 
   private async run(controller: AbortController): Promise<void> {
     const { repo, gateway, now, canRun, autoEnroll } = this.options;
-    if (!(await canRun()) || controller.signal.aborted) return;
-    if (autoEnroll) repo.enrollPool(now());
+    if (now() < this.retryAfter || !(await canRun()) || controller.signal.aborted) return;
+    if (autoEnroll && now() >= this.nextEnrollmentAt) {
+      repo.enrollPool(now());
+      this.nextEnrollmentAt = now() + 5 * 60_000;
+    }
     const job = repo.next(now());
     if (!job) return;
-    const timeout = setTimeout(() => controller.abort(), 60_000);
+    let timedOut = false;
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 60_000);
     try {
       const snapshot = await gateway.fetchChannelSnapshot(job.channelId, controller.signal);
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        if (timedOut) repo.failure(job.channelId, job.failures + 1, now(), 'Tracking timeout');
+        return;
+      }
       if (
         snapshot.channelId !== job.channelId ||
         !snapshot.recentUploads.some(
@@ -71,13 +83,17 @@ export class TrackingWorker {
         throw new Error('Empty or mismatched channel snapshot');
       repo.success(snapshot, job.intervalHours);
     } catch (error) {
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted || timedOut) {
         repo.failure(
           job.channelId,
           job.failures + 1,
           now(),
           error instanceof Error ? error.message : String(error),
         );
+        const kind = (error as { kind?: string } | null)?.kind;
+        if (kind === 'throttled_soft' || kind === 'login_required' || kind === 'parse_empty') {
+          this.retryAfter = now() + 15 * 60_000;
+        }
       }
     } finally {
       clearTimeout(timeout);

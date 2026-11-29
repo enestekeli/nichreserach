@@ -30,3 +30,7 @@ only while discovery is idle and shares the existing request governor. Continuou
 discovery can starve tracking; reserved scheduling windows are not implemented.
 No channel cache verdict is changed by tracking. Missing/rounded observations
 can limit growth accuracy. Tests and migration smoke checks must run before merge.
+
+## Phase 1C — automatic tracking
+
+Windows launcher enables tracking and auto-enrollment. The watcher reserves a 15 minute idle window before discovery, and automatic discovery runs use a 1000 request budget. Manual scan configuration is unchanged. Tracking attempts one job per 10 seconds, never overlaps discovery intentionally, and respects cooldown and the shared governor. New jobs are assigned 6/12/24/72 hour intervals by bounded initial rank (young/small channels first, then captured peak views); existing schedules are preserved. Intervals are targets, not guarantees; actual coverage depends on request budgets and successful refreshes. Successful tracking refreshes the latest channel cache without changing country, joined date or verdict, and retains append-only observations. Research export includes observed 24h/7d growth when available and calculates age-based metrics at the actual snapshot time. GET /api/tracking exposes coverage counts.

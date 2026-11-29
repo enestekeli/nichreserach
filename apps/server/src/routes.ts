@@ -171,10 +171,19 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
   );
 
   // --------------------------------------------------------------- tracking
-  r.get('/api/tracking', async () => ({
-    enabled: process.env.HYPE_TRACKING_ENABLED === '1',
-    jobs: ctx.storage.tracking.list(),
-  }));
+  r.get('/api/tracking', async () => {
+    const jobs = ctx.storage.tracking.list();
+    const enabled = jobs.filter((job) => job.enabled);
+    return {
+      enabled: process.env.HYPE_TRACKING_ENABLED === '1',
+      summary: {
+        enrolled: enabled.length,
+        measured: enabled.filter((job) => job.lastSuccessAt !== null).length,
+        due: enabled.filter((job) => job.nextDueAt <= Date.now()).length,
+      },
+      jobs,
+    };
+  });
 
   r.put(
     '/api/tracking/:channelId',

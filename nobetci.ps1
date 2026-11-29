@@ -34,7 +34,7 @@ $Logs = Join-Path $Root 'logs'
 $TaskName = 'HypeRadar-Nobetci'
 $Base = 'http://127.0.0.1:5178'
 $PanelUrl = 'http://127.0.0.1:5179'
-$StuckMinutes = 10
+$StuckMinutes = 25
 $StateFile = Join-Path $Logs 'nobetci-durum.json'
 $MaxLogBytes = 20MB
 
@@ -61,7 +61,7 @@ $Vite = Join-Path $Root 'apps\web\node_modules\vite\bin\vite.js'
 $Components = @{
   sunucu = @{
     Dir     = Join-Path $Root 'apps\server'
-    Env     = 'set HYPE_HOURLY_CAP=2000&& set HYPE_HOURLY_CLASS_B_CAP=600&& '
+    Env     = 'set HYPE_HOURLY_CAP=2000&& set HYPE_HOURLY_CLASS_B_CAP=600&& set HYPE_TRACKING_ENABLED=1&& set HYPE_TRACKING_AUTO_ENROLL=1&& '
     Command = "`"$Node`" `"$Tsx`" src/index.ts"
     Log     = 'sunucu.log'
     Port    = 5178
@@ -75,7 +75,7 @@ $Components = @{
   }
   gozcu = @{
     Dir     = $Root
-    Env     = 'set HYPE_PAUSE_MIN=2&& set HYPE_COMPACT_EVERY=8&& '
+    Env     = 'set HYPE_PAUSE_MIN=15&& set HYPE_DISCOVERY_BUDGET=1000&& set HYPE_TRACKING_ENABLED=1&& set HYPE_COMPACT_EVERY=8&& '
     Command = "`"$Node`" `"$Tsx`" apps/server/tools/forever.mts"
     Log     = 'gozcu.log'
     Port    = $null
