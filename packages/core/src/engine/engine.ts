@@ -528,7 +528,8 @@ export class CrawlerEngine {
     this.queryWork.set(query, {
       searches: previous.searches + searches,
       budgetRequests:
-        previous.budgetRequests + Math.max(0, (this.budgets?.snapshot.requestsTotal ?? before) - before),
+        previous.budgetRequests +
+        Math.max(0, (this.budgets?.snapshot.requestsTotal ?? before) - before),
     });
   }
 

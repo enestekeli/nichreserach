@@ -221,7 +221,13 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       )
       .all()
       .map((row) => {
-        const run = row as { runId: string; startedAt: number; status: string; configJson: string; statsJson: string | null };
+        const run = row as {
+          runId: string;
+          startedAt: number;
+          status: string;
+          configJson: string;
+          statsJson: string | null;
+        };
         const config = JSON.parse(run.configJson);
         const stats = JSON.parse(run.statsJson ?? 'null');
         return {

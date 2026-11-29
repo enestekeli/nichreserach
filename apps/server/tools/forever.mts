@@ -85,7 +85,9 @@ async function health(): Promise<Health> {
 
 async function startRun(): Promise<string> {
   const defaults = CrawlConfigSchema.parse(
-    await (await fetch(`${BASE}/api/config/defaults`, { signal: AbortSignal.timeout(10_000) })).json(),
+    await (
+      await fetch(`${BASE}/api/config/defaults`, { signal: AbortSignal.timeout(10_000) })
+    ).json(),
   );
   const handle = openDatabase(DB_PATH);
   let config: CrawlConfig;
@@ -94,7 +96,9 @@ async function startRun(): Promise<string> {
   } finally {
     handle.close();
   }
-  log(`keşif: ${config.discoveryProfile} / ${config.crawlLanguages?.[0]} / ${config.seedQueries.join(' | ')}`);
+  log(
+    `keşif: ${config.discoveryProfile} / ${config.crawlLanguages?.[0]} / ${config.seedQueries.join(' | ')}`,
+  );
   const response = await fetch(`${BASE}/api/runs`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
