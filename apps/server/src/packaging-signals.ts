@@ -1,14 +1,47 @@
 import type { TranscriptSegment } from '@hype/db';
 
 const STOP = new Set([
-  'the', 'a', 'an', 'of', 'in', 'on', 'to', 'and', 'is', 'it', 'you', 'your',
-  'de', 'la', 'el', 'en', 'y', 'que', 'do', 'da', 'o', 'a', 'e', 'der', 'die',
-  'das', 'und', 'von', 'bir', 've', 'ile', 'bu',
+  'the',
+  'a',
+  'an',
+  'of',
+  'in',
+  'on',
+  'to',
+  'and',
+  'is',
+  'it',
+  'you',
+  'your',
+  'de',
+  'la',
+  'el',
+  'en',
+  'y',
+  'que',
+  'do',
+  'da',
+  'o',
+  'a',
+  'e',
+  'der',
+  'die',
+  'das',
+  'und',
+  'von',
+  'bir',
+  've',
+  'ile',
+  'bu',
 ]);
 
 function tokens(value: string): string[] {
-  return (value.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
-    .filter((token) => token.length >= 2 && !STOP.has(token));
+  return (
+    value
+      .normalize('NFKC')
+      .toLowerCase()
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  ).filter((token) => token.length >= 2 && !STOP.has(token));
 }
 
 export function titleSignals(title: string) {
@@ -65,14 +98,18 @@ export function packagingPairs(videos: readonly PackagingSample[]) {
   );
 }
 
-function escape(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  })[char] ?? char);
+function escapeHtml(value: string): string {
+  return value.replace(
+    /[&<>"']/g,
+    (char) =>
+      ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      })[char] ?? char,
+  );
 }
 
 function thumbnailUrl(value: string | null): string | null {
@@ -93,12 +130,12 @@ export function buildPackagingGallery(
     const cards = channel.videos.map((video) => {
       const thumbnail = thumbnailUrl(video.thumbnailUrl);
       return `<article>
-        ${thumbnail ? `<img loading="lazy" referrerpolicy="no-referrer" src="${escape(thumbnail)}" alt="Thumbnail">` : '<div class="missing">Kapak bağlantısı yok</div>'}
-        <div class="meta">${escape(video.roles.join(' / '))} · ${Math.round(video.lifetimeAverageViewsPerDay).toLocaleString('tr-TR')} izlenme/gün (ömür ort.)</div>
-        <a href="https://www.youtube.com/watch?v=${encodeURIComponent(video.videoId)}">${escape(video.title)}</a>
-        <small>${escape(video.videoId)}</small></article>`;
+        ${thumbnail ? `<img loading="lazy" referrerpolicy="no-referrer" src="${escapeHtml(thumbnail)}" alt="Thumbnail">` : '<div class="missing">Kapak bağlantısı yok</div>'}
+        <div class="meta">${escapeHtml(video.roles.join(' / '))} · ${Math.round(video.lifetimeAverageViewsPerDay).toLocaleString('tr-TR')} izlenme/gün (ömür ort.)</div>
+        <a href="https://www.youtube.com/watch?v=${encodeURIComponent(video.videoId)}">${escapeHtml(video.title)}</a>
+        <small>${escapeHtml(video.videoId)}</small></article>`;
     });
-    return `<section><h2>${escape(channel.name ?? channel.id)}</h2><div class="grid">${cards.join('')}</div></section>`;
+    return `<section><h2>${escapeHtml(channel.name ?? channel.id)}</h2><div class="grid">${cards.join('')}</div></section>`;
   });
   return `<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Radar · Başlık ve kapak</title>
   <style>

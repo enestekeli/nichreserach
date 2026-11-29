@@ -6,9 +6,7 @@ it('measures title tokens only within observed hook windows', () => {
     { startMs: 0, endMs: 1000, text: 'Hidden' },
     { startMs: 20_000, endMs: 21_000, text: 'History' },
   ];
-  expect(titleHookSignals('Hidden History?', cues).map((row) => row.overlap)).toEqual([
-    0.5, 1, 1,
-  ]);
+  expect(titleHookSignals('Hidden History?', cues).map((row) => row.overlap)).toEqual([0.5, 1, 1]);
   expect(titleSignals('Hidden History?').questionMark).toBe(true);
 });
 
