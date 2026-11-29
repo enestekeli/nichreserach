@@ -63,7 +63,8 @@ const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 export function buildDnaBatch(input: unknown, packText: string) {
   const analysis = DnaInputSchema.parse(input);
   const pack = PackSchema.parse(JSON.parse(packText));
-  if (!pack.includesCaptionText) throw new Error('DNA import requires a text-enabled research pack.');
+  if (!pack.includesCaptionText)
+    throw new Error('DNA import requires a text-enabled research pack.');
   const channels = new Map(pack.channels.map((channel) => [channel.id, channel]));
   const patterns = analysis.patterns.map((pattern) => {
     const evidence = pattern.evidence.map((item) => {
