@@ -22,20 +22,39 @@ export class TrackingQueueRepo {
       .run();
   }
 
-  /** Opt-in automatic enrollment; never re-enables manually disabled entries. */
+  /** Bounded priority tiers for new jobs; existing manual schedules remain untouched. */
   enrollPool(now: number): void {
     const candidates = this.db
-      .selectDistinct({ channelId: videos.channelId })
+      .select({
+        channelId: videos.channelId,
+      })
       .from(videos)
-      .where(and(eq(videos.scoreType, 'channel'), ne(videos.status, 'discarded')))
+      .leftJoin(channels, eq(channels.channelId, videos.channelId))
+      .where(
+        and(
+          eq(videos.scoreType, 'channel'),
+          ne(videos.status, 'discarded'),
+          sql`coalesce(${channels.verdict}, 'unknown') NOT IN ('user_blocked', 'blocklisted')`,
+        ),
+      )
+      .groupBy(videos.channelId)
+      .orderBy(
+        desc(
+          sql`max(case when ${videos.channelAgeDays} <= 90 and ${videos.subsApprox} <= 50000 then 1 else 0 end)`,
+        ),
+        desc(sql`max(${videos.views})`),
+        asc(videos.channelId),
+      )
       .all();
-    for (const { channelId } of candidates) {
-      this.db
-        .insert(trackingQueue)
-        .values({ channelId, intervalHours: 24, nextDueAt: now })
-        .onConflictDoNothing()
-        .run();
-    }
+    this.db.transaction((tx) => {
+      for (const [rank, { channelId }] of candidates.entries()) {
+        const intervalHours = rank < 40 ? 6 : rank < 160 ? 12 : rank < 400 ? 24 : 72;
+        tx.insert(trackingQueue)
+          .values({ channelId, intervalHours, nextDueAt: now })
+          .onConflictDoNothing()
+          .run();
+      }
+    });
   }
 
   disable(channelId: string): void {
@@ -63,7 +82,7 @@ export class TrackingQueueRepo {
             sql`coalesce(${channels.verdict}, 'unknown') NOT IN ('user_blocked', 'blocklisted')`,
           ),
         )
-        .orderBy(asc(trackingQueue.nextDueAt))
+        .orderBy(asc(trackingQueue.nextDueAt), asc(trackingQueue.intervalHours))
         .limit(1)
         .get()?.job ?? null
     );
@@ -72,6 +91,27 @@ export class TrackingQueueRepo {
   success(snapshot: ChannelSnapshot, intervalHours: number): void {
     this.db.transaction((tx) => {
       recordChannelSnapshot(tx, snapshot, snapshot.fetchedAt);
+      const current = tx
+        .select({ fetchedAt: channels.snapshotFetchedAt })
+        .from(channels)
+        .where(eq(channels.channelId, snapshot.channelId))
+        .get();
+      if (current?.fetchedAt == null || current.fetchedAt <= snapshot.fetchedAt) {
+        const values = {
+          name: snapshot.name,
+          handle: snapshot.handle,
+          subsApprox: snapshot.subsApprox,
+          subsText: snapshot.subsText,
+          subsHidden: snapshot.subsHidden,
+          uploadsJson: JSON.stringify(snapshot.recentUploads),
+          snapshotFetchedAt: snapshot.fetchedAt,
+          updatedAt: snapshot.fetchedAt,
+        };
+        tx.insert(channels)
+          .values({ channelId: snapshot.channelId, createdAt: snapshot.fetchedAt, ...values })
+          .onConflictDoUpdate({ target: channels.channelId, set: values })
+          .run();
+      }
       tx.update(trackingQueue)
         .set({
           lastSuccessAt: snapshot.fetchedAt,

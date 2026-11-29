@@ -133,8 +133,10 @@ export class AppContext {
         const cooldown = Number((await this.storage.kv.get('cooldown_until')) ?? 0);
         return (
           !this.isBusy &&
+          this.running === null &&
           cooldown <= systemClock.now() &&
-          this.adapter.governor.stats.lastHourTotal + 2 <= envInt('HYPE_HOURLY_CAP', 700)
+          this.adapter.governor.stats.lastHourTotal + 2 <= envInt('HYPE_HOURLY_CAP', 700) &&
+          this.adapter.governor.stats.lastHourClassB + 2 <= envInt('HYPE_HOURLY_CLASS_B_CAP', 200)
         );
       },
       onError: (error) => options.logger.error({ err: error }, 'tracking worker failed'),

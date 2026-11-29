@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { detectLanguage, median } from '@hype/core';
+import { detectLanguage, measureViewGrowth, median } from '@hype/core';
 import type { DbHandle } from '@hype/db';
 import { OWN_CHANNEL_IDS, RawVideoCardSchema } from '@hype/shared';
 import { z } from 'zod';
@@ -14,6 +14,7 @@ interface CapturedChannel {
   joinedAt: number | null;
   uploadsJson: string | null;
   snapshotAt: number | null;
+  snapshotSubs: number | null;
   caughtAt: number;
   videoId: string;
   title: string;
@@ -50,6 +51,7 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
               case when v.subs_hidden = 1 then null else v.subs_approx end as subsApprox,
               v.channel_age_days as channelAgeDays, c.country, c.joined_at as joinedAt,
               c.uploads_json as uploadsJson, c.snapshot_fetched_at as snapshotAt,
+              case when c.subs_hidden = 1 then null else c.subs_approx end as snapshotSubs,
               v.caught_at as caughtAt, v.video_id as videoId, v.title, v.views,
               v.duration_sec as durationSec, v.published_age_days as publishedAgeDays,
               v.seed_query as seedQuery, v.low_confidence as lowConfidence
@@ -67,6 +69,15 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
     `select observed_at as observedAt, views from video_snapshots
       where video_id = ? order by observed_at desc limit 2`,
   );
+  const historyWindow = raw.prepare(
+    `select observed_at as observedAt, views from video_snapshots
+      where video_id = ? and observed_at >= ? order by observed_at desc`,
+  );
+  const tracking = raw.prepare(
+    `select interval_hours as intervalHours, last_success_at as lastSuccessAt,
+            next_due_at as nextDueAt, failures, enabled
+       from tracking_queue where channel_id = ?`,
+  );
   const channels = [...latest.values()].map((record) => {
     let uploads: z.infer<typeof uploadsSchema> = [];
     try {
@@ -83,8 +94,7 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
           video.publishedAgeDays !== null,
       )
       .sort((a, b) => (a.publishedAgeDays ?? 0) - (b.publishedAgeDays ?? 0));
-    const elapsed = Math.max(0, (now - (record.snapshotAt ?? record.caughtAt)) / day);
-    const mature = long.filter((video) => (video.publishedAgeDays ?? 0) + elapsed >= 2);
+    const mature = long.filter((video) => (video.publishedAgeDays ?? 0) >= 2);
     const recentMedian = median(mature.slice(0, 10).map((video) => video.viewsApprox ?? 0));
     const top = [...long].sort((a, b) => (b.viewsApprox ?? 0) - (a.viewsApprox ?? 0))[0];
     const counts: Record<string, number> = {};
@@ -103,13 +113,25 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       titleLanguages: counts,
       declaredCountry: record.country,
       subscribersAtCapture: record.subsApprox,
+      subscribersAtSnapshot: record.snapshotAt === null ? null : record.snapshotSubs,
+      tracking: tracking.get(record.channelId) ?? null,
+      videoGrowth: sample
+        .map((video) => {
+          const history = historyWindow.all(video.videoId, now - 9 * day) as ViewObservation[];
+          return {
+            id: video.videoId,
+            h24: measureViewGrowth(history, now, 24, 6),
+            d7: measureViewGrowth(history, now, 168, 24),
+          };
+        })
+        .filter((video) => video.h24 !== null || video.d7 !== null),
       channelAgeDaysAtCapture: record.channelAgeDays,
       joinedAt: record.joinedAt === null ? null : new Date(record.joinedAt).toISOString(),
       capturedAt: new Date(record.caughtAt).toISOString(),
       snapshotAt: record.snapshotAt === null ? null : new Date(record.snapshotAt).toISOString(),
       sampledVideos: videos.length,
       longVideosInSnapshot: long.length,
-      uploads30DaysInSnapshot: long.filter((v) => (v.publishedAgeDays ?? 0) + elapsed <= 30).length,
+      uploads30DaysInSnapshot: long.filter((v) => (v.publishedAgeDays ?? 0) <= 30).length,
       recent10MedianViews: recentMedian,
       medianLongDurationMinutes: median(long.map((v) => (v.durationSec ?? 0) / 60)),
       capturedCard: {
@@ -143,7 +165,7 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
     schema: 'hype-radar.llm-research.v2',
     createdAt: new Date(now).toISOString(),
     task: {
-      goal: 'Bir sonraki YouTube kanalını seçmek ve uygulanabilir yayın planı üretmek.',
+      goal: 'Kanal havuzunun veri kalitesini, yeni formatları ve gerçek büyüme sinyallerini incelemek; kanal açma kararı zorunlu değildir.',
       production: {
         format: '20-40 dakika, anlatımlı, dış çekim gerektirmeyen içerik',
         capabilities: 'AI görselleri, seslendirme, kurgu, gerektiğinde özgün 2D/3D animasyon',
@@ -160,8 +182,8 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
         'Her iddiaya kanal veya video URL ve gözlem tarihi ekle. Arama örneklemini toplam rekabet veya talep sayma.',
         'Nişleri güncel performans, bağımsız rakip kanıtı, içerik sürekliliği, üretilebilirlik ve farklılaşma bakımından karşılaştır.',
         'İlk 10 aday için dil, örnek rakipler, ölçülen metrikler, avantaj, risk, eksik kanıt ve gerekçeli öncelik ver.',
-        'En iyi 3 aday için kanal vaadi, içerik formatı, başlık/thumbnail yaklaşımı, 10 özgün video fikri ve 30 günlük yayın planı ver.',
-        'Sonunda bir ana tercih ve bir yedek tercih seç. Neden bu niş, bu dil ve neden şimdi sorularını cevapla; başlat veya bekle kararı ver.',
+        'Veri kalitesi, büyüme kanıtı, arama kör noktaları ve sonraki veri toplama önceliklerini belirt.',
+        'Kanal açma veya yayın planı ancak kullanıcı açıkça isterse öner.',
         'Kanıt yetersizse bekle kararı ver ve hangi verinin kararı değiştireceğini açıkla. Web erişimin yoksa bunu belirt, yalnız dosya temelli ön karar ver.',
         'Ölçülmeyen RPM, gelir, CTR, retention veya izleyici ülkesi uydurma. Tahmin varsa varsayımı ve belirsizliği açıkça yaz.',
       ],

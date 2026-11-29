@@ -24,6 +24,7 @@ import { openDatabase, pruneStaleSnapshots } from '@hype/db';
 const BASE = process.env.HYPE_URL ?? 'http://127.0.0.1:5178';
 /** İki tarama arası nefes payı (dakika). YouTube'a insan gibi görünmenin ucuz kısmı. */
 const PAUSE_MIN = Number.parseFloat(process.env.HYPE_PAUSE_MIN ?? '3');
+const DISCOVERY_BUDGET = Number.parseInt(process.env.HYPE_DISCOVERY_BUDGET ?? '4000', 10);
 /** Sunucu durumunun ne sıklıkla yoklanacağı (saniye). */
 const POLL_SEC = 30;
 /**
@@ -87,7 +88,13 @@ async function startRun(): Promise<string> {
   const response = await fetch(`${BASE}/api/runs`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ config: defaults }),
+    body: JSON.stringify({
+      config: {
+        ...defaults,
+        requestBudget: Math.min(defaults.requestBudget, DISCOVERY_BUDGET),
+        channelRequestBudget: Math.min(defaults.channelRequestBudget, DISCOVERY_BUDGET),
+      },
+    }),
     signal: AbortSignal.timeout(20_000),
   });
   if (!response.ok)
@@ -193,7 +200,7 @@ for (;;) {
       compact();
     }
 
-    if (PAUSE_MIN > 0 && started > 0) {
+    if (PAUSE_MIN > 0 && (started > 0 || process.env.HYPE_TRACKING_ENABLED === '1')) {
       log(`${PAUSE_MIN} dk nefes molası`);
       await sleep(PAUSE_MIN * 60_000);
     }
