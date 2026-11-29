@@ -183,11 +183,12 @@ export function chooseDiscoveryConfig(
   const profile = ROTATION[total % ROTATION.length] ?? 'broad';
   const languages = Object.keys(REGIONS) as Language[];
   // Independent rotation for each profile prevents language/profile aliasing.
-  const language = [...languages].sort((a, b) => {
-    const n = (lang: Language) =>
-      counts.find((row) => row.profile === profile && row.language === lang)?.n ?? 0;
-    return n(a) - n(b);
-  })[0] ?? 'en';
+  const language =
+    [...languages].sort((a, b) => {
+      const n = (lang: Language) =>
+        counts.find((row) => row.profile === profile && row.language === lang)?.n ?? 0;
+      return n(a) - n(b);
+    })[0] ?? 'en';
 
   const rows = raw
     .prepare(
@@ -256,6 +257,9 @@ export function chooseDiscoveryConfig(
     minChannelMedianViews: profile === 'early' ? 5000 : 10000,
     maxSubs: profile === 'early' ? 50000 : defaults.maxSubs,
     requestBudget: Math.min(defaults.requestBudget, budget),
-    channelRequestBudget: Math.min(defaults.channelRequestBudget, Math.max(10, Math.floor(budget / 3))),
+    channelRequestBudget: Math.min(
+      defaults.channelRequestBudget,
+      Math.max(10, Math.floor(budget / 3)),
+    ),
   });
 }
