@@ -195,7 +195,8 @@ export function RadarDashboard() {
                 ))}
               </Section>
               <Section title="Veri kalitesi">
-                {([
+                {(
+                [
                   ['Eksik snapshot', data.quality.missingSnapshots],
                   ['72 saati geçmiş snapshot', data.quality.staleSnapshots],
                   ['Az olgun video', data.quality.smallSamples],
