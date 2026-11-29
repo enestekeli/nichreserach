@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { detectLanguage, measureViewGrowth, median } from '@hype/core';
 import type { DbHandle } from '@hype/db';
-import { OWN_CHANNEL_IDS, RawVideoCardSchema } from '@hype/shared';
-import { z } from 'zod';
+import { OWN_CHANNEL_IDS, type RawVideoCard, RawVideoCardSchema } from '@hype/shared';
+import { channelQuality, repeatedContentEvidence } from './research-quality.js';
 
 interface CapturedChannel {
   channelId: string;
@@ -31,7 +31,6 @@ interface ViewObservation {
 }
 
 const day = 86_400_000;
-const uploadsSchema = z.array(RawVideoCardSchema);
 
 function historicalMarket(directory?: string): unknown {
   if (!directory) return null;
@@ -78,13 +77,32 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
             next_due_at as nextDueAt, failures, enabled
        from tracking_queue where channel_id = ?`,
   );
+  const samples: { id: string; videos: RawVideoCard[] }[] = [];
   const channels = [...latest.values()].map((record) => {
-    let uploads: z.infer<typeof uploadsSchema> = [];
+    const uploads: RawVideoCard[] = [];
+    const ids = new Set<string>();
+    let invalidRows = 0;
+    let duplicates = 0;
     try {
-      uploads = uploadsSchema.parse(JSON.parse(record.uploadsJson ?? '[]'));
+      const rawUploads: unknown = JSON.parse(record.uploadsJson ?? '[]');
+      if (!Array.isArray(rawUploads)) throw new Error('Invalid upload list');
+      for (const row of rawUploads) {
+        const parsed = RawVideoCardSchema.safeParse(row);
+        if (!parsed.success) {
+          invalidRows += 1;
+          continue;
+        }
+        if (ids.has(parsed.data.videoId)) {
+          duplicates += 1;
+          continue;
+        }
+        ids.add(parsed.data.videoId);
+        uploads.push(parsed.data);
+      }
     } catch {
-      // The captured card is still available when a channel cache is missing.
+      invalidRows += 1;
     }
+    samples.push({ id: record.channelId, videos: uploads });
     const videos = uploads.filter((video) => video.kind === 'video');
     const long = videos
       .filter(
@@ -111,6 +129,7 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       url: `https://www.youtube.com/channel/${record.channelId}`,
       ownChannel: OWN_CHANNEL_IDS.includes(record.channelId),
       titleLanguages: counts,
+      quality: channelQuality(uploads, record.snapshotAt, now, invalidRows, duplicates),
       declaredCountry: record.country,
       subscribersAtCapture: record.subsApprox,
       subscribersAtSnapshot: record.snapshotAt === null ? null : record.snapshotSubs,
@@ -160,6 +179,7 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
     };
   });
   channels.sort((a, b) => (b.recent10MedianViews ?? -1) - (a.recent10MedianViews ?? -1));
+  const possibleContentRepeats = repeatedContentEvidence(samples);
 
   return {
     schema: 'hype-radar.llm-research.v2',
@@ -210,7 +230,20 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       'Başlık dili ses dili değildir. Beyan edilen ülke izleyici ülkesi değildir.',
       'Eski ham pazar örnekleri varsa bunlar geçmiş arama örneklemleridir; güncel talep veya rekabet sayımı değildir.',
       'Null ölçülmedi anlamına gelir. Boş gözlemden düşük performans sonucu çıkarma.',
+      'Format işaretleri yalnızca başlık kanıtıdır; gerçek çekim veya AI kullanımı doğrulanmış değildir.',
+      'Olası tekrar çiftleri en az üç normalleştirilmiş başlık ve tam süre eşleşmesidir; sahiplik kanıtı değildir.',
     ],
+    qualitySummary: {
+      missingSnapshots: channels.filter((c) => c.quality.flags.includes('missing_snapshot')).length,
+      staleSnapshots: channels.filter((c) => c.quality.flags.includes('stale_snapshot')).length,
+      smallSamples: channels.filter((c) => c.quality.flags.includes('small_mature_sample')).length,
+      singleVideoDominance: channels.filter((c) =>
+        c.quality.flags.includes('single_video_dominance'),
+      ).length,
+      repeatedOffFormat: channels.filter((c) => c.quality.format.repeatedOffFormat).length,
+      possibleRepeatPairs: possibleContentRepeats.length,
+    },
+    possibleContentRepeats,
     channels,
     discoveryRuns: raw
       .prepare(

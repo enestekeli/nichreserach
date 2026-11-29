@@ -15,6 +15,7 @@ import { OWN_CHANNEL_IDS, ThrottleCauseSchema } from '@hype/shared';
 import type { TypedEventBus } from '../events/bus.js';
 import { ThrottleDetector, type ThrottleTrip } from '../health/throttle-detector.js';
 import { checkCountry, countryFilterActive, isCountryExcluded } from '../pipeline/country.js';
+import { discoveryFormatPriority, summarizeFormat } from '../pipeline/format-signals.js';
 import type { Candidate } from '../pipeline/gates.js';
 import {
   evaluateFreeGates,
@@ -596,11 +597,32 @@ export class CrawlerEngine {
     this.detector.recordSuccess();
     this.seedAttempts = 0;
 
+    const ordered = config.discoveryProfile
+      ? [...usable].sort((a, b) => discoveryFormatPriority(b) - discoveryFormatPriority(a))
+      : usable;
     if (config.mode === 'channel' && source.query !== null) {
-      await this.evaluateChannelSearchSeeds(usable, source.query);
+      await this.evaluateChannelSearchSeeds(ordered, source.query);
     }
 
-    const [seed, ...rest] = chooseSeeds(usable, config, this.deps.rng);
+    const walkable = config.discoveryProfile
+      ? ordered.filter(
+          (card) =>
+            checkLanguage(
+              card.title,
+              config.crawlLanguages,
+              config.allowUnknownLanguage,
+              card.channelName,
+            ) === 'accepted' &&
+            checkTopic(
+              card.title,
+              card.channelName,
+              config.topicIncludeTerms,
+              config.topicExcludeTerms,
+            ).verdict === 'accepted' &&
+            discoveryFormatPriority(card) >= 0,
+        )
+      : ordered;
+    const [seed, ...rest] = chooseSeeds(walkable, config, this.deps.rng);
     if (seed === undefined) return;
 
     this.currentSeedId = seed.videoId;
@@ -1103,6 +1125,10 @@ export class CrawlerEngine {
     }
 
     const snapshot = resolution.snapshot;
+    if (config.discoveryProfile && summarizeFormat(snapshot.recentUploads).repeatedOffFormat) {
+      this.evaluatedChannels.add(channelId);
+      return this.rejectCard(card, 'score', 'topic_excluded');
+    }
     // Kanalın son başlıkları yasak türden (film, oyun, çocuk...) — bedava.
     if (channelExcludedTerm(snapshot, config.topicExcludeTerms) !== null) {
       this.evaluatedChannels.add(channelId);
@@ -1647,7 +1673,11 @@ function chooseSeeds(
   const floor = config.minViews ?? 0;
   const scored = cards.filter((c) => isFiniteNumber(c.viewsApprox) && c.viewsApprox >= floor);
   const pool = scored.length > 0 ? scored : [...cards];
-  pool.sort((a, b) => (a.viewsApprox ?? 0) - (b.viewsApprox ?? 0));
+  pool.sort(
+    (a, b) =>
+      (config.discoveryProfile ? discoveryFormatPriority(b) - discoveryFormatPriority(a) : 0) ||
+      (a.viewsApprox ?? 0) - (b.viewsApprox ?? 0),
+  );
 
   const primary = pool[0];
   if (primary === undefined) return [];
