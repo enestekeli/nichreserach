@@ -1,0 +1,34 @@
+# Phase 6 — Transcript Engine
+
+Manual, independent transcript queue. No local AI or audio/video download. Only
+queue videos for which you have permission to retrieve and analyze the captions.
+Public visibility alone does not establish permission. No authentication,
+cookies, access-control bypass or retry loop is configured.
+
+Install yt-dlp separately if needed and ensure it is available on PATH (or set
+HYPE_YTDLP to its executable). Use the exact accessible caption language tag.
+The first version stores manual-or-auto without claiming which type was returned.
+
+```powershell
+pnpm.cmd script:transcripts enqueue en VIDEO_ID --authorized
+pnpm.cmd script:transcripts status
+pnpm.cmd script:transcripts run 3
+```
+
+Replace VIDEO_ID with an actual 11-character video ID. Run only when the radar
+is stopped or not making requests; this manual worker is not connected to its
+rate governor. Each invocation processes at most five jobs sequentially, with
+a ten-second gap, and stops on an extraction error. No automatic retries.
+An empty caption result is unavailable for that requested language/format, not
+proof the video has no captions. Retry only after addressing the issue and
+checking that no transcript worker is running:
+
+```powershell
+pnpm.cmd script:transcripts retry VIDEO_ID en
+```
+
+SQLite: data/transcripts.db. Radar data/hype.db is untouched. Each video/language
+pair is unique. Timestamped text stays local. Exact overlapping identical cues
+are merged; automatic captions can still contain partial repetitions. Later
+phases will select comparable video samples, build an analysis pack and derive
+original structural patterns, not republish transcripts or infer retention.

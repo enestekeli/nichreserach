@@ -25,6 +25,7 @@ export * from './repos/tracking-queue.js';
 export * from './repos/videos.js';
 export * from './schema.js';
 export * from './subscriber.js';
+export * from './transcripts.js';
 
 export interface StorageOptions {
   path: string;
