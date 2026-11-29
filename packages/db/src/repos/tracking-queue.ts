@@ -27,7 +27,6 @@ export class TrackingQueueRepo {
     const candidates = this.db
       .select({
         channelId: videos.channelId,
-        peak: sql<number>`max(${videos.views})`,
       })
       .from(videos)
       .leftJoin(channels, eq(channels.channelId, videos.channelId))
@@ -40,7 +39,11 @@ export class TrackingQueueRepo {
       )
       .groupBy(videos.channelId)
       .orderBy(
-        desc(sql`max(case when ${videos.channel_age_days ?? ""} is null then 0 else 0 end)`),
+        desc(
+          sql`max(case when ${videos.channelAgeDays} <= 90 and ${videos.subsApprox} <= 50000 then 1 else 0 end)`,
+        ),
+        desc(sql`max(${videos.views})`),
+        asc(videos.channelId),
       )
       .all();
     this.db.transaction((tx) => {

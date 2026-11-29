@@ -1,4 +1,4 @@
-import type { YouTubeGateway } from '@hype/core';
+import { isGatewayError, type YouTubeGateway } from '@hype/core';
 import type { TrackingQueueRepo } from '@hype/db';
 
 interface Options {
@@ -90,7 +90,7 @@ export class TrackingWorker {
           now(),
           error instanceof Error ? error.message : String(error),
         );
-        const kind = (error as { kind?: string } | null)?.kind;
+        const kind = isGatewayError(error) ? error.kind : null;
         if (kind === 'throttled_soft' || kind === 'login_required' || kind === 'parse_empty') {
           this.retryAfter = now() + 15 * 60_000;
         }

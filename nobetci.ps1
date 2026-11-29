@@ -221,7 +221,7 @@ if ($gozcu.Count -eq 0) {
   Start-Component 'gozcu'
   $state.idleSince = $null
 } elseif ($null -ne $health) {
-  if ($null -ne $health.activeRunId) {
+  if ($null -ne $health.activeRunId -or $health.enginePhase -eq 'cooldown') {
     $state.idleSince = $null
   } else {
     $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()

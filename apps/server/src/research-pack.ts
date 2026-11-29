@@ -115,14 +115,16 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       subscribersAtCapture: record.subsApprox,
       subscribersAtSnapshot: record.snapshotAt === null ? null : record.snapshotSubs,
       tracking: tracking.get(record.channelId) ?? null,
-      videoGrowth: sample.map((video) => {
-        const history = historyWindow.all(video.videoId, now - 9 * day) as ViewObservation[];
-        return {
-          id: video.videoId,
-          h24: measureViewGrowth(history, now, 24, 6),
-          d7: measureViewGrowth(history, now, 168, 24),
-        };
-      }).filter((video) => video.h24 !== null || video.d7 !== null),
+      videoGrowth: sample
+        .map((video) => {
+          const history = historyWindow.all(video.videoId, now - 9 * day) as ViewObservation[];
+          return {
+            id: video.videoId,
+            h24: measureViewGrowth(history, now, 24, 6),
+            d7: measureViewGrowth(history, now, 168, 24),
+          };
+        })
+        .filter((video) => video.h24 !== null || video.d7 !== null),
       channelAgeDaysAtCapture: record.channelAgeDays,
       joinedAt: record.joinedAt === null ? null : new Date(record.joinedAt).toISOString(),
       capturedAt: new Date(record.caughtAt).toISOString(),
