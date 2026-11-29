@@ -45,3 +45,17 @@ Ranking is lifetime average views/day, not observed growth. High/low roles are
 relative to that sample only. Stale snapshots and insufficient groups are
 explicitly marked. Fewer than four comparable videos yields only the latest
 eligible long video. No claim of causality, originality or retention.
+
+## Phase 8 — Script Research Export
+
+Keep the generated sampling plan unchanged while collecting captions. Run
+`pnpm.cmd script:export` to combine that frozen plan with local transcript status
+and approximate cue timing/token metrics. The output is
+`exports/llm-senaryo-arastirma.json`. To include full timestamped text in the
+local export, use `pnpm.cmd script:export --include-text` only for captions you
+are authorized to share with your chosen analysis provider. Optional channel IDs
+restrict the export. By default text is excluded, so semantic hook analysis is
+not possible. No network calls or automated uploads are made. Missing caption
+records remain explicit, and high/low comparisons require the same caption tag.
+Word-like counts use whitespace and may be inflated by rolling auto captions;
+minute bins use cue starts, not actual speech timing. No retention inference.

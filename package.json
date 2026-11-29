@@ -22,7 +22,8 @@
     "keep-only": "tsx apps/server/tools/keep-only.mts",
     "research:export": "tsx apps/server/tools/research-export.mts",
     "script:transcripts": "tsx apps/server/tools/transcripts.mts",
-    "script:sample": "tsx apps/server/tools/script-sample.mts"
+    "script:sample": "tsx apps/server/tools/script-sample.mts",
+    "script:export": "tsx apps/server/tools/script-export.mts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.7",
