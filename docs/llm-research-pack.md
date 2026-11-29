@@ -16,3 +16,12 @@ Yerel model, embedding, semantik kümeleme, sorgu onayları, pazar örneklemesi 
 puanlama kodları kaldırılmıştır. Keşif, SQLite, gerçek izlenme gözlemleri, CSV/HTML
 ve tekil video dışa aktarımı korunur. Mevcut veritabanı, yedekler ve eski raporlar silinmez.
 Ollama ve modelleri bilgisayardan otomatik kaldırılmaz.
+
+## V3: radar özeti
+
+Panelde Radar özeti sekmesi, mevcut keşif ekranını kapatmadan takip kapsamını,
+son yakalanan kanalları, gerçek izlenme artışını, başlık dili dağılımını, veri
+kalitesini ve ölçülen sorgu verimini gösterir. Özet yalnız istendiğinde hesaplanır,
+60 saniye önbelleğe alınır. İzlenme artışı kanal toplamı değildir: kanaldan bir
+uzun video seçilir ve gözlenen artış gerçek geçen süreye göre sıralanır.
+Yeni veriler geldikçe boş tablolar dolacaktır. Tek JSON dışa aktarımı korunur.

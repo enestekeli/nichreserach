@@ -6,6 +6,7 @@ import {
   validatorCompiler,
 } from 'fastify-type-provider-zod';
 import { AppContext } from './composition.js';
+import { buildRadarDashboard } from './radar-dashboard.js';
 import { buildResearchPack } from './research-pack.js';
 import { registerRoutes } from './routes.js';
 import { registerWebSocket } from './ws/handler.js';
@@ -74,6 +75,14 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
 
   await app.register(websocket);
   registerRoutes(app, ctx);
+  let dashboard: ReturnType<typeof buildRadarDashboard> | null = null;
+  app.get('/api/radar/dashboard', async (_request, reply) => {
+    // Only compute when requested; the UI refreshes once a minute while visible.
+    if (!dashboard || Date.now() - Date.parse(dashboard.createdAt) >= 60_000) {
+      dashboard = buildRadarDashboard(ctx.storage.handle.raw);
+    }
+    return reply.header('Cache-Control', 'no-store').send(dashboard);
+  });
   app.get('/api/research/export', async (_request, reply) => {
     const pack = buildResearchPack(ctx.storage.handle.raw, options.exportsDir);
     return reply
