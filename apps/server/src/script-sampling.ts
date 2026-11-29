@@ -149,9 +149,12 @@ export function buildScriptSamplePlan(raw: DbHandle['raw'], selectedIds: readonl
       unmatchedRequestedIds: selectedIds.filter((id) => !channels.some((c) => c.id === id)),
     },
     definitions: {
-      cohort: 'Largest observed group with age >= 2 days and max age <= 2x min age. Prefer 20-40 min when >=4 comparable videos; otherwise >=8 min.',
-      performance: 'Relative lifetime average views/day within age cohort; not measured growth or retention.',
-      roles: 'Two high, one middle rank, one low and latest; duplicate roles share a video. With fewer than four comparable videos only latest is selected.',
+      cohort:
+        'Largest observed group with age >= 2 days and max age <= 2x min age. Prefer 20-40 min when >=4 comparable videos; otherwise >=8 min.',
+      performance:
+        'Relative lifetime average views/day within age cohort; not measured growth or retention.',
+      roles:
+        'Two high, one middle rank, one low and latest; duplicate roles share a video. With fewer than four comparable videos only latest is selected.',
       language: 'Title language hint, not confirmed caption or audio language.',
       authorization: 'Selection is metadata only. Retrieval is separate and requires permission.',
     },
