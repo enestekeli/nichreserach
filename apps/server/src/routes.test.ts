@@ -330,3 +330,16 @@ describe('sunucu kapanışı', () => {
     expect(ctx.storage.runs.findResumable()?.runId).toBe('run_kesinti');
   });
 });
+
+// One lightweight integration smoke: both research surfaces use the same retained pool.
+it('radar özeti ve V3 dışa aktarımı benzersiz kanalı korur', async () => {
+  ctx.storage.videos.saveMatch(match({ scoreType: 'channel', hype: null, vsr: 2 }));
+  const dashboard = await app.inject({ method: 'GET', url: '/api/radar/dashboard' });
+  expect(dashboard.statusCode).toBe(200);
+  expect(dashboard.json().channels).toBe(1);
+  expect(dashboard.json().rising24h).toEqual([]);
+  const pack = await app.inject({ method: 'GET', url: '/api/research/export' });
+  expect(pack.statusCode).toBe(200);
+  expect(pack.json().schema).toBe('hype-radar.llm-research.v3');
+  expect(pack.json().scope.includedChannels).toBe(1);
+});

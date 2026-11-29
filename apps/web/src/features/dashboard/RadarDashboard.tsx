@@ -96,7 +96,9 @@ export function RadarDashboard() {
       if (loading) return;
       loading = true;
       try {
-        const response = await fetch('/api/radar/dashboard', { signal: controller.signal });
+        const response = await fetch(`/api/radar/dashboard?refresh=${refresh}`, {
+          signal: controller.signal,
+        });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const result = (await response.json()) as RadarDashboardData;
         if (!controller.signal.aborted) {
@@ -123,7 +125,9 @@ export function RadarDashboard() {
         <div>
           <h1 className="font-semibold text-lg">Radar özeti</h1>
           <p className="text-muted">
-            {data ? `Son hesaplama: ${new Date(data.createdAt).toLocaleString('tr-TR')}` : 'Veri bekleniyor'}
+            {data
+              ? `Son hesaplama: ${new Date(data.createdAt).toLocaleString('tr-TR')}`
+              : 'Veri bekleniyor'}
             {' · 60 saniyede bir yenilenir'}
           </p>
         </div>
@@ -151,51 +155,55 @@ export function RadarDashboard() {
           {!data.tracking.enabled && <p className="text-heat-hot">Takip motoru kapalı.</p>}
           <Section title="Yükselen kanallar · en hızlı ölçülen uzun video">
             <div className="mb-2 flex gap-2">
-              {(['h24', 'd7'] as const).map((value) => (
-                <button
-                  type="button"
-                  key={value}
-                  onClick={() => setWindow(value)}
-                  aria-pressed={window === value}
-                  className={`rounded border border-line px-3 py-1 ${window === value ? 'text-accent' : 'text-muted'}`}
-                >
-                  {value === 'h24' ? '24 saat' : '7 gün'}
-                </button>
-              ))}
-            </div>
-            <p className="mb-3 text-muted">
-              Kanal toplamı değil; her kanaldan en hızlı artan bir video. Sıralama gerçek ölçüm
-              aralığının günlük hızına göre.
-            </p>
-            <GrowthTable rows={window === 'h24' ? data.rising24h : data.rising7d} />
-          </Section>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Section title="Başlık dili dağılımı">
-              <p className="mb-3 text-muted">Başlık tahmini; ses dili veya izleyici ülkesi değil.</p>
-              {data.languages.map((row) => (
-                <div key={row.language} className="mb-2">
-                  <div className="flex justify-between">
-                    <span>{labels[row.language] ?? row.language}</span>
-                    <span className="tnum">{fmt(row.channels)}</span>
-                  </div>
-                  <div className="mt-1 h-1.5 rounded bg-line">
-                    <div
-                      className="h-full rounded bg-accent/70"
-                      style={{ width: `${(row.channels * 100) / Math.max(1, data.channels)}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
+              {(
+                [  'h24', 'd7'] as const).map((value) => (
+                  <button
+                    type="button"
+                    key={value}
+                    onClick={() => setWindow(value)}
+                    aria-pressed={window === value}
+                    className={`rounded border border-line px-3 py-1 ${window === value ? 'text-accent' : 'text-muted'}`}
+                  >
+                    {value === 'h24' ? '24 saat' : '7 gün'}
+                  </button>
+                ))}
+              </div>
+              <p className="mb-3 text-muted">
+                Kanal toplamı değil; her kanaldan en hızlı artan bir video. Sıralama gerçek ölçüm
+                aralığının günlük hızına göre.
+              </p>
+              <GrowthTable rows={window === 'h24' ? data.rising24h : data.rising7d} />
             </Section>
-            <Section title="Veri kalitesi">
-              {([
-                ['Eksik snapshot', data.quality.missingSnapshots],
-                ['72 saati geçmiş snapshot', data.quality.staleSnapshots],
-                ['Az olgun video', data.quality.smallSamples],
-                ['Tek videoya bağımlı', data.quality.singleVideoDominance],
-                ['Format dışı başlıklar', data.quality.repeatedOffFormat],
-                ['Olası içerik tekrar çifti', data.quality.possibleRepeatPairs],
-              ] as const).map(([label, value]) => (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Section title="Başlık dili dağılımı">
+                <p className="mb-3 text-muted">
+                  Başlık tahmini; ses dili veya izleyici ülkesi değil.
+                </p>
+                {data.languages.map((row) => (
+                  <div key={row.language} className="mb-2">
+                    <div className="flex justify-between">
+                      <span>{labels[row.language] ?? row.language}</span>
+                      <span className="tnum">{fmt(row.channels)}</span>
+                    </div>
+                    <div className="mt-1 h-1.5 rounded bg-line">
+                      <div
+                        className="h-full rounded bg-accent/70"
+                        style={{ width: `${(row.channels * 100) / Math.max(1, data.channels)}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </Section>
+              <Section title="Veri kalitesi">
+                {([
+                  ['Eksik snapshot', data.quality.missingSnapshots],
+                  ['72 saati geçmiş snapshot', data.quality.staleSnapshots],
+                  ['Az olgun video', data.quality.smallSamples],
+                  ['Tek videoya bağımlı', data.quality.singleVideoDominance],
+                  ['Format dışı başlıklar', data.quality.repeatedOffFormat],
+                  ['Olası içerik tekrar çifti', data.quality.possibleRepeatPairs],
+                ] as const
+              ).map(([label, value]) => (
                 <div key={label} className="flex justify-between border-line border-b py-2">
                   <span className="text-muted">{label}</span>
                   <span className="tnum">{fmt(value)}</span>
@@ -205,8 +213,8 @@ export function RadarDashboard() {
           </div>
           <Section title="Sorgu performansı">
             <p className="mb-3 text-muted">
-              Ölçülen otomatik tur: {fmt(data.discovery.measuredRuns)} · En fazla 50 sorgu ·
-              Bütçe isteği gerçek HTTP çağrısı sayısıyla birebir olmayabilir.
+              Ölçülen otomatik tur: {fmt(data.discovery.measuredRuns)} · En fazla 50 sorgu · Bütçe
+              isteği gerçek HTTP çağrısı sayısıyla birebir olmayabilir.
             </p>
             {!data.discovery.queries.length ? (
               <p className="text-muted">Henüz ölçülmüş otomatik keşif turu yok.</p>
@@ -225,7 +233,10 @@ export function RadarDashboard() {
                   </thead>
                   <tbody>
                     {data.discovery.queries.map((row) => (
-                      <tr key={JSON.stringify([row.language, row.query])} className="border-line border-t">
+                      <tr
+                        key={JSON.stringify([row.language, row.query])}
+                        className="border-line border-t"
+                      >
                         <td className="py-2 pr-2">{row.query}</td>
                         <td>{row.language ?? '—'}</td>
                         <td className="tnum text-right">{fmt(row.searches)}</td>
@@ -242,12 +253,21 @@ export function RadarDashboard() {
           <Section title="Son yakalanan kanallar · ilk saklanan kayıt">
             {data.recent.length === 0 && <p className="text-muted">Henüz kanal yok.</p>}
             {data.recent.map((row) => (
-              <div key={row.id} className="flex flex-wrap justify-between gap-2 border-line border-b py-2">
-                <a href={`https://www.youtube.com/channel/${row.id}`} target="_blank" rel="noreferrer" className="hover:text-accent">
+              <div
+                key={row.id}
+                className="flex flex-wrap justify-between gap-2 border-line border-b py-2"
+              >
+                <a
+                  href={`https://www.youtube.com/channel/${row.id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hover:text-accent"
+                >
                   {row.name}
                 </a>
                 <span className="text-muted">
-                  {new Date(row.firstCapturedAt).toLocaleString('tr-TR')} · medyan {fmt(row.medianViews)}
+                  {new Date(row.firstCapturedAt).toLocaleString('tr-TR')} · medyan{' '}
+                  {fmt(row.medianViews)}
                 </span>
               </div>
             ))}
