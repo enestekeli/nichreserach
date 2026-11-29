@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openTranscriptStore } from '@hype/db';
+import { buildPackagingGallery } from '../src/packaging-signals.js';
 import { buildScriptResearch } from '../src/script-research.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -29,6 +30,11 @@ try {
   renameSync(temp, path);
   console.log(JSON.stringify(pack.scope, null, 2));
   console.log(path);
+  const gallery = resolve(directory, 'senaryo-kapak-karsilastirma.html');
+  const galleryTemp = `${gallery}.${process.pid}.tmp`;
+  writeFileSync(galleryTemp, buildPackagingGallery(pack.channels), 'utf8');
+  renameSync(galleryTemp, gallery);
+  console.log(gallery);
 } finally {
   store?.close();
 }

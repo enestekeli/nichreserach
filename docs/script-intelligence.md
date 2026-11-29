@@ -80,3 +80,13 @@ Batches are content-addressed under data/script-dna and identical imports are
 not duplicated. The library export is exports/script-dna-kutuphanesi.json.
 Raw caption cues are not copied into the library; use original paraphrases,
 not source quotes. No model call or network request is performed.
+
+## Phase 10 — Title & Thumbnail Intelligence
+
+The same script export now includes title signals, exact title/hook token overlap
+for 15/30/60 seconds, and high/low packaging comparison pairs. It also writes
+`exports/senaryo-kapak-karsilastirma.html`: a local gallery grouping the selected
+videos by channel. Open it to inspect the remote thumbnail images; the exporter
+itself does not download images. URLs can change and do not guarantee historical
+thumbnail appearance. Visual findings require actual inspection. Lexical overlap
+is not semantic alignment, and CTR/retention cannot be inferred.
