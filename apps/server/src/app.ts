@@ -26,7 +26,7 @@ export interface CreatedApp {
 export async function createApp(options: CreateAppOptions): Promise<CreatedApp> {
   const app = Fastify({
     logger: options.logger ?? true,
-    logController: { disableRequestLogging: process.env.HYPE_HTTP_LOG !== '1' },
+    disableRequestLogging: process.env.HYPE_HTTP_LOG !== '1',
   });
 
   // Keep slow/error responses visible without logging every health poll twice.
