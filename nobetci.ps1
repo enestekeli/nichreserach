@@ -200,6 +200,12 @@ if ($Kur) {
 $state = Read-State
 $health = Get-Health
 
+# Tek bir yavas saglik istegi, calisan sunucuyu oldurmek icin yeterli degil.
+if ($null -eq $health) {
+  Start-Sleep -Seconds 3
+  $health = Get-Health
+}
+
 if ($null -eq $health) {
   Write-Log 'sunucu cevap vermiyor -> yeniden baslatiliyor'
   Stop-Component 'sunucu'
@@ -209,7 +215,12 @@ if ($null -eq $health) {
   if ($null -eq $health) { Write-Log 'UYARI: sunucu 120 sn icinde ayaga kalkmadi (logs\sunucu.log)' }
 }
 
-if (-not (Test-Panel)) {
+$panelHealthy = Test-Panel
+if (-not $panelHealthy) {
+  Start-Sleep -Seconds 3
+  $panelHealthy = Test-Panel
+}
+if (-not $panelHealthy) {
   Write-Log 'panel cevap vermiyor -> yeniden baslatiliyor'
   Stop-Component 'panel'
   Start-Component 'panel'
