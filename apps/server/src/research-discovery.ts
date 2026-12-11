@@ -1,5 +1,6 @@
 import type { DbHandle } from '@hype/db';
 import { FunnelStatsSchema } from '@hype/shared';
+import { discoveryReward, type ResearchFit } from './research-fit.js';
 
 interface RunRow {
   runId: string;
@@ -10,7 +11,7 @@ interface RunRow {
 }
 
 /** Denominator and numerator are from the same completed/aborted automatic runs. */
-export function discoveryEvidence(raw: DbHandle['raw']) {
+export function discoveryEvidence(raw: DbHandle['raw'], tiers: ReadonlyMap<string, ResearchFit>) {
   const runs = raw
     .prepare(
       `select run_id as runId, json_extract(config_json, '$.discoveryProfile') as profile,
@@ -79,6 +80,17 @@ export function discoveryEvidence(raw: DbHandle['raw']) {
       .map(({ ids, ...item }) => ({
         ...item,
         uniqueRetainedChannels: ids.size,
+        strongChannels: [...ids].filter((id) => tiers.get(id) === 'strong').length,
+        promisingChannels: [...ids].filter((id) => tiers.get(id) === 'promising').length,
+        qualityPer100BudgetRequests:
+          item.budgetRequests > 0
+            ? ([...ids].reduce(
+                (sum, id) => sum + discoveryReward(tiers.get(id) ?? 'insufficient'),
+                0,
+              ) *
+                100) /
+              item.budgetRequests
+            : null,
         channelsPer100BudgetRequests:
           item.budgetRequests > 0 ? (ids.size * 100) / item.budgetRequests : null,
       }))

@@ -43,3 +43,12 @@ it('does not label a weak comparator from an insufficient age cohort', () => {
   expect(result.selections).toHaveLength(1);
   expect(result.selections[0]?.roles).toEqual(['latest']);
 });
+
+it('excludes explicit off-format and overlong videos from script sampling', () => {
+  const result = sampleScripts([
+    video(1, 5, 1000),
+    { ...video(2, 5, 100_000), title: 'Full Movie: The Hidden World' },
+    { ...video(3, 5, 100_000), durationSec: 7200 },
+  ]);
+  expect(result.selections.map((v) => v.videoId)).toEqual(['00000000001']);
+});

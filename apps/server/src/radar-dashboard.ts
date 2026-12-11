@@ -63,6 +63,14 @@ export function buildRadarDashboard(raw: DbHandle['raw']): RadarDashboardData {
       d7: pack.trackingSummary.channelsWithD7,
     },
     quality: pack.qualitySummary,
+    researchFit: pack.researchFitSummary,
+    niches: {
+      qualifiedChannels: pack.nicheIntelligence.qualifiedChannels,
+      classifiedChannels: pack.nicheIntelligence.classifiedChannels,
+      topicGroups: pack.nicheIntelligence.topicGroups,
+      microNiches: pack.nicheIntelligence.microNiches.slice(0, 20),
+      similarChannelCount: pack.nicheIntelligence.similarChannelCount,
+    },
     languages: [...languages.entries()]
       .map(([language, count]) => ({ language, channels: count }))
       .sort((a, b) => b.channels - a.channels),
