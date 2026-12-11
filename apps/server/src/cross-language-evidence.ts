@@ -15,9 +15,27 @@ interface Entry {
 
 // Identical lengths alone are weak evidence. Common words are not useful anchors.
 const STOP = new Set([
-  'documentary', 'documental', 'documentario', 'geschichte', 'history', 'historia',
-  'video', 'world', 'around', 'porque', 'about', 'before', 'after', 'really',
-  'english', 'espanol', 'portugues', 'deutsch', 'turkce', 'official', 'episode',
+  'documentary',
+  'documental',
+  'documentario',
+  'geschichte',
+  'history',
+  'historia',
+  'video',
+  'world',
+  'around',
+  'porque',
+  'about',
+  'before',
+  'after',
+  'really',
+  'english',
+  'espanol',
+  'portugues',
+  'deutsch',
+  'turkce',
+  'official',
+  'episode',
 ]);
 
 function anchors(title: string) {
@@ -36,7 +54,8 @@ export function crossLanguageEvidence(samples: readonly Sample[]) {
     const lengths = new Map<number, RawVideoCard[]>();
     for (const video of unique) {
       const duration = video.durationSec;
-      if (video.kind !== 'video' || duration === null || duration < 480 || duration > 3600) continue;
+      if (video.kind !== 'video' || duration === null || duration < 480 || duration > 3600)
+        continue;
       const bucket = lengths.get(duration) ?? [];
       bucket.push(video);
       lengths.set(duration, bucket);
@@ -94,9 +113,7 @@ export function crossLanguageEvidence(samples: readonly Sample[]) {
       anchoredMatches: pair.matches.filter((match) => match.sharedAnchors.length > 0).length,
     }))
     .filter((pair) => pair.matches.length >= 3 && pair.anchoredMatches >= 2)
-    .sort(
-      (a, b) => b.anchoredMatches - a.anchoredMatches || b.matches.length - a.matches.length,
-    );
+    .sort((a, b) => b.anchoredMatches - a.anchoredMatches || b.matches.length - a.matches.length);
   return {
     candidateCount: candidates.length,
     pairs: candidates.slice(0, 200),

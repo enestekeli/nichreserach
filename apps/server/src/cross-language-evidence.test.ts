@@ -50,5 +50,13 @@ it('does not infer copies from durations or same-language titles alone', () => {
     'Askerler nasıl yaşadı ve çalıştı',
   ]);
   expect(crossLanguageEvidence([en, unrelated]).candidateCount).toBe(0);
-  expect(crossLanguageEvidence([en, channel('b', en.videos.map((v) => v.title))]).candidateCount).toBe(0);
+  expect(
+    crossLanguageEvidence([
+      en,
+      channel(
+        'b',
+        en.videos.map((v) => v.title),
+      ),
+    ]).candidateCount,
+  ).toBe(0);
 });
