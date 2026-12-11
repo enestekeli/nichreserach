@@ -84,7 +84,12 @@ export function discoveryEvidence(raw: DbHandle['raw'], tiers: ReadonlyMap<strin
         promisingChannels: [...ids].filter((id) => tiers.get(id) === 'promising').length,
         qualityPer100BudgetRequests:
           item.budgetRequests > 0
-            ? ([...ids].reduce((sum, id) => sum + discoveryReward(tiers.get(id) ?? 'insufficient'), 0) * 100) / item.budgetRequests
+            ? ([...ids].reduce(
+                (sum, id) => sum + discoveryReward(tiers.get(id) ?? 'insufficient'),
+                0,
+              ) *
+                100) /
+              item.budgetRequests
             : null,
         channelsPer100BudgetRequests:
           item.budgetRequests > 0 ? (ids.size * 100) / item.budgetRequests : null,

@@ -146,7 +146,11 @@ export function buildScriptSamplePlan(raw: DbHandle['raw'], selectedIds: readonl
         name: row.name,
         snapshotAt: row.snapshotAt === null ? null : new Date(row.snapshotAt).toISOString(),
         stale: row.snapshotAt === null || now - row.snapshotAt > 3 * DAY,
-        ...sampleScripts(filter.size ? unique : unique.filter((v) => (v.durationSec ?? 0) >= 1200 && (v.durationSec ?? 0) <= 2400)),
+        ...sampleScripts(
+          filter.size
+            ? unique
+            : unique.filter((v) => (v.durationSec ?? 0) >= 1200 && (v.durationSec ?? 0) <= 2400),
+        ),
       };
     });
   const channels = evaluated.filter(

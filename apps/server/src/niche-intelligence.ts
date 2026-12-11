@@ -6,17 +6,47 @@ const LANGUAGES = ['en', 'es', 'pt', 'de', 'tr'] as const;
 
 // Shared topic IDs bridge languages without pretending to translate arbitrary text.
 const TOPICS = [
-  ['ancient_history', /\b(ancient|medieval|roman empire|antiguo|antigua|medieval|imperio romano|antigo|antiga|mittelalter|antike|antik|orta cag|roma imparatorlugu)\b/],
-  ['bible_religion', /\b(bible|biblical|jesus|scripture|biblia|biblico|jesus cristo|bibel|biblisch|incil|isa mesih|kuran)\b/],
-  ['prehistoric_life', /\b(dinosaur\w*|prehistoric|ice age|prehistor\w*|era glacial|dinosaurier|eiszeit|dinozor\w*|buz devri)\b/],
-  ['earth_space', /\b(volcano\w*|geolog\w*|earthquake\w*|planet\w*|black hole|volcan\w*|terremot\w*|buraco negro|schwarzes loch|erdbeben|vulkan\w*|deprem\w*|gezegen\w*|yanardag\w*)\b/],
-  ['engineering', /\b(engineering|bridge\w*|tunnel\w*|invention\w*|ingenieria|ingenharia|puente\w*|ponte\w*|erfindung\w*|brucke\w*|muhendislik|kopru\w*|icat\w*)\b/],
-  ['business_economics', /\b(econom\w*|bankrupt\w*|financial|business empire|finanz\w*|wirtschaft\w*|unternehmen|falencia|quiebra|finans\w*|iflas\w*)\b/],
-  ['survival_daily_life', /\b(surviv\w*|daily life|life inside|vida cotidiana|sobreviv\w*|uberleb\w*|alltag\w*|hayatta kal\w*|gundelik hayat)\b/],
-  ['psychology', /\b(psycholog\w*|human behavior|psicolog\w*|verhalten|psikoloj\w*|insan davranis\w*)\b/],
+  [
+    'ancient_history',
+    /\b(ancient|medieval|roman empire|antiguo|antigua|medieval|imperio romano|antigo|antiga|mittelalter|antike|antik|orta cag|roma imparatorlugu)\b/,
+  ],
+  [
+    'bible_religion',
+    /\b(bible|biblical|jesus|scripture|biblia|biblico|jesus cristo|bibel|biblisch|incil|isa mesih|kuran)\b/,
+  ],
+  [
+    'prehistoric_life',
+    /\b(dinosaur\w*|prehistoric|ice age|prehistor\w*|era glacial|dinosaurier|eiszeit|dinozor\w*|buz devri)\b/,
+  ],
+  [
+    'earth_space',
+    /\b(volcano\w*|geolog\w*|earthquake\w*|planet\w*|black hole|volcan\w*|terremot\w*|buraco negro|schwarzes loch|erdbeben|vulkan\w*|deprem\w*|gezegen\w*|yanardag\w*)\b/,
+  ],
+  [
+    'engineering',
+    /\b(engineering|bridge\w*|tunnel\w*|invention\w*|ingenieria|ingenharia|puente\w*|ponte\w*|erfindung\w*|brucke\w*|muhendislik|kopru\w*|icat\w*)\b/,
+  ],
+  [
+    'business_economics',
+    /\b(econom\w*|bankrupt\w*|financial|business empire|finanz\w*|wirtschaft\w*|unternehmen|falencia|quiebra|finans\w*|iflas\w*)\b/,
+  ],
+  [
+    'survival_daily_life',
+    /\b(surviv\w*|daily life|life inside|vida cotidiana|sobreviv\w*|uberleb\w*|alltag\w*|hayatta kal\w*|gundelik hayat)\b/,
+  ],
+  [
+    'psychology',
+    /\b(psycholog\w*|human behavior|psicolog\w*|verhalten|psikoloj\w*|insan davranis\w*)\b/,
+  ],
   ['hypothetical', /\b(what if|que pasaria si|e se voce|was ware wenn|eger .* olsaydi)\b/],
-  ['technology_ai', /\b(artificial intelligence|inteligencia artificial|kunstliche intelligenz|yapay zeka|robot\w*|comput\w*|bilgisayar\w*)\b/],
-  ['geography', /\b(geograph\w*|geograf\w*|border\w*|frontera\w*|fronteira\w*|landkarten|cografya|sinir\w*)\b/],
+  [
+    'technology_ai',
+    /\b(artificial intelligence|inteligencia artificial|kunstliche intelligenz|yapay zeka|robot\w*|comput\w*|bilgisayar\w*)\b/,
+  ],
+  [
+    'geography',
+    /\b(geograph\w*|geograf\w*|border\w*|frontera\w*|fronteira\w*|landkarten|cografya|sinir\w*)\b/,
+  ],
 ] as const;
 
 interface NicheChannel {
@@ -52,7 +82,7 @@ function phrases(title: string): Set<string> {
       !STOP.has(a) &&
       !STOP.has(b)
     ) {
-      result.add(a + ' ' + b);
+      result.add(`${a} ${b}`);
     }
   }
   return result;
@@ -67,10 +97,11 @@ export function buildNicheIntelligence(input: readonly NicheChannel[]) {
   >();
   const index = new Map<string, Set<string>>();
   for (const channel of qualified) {
-    const videos = [
-      ...new Map(channel.uploads.map((v) => [v.videoId, v])).values(),
-    ].filter(
-      (v) => v.kind === 'video' && (v.durationSec ?? 0) >= 480 && titleFormatSignals(v.title).length === 0,
+    const videos = [...new Map(channel.uploads.map((v) => [v.videoId, v])).values()].filter(
+      (v) =>
+        v.kind === 'video' &&
+        (v.durationSec ?? 0) >= 480 &&
+        titleFormatSignals(v.title).length === 0,
     );
     const counts = new Map<string, number>();
     for (const video of videos) {
@@ -184,8 +215,12 @@ export function buildNicheIntelligence(input: readonly NicheChannel[]) {
     unclassifiedChannels: [...profiles.values()]
       .filter((p) => !p.topics.length)
       .map((p) => p.channel.id),
-    topicGroups: topicGroups.sort((a, b) => b.channels - a.channels || a.topic.localeCompare(b.topic)),
-    microNiches: microNiches.sort((a, b) => b.channelIds.length - a.channelIds.length).slice(0, 100),
+    topicGroups: topicGroups.sort(
+      (a, b) => b.channels - a.channels || a.topic.localeCompare(b.topic),
+    ),
+    microNiches: microNiches
+      .sort((a, b) => b.channelIds.length - a.channelIds.length)
+      .slice(0, 100),
     similarChannelCount: similarChannels.length,
     similarChannels: similarChannels.slice(0, 200),
     caveat:

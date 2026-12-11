@@ -212,7 +212,9 @@ export function RadarDashboard() {
             </Section>
           </div>
           <Section title="Araştırma uygunluğu">
-            <p className="mb-3 text-muted">Başlık ve performans ön elemesi; faceless üretim doğrulaması değil.</p>
+            <p className="mb-3 text-muted">
+              Başlık ve performans ön elemesi; faceless üretim doğrulaması değil.
+            </p>
             <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
               {Object.entries(data.researchFit ?? {}).map(([tier, count]) => (
                 <Stat key={tier} label={tier} value={count} />
@@ -222,7 +224,8 @@ export function RadarDashboard() {
           {data.niches && (
             <Section title="Niş haritası · çok dilli kapsama">
               <p className="mb-3 text-muted">
-                {data.niches.classifiedChannels}/{data.niches.qualifiedChannels} adayda tekrarlanan konu kanıtı.
+                {data.niches.classifiedChannels}/{data.niches.qualifiedChannels} adayda tekrarlanan
+                konu kanıtı.
                 {data.niches.similarChannelCount} başlık benzerliği çifti; sahiplik kanıtı değil.
                 Boş dil alanları yalnız radarın veri açığıdır.
               </p>
@@ -241,7 +244,11 @@ export function RadarDashboard() {
                       <tr key={group.topic} className="border-line border-t">
                         <td className="py-2 pr-3">{group.topic}</td>
                         <td>{fmt(group.channels)}</td>
-                        <td>{group.languages.map((lang) => lang.language + ': ' + lang.channels).join(' · ')}</td>
+                        <td>
+                          {group.languages
+                            .map((lang) => `${lang.language}: ${lang.channels}`)
+                            .join(' · ')}
+                        </td>
                         <td>{group.exploreLanguages.join(', ') || '—'}</td>
                       </tr>
                     ))}
@@ -250,8 +257,13 @@ export function RadarDashboard() {
               </div>
               <h3 className="mt-4 mb-2 font-medium">Tekrarlanan mikro niş ifadeleri</h3>
               {data.niches.microNiches.map((item) => (
-                <div key={JSON.stringify([item.language, item.phrase])} className="flex justify-between border-line border-b py-2">
-                  <span>{item.phrase} · {item.language}</span>
+                <div
+                  key={JSON.stringify([item.language, item.phrase])}
+                  className="flex justify-between border-line border-b py-2"
+                >
+                  <span>
+                    {item.phrase} · {item.language}
+                  </span>
                   <span>{fmt(item.channelIds.length)} kanal</span>
                 </div>
               ))}
@@ -290,7 +302,9 @@ export function RadarDashboard() {
                         <td className="tnum text-right">{fmt(row.budgetRequests)}</td>
                         <td className="tnum text-right">{fmt(row.uniqueRetainedChannels)}</td>
                         <td className="tnum text-right">{fmt(row.channelsPer100BudgetRequests)}</td>
-                        <td className="tnum text-right">{fmt(row.qualityPer100BudgetRequests ?? null)}</td>
+                        <td className="tnum text-right">
+                          {fmt(row.qualityPer100BudgetRequests ?? null)}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
