@@ -1,0 +1,61 @@
+import type { RawVideoCard } from '@hype/shared';
+import { expect, it } from 'vitest';
+import { deriveDiscoveryQueries } from './discovery-intelligence.js';
+import { assessResearchFit, discoveryReward } from './research-fit.js';
+import { channelQuality } from './research-quality.js';
+
+const now = 1_800_000_000_000;
+function video(n: number, title: string, views = 20_000): RawVideoCard {
+  return {
+    videoId: String(n).padStart(11, '0'),
+    title,
+    channelId: null,
+    channelName: null,
+    kind: 'video',
+    durationSec: 1500,
+    viewsApprox: views,
+    publishedAgeDays: 5 + n,
+    thumbnailUrl: null,
+    sourceNodeType: 'test',
+  };
+}
+const uploads = Array.from({ length: 8 }, (_, i) =>
+  video(i, 'How the ancient sailors crossed the ocean'),
+);
+const quality = (items: RawVideoCard[], at = now) => channelQuality(items, at, now, 0, 0);
+
+it('marks consistent metadata as a candidate, never verified production', () => {
+  const fit = assessResearchFit(uploads, quality(uploads));
+  expect(fit.tier).toBe('strong');
+  expect(fit.productionVerified).toBe(false);
+  expect(assessResearchFit(uploads, quality(uploads), true).tier).toBe('excluded');
+  expect(assessResearchFit(uploads, quality(uploads, now - 4 * 86_400_000)).tier).toBe(
+    'insufficient',
+  );
+});
+
+it('does not reward repeated explicit off-format or possible physical footage', () => {
+  const movies = uploads.map((v) => ({ ...v, title: 'Full Movie: The Hidden World' }));
+  const physical = uploads.map((v) => ({ ...v, title: 'I restored my old car' }));
+  expect(assessResearchFit(movies, quality(movies)).tier).toBe('off_format');
+  expect(assessResearchFit(physical, quality(physical)).tier).toBe('review');
+  expect(discoveryReward('off_format')).toBe(0);
+  expect(discoveryReward('promising')).toBe(0.5);
+});
+
+it('derives bounded experimental phrases only from qualifying same-language titles', () => {
+  const rows = [
+    { id: 'a', tier: 'strong' as const, uploads },
+    { id: 'b', tier: 'off_format' as const, uploads },
+  ];
+  const candidates = deriveDiscoveryQueries(rows, 'en', ['ancient sailors crossed']);
+  expect(candidates.some((item) => item.query === 'ancient sailors')).toBe(true);
+  expect(candidates.some((item) => item.query === 'ancient sailors crossed')).toBe(false);
+  expect(candidates.every((item) => item.supportingChannels === 1)).toBe(true);
+  expect(deriveDiscoveryQueries(rows, 'tr', [])).toEqual([]);
+});
+
+it('does not turn one viral upload into a strong channel', () => {
+  const items = uploads.map((v, i) => ({ ...v, viewsApprox: i === 0 ? 1_000_000 : 1000 }));
+  expect(assessResearchFit(items, quality(items)).tier).toBe('review');
+});

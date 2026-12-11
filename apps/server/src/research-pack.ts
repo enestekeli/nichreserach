@@ -9,6 +9,7 @@ import {
   RawVideoCardSchema,
 } from '@hype/shared';
 import { discoveryEvidence } from './research-discovery.js';
+import { assessResearchFit } from './research-fit.js';
 import { channelQuality, repeatedContentEvidence } from './research-quality.js';
 
 interface CapturedChannel {
@@ -118,7 +119,10 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       if (!Array.isArray(rawUploads)) throw new Error('Invalid upload list');
       for (const row of rawUploads) {
         const parsed = RawVideoCardSchema.safeParse(row);
-        if (!parsed.success) {
+        if (
+          !parsed.success ||
+          (parsed.data.channelId && parsed.data.channelId !== record.channelId)
+        ) {
           invalidRows += 1;
           continue;
         }
@@ -200,13 +204,21 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
         deltaSubscribers: latestSubs.subsApprox - earlier.subsApprox,
       };
     };
+    const quality = channelQuality(uploads, record.snapshotAt, now, invalidRows, duplicates);
+    const researchFit = assessResearchFit(
+      uploads,
+      quality,
+      OWN_CHANNEL_IDS.includes(record.channelId) ||
+        ['user_blocked', 'blocklisted'].includes(record.verdict ?? ''),
+    );
     return {
       id: record.channelId,
       name: record.channelName,
       url: `https://www.youtube.com/channel/${record.channelId}`,
       ownChannel: OWN_CHANNEL_IDS.includes(record.channelId),
       titleLanguages: counts,
-      quality: channelQuality(uploads, record.snapshotAt, now, invalidRows, duplicates),
+      quality,
+      researchFit,
       declaredCountry: record.country,
       subscribersAtCapture: record.subsApprox,
       subscribersAtSnapshot: record.snapshotAt === null ? null : record.snapshotSubs,
@@ -334,6 +346,7 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       'Abone sayısı yuvarlanabilir; negatif abone farkı gerçek kayıp veya düzeltme olabilir.',
       'Büyüme kapsamı yalnız seçili en yeni 15 video ile sınırlıdır; toplam kanal büyümesi değildir.',
       'Format işaretleri yalnızca başlık kanıtıdır; gerçek çekim veya AI kullanımı doğrulanmış değildir.',
+      'researchFit üretim doğrulaması değil, güncel başlık ve performans verisinden hesaplanan ön elemedir. Hiçbir kanal silinmez.',
       'Olası tekrar çiftleri en az üç normalleştirilmiş başlık ve tam süre eşleşmesidir; sahiplik kanıtı değildir.',
     ],
     trackingSummary: {
@@ -345,6 +358,12 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       channelsWithSubscriberH24: channels.filter((c) => c.subscriberGrowth.h24 !== null).length,
       channelsWithSubscriberD7: channels.filter((c) => c.subscriberGrowth.d7 !== null).length,
     },
+    researchFitSummary: Object.fromEntries(
+      ['strong', 'promising', 'review', 'off_format', 'insufficient', 'excluded'].map((tier) => [
+        tier,
+        channels.filter((c) => c.researchFit.tier === tier).length,
+      ]),
+    ),
     qualitySummary: {
       missingSnapshots: channels.filter((c) => c.quality.flags.includes('missing_snapshot')).length,
       staleSnapshots: channels.filter((c) => c.quality.flags.includes('stale_snapshot')).length,

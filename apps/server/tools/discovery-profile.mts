@@ -1,5 +1,7 @@
 import type { DbHandle } from '@hype/db';
-import { type CrawlConfig, CrawlConfigSchema } from '@hype/shared';
+import { type CrawlConfig, CrawlConfigSchema, FunnelStatsSchema } from '@hype/shared';
+import { deriveDiscoveryQueries, discoveryChannels } from '../src/discovery-intelligence.js';
+import { discoveryReward } from '../src/research-fit.js';
 
 const REGIONS = { en: 'US', es: 'MX', pt: 'BR', de: 'DE', tr: 'TR' } as const;
 type Language = keyof typeof REGIONS;
@@ -163,7 +165,7 @@ const QUERIES: Record<Language, string[]> = {
 };
 
 type RunRow = { runId: string; statsJson: string | null };
-type Evidence = { searches: number; requests: number; channels: number };
+type Evidence = { searches: number; requests: number; ids: Set<string> };
 
 export function chooseDiscoveryConfig(
   raw: DbHandle['raw'],
@@ -199,49 +201,60 @@ export function chooseDiscoveryConfig(
        order by started_at desc limit 80`,
     )
     .all(language) as RunRow[];
+  const pool = discoveryChannels(raw, Date.now());
+  const tiers = new Map(pool.map((channel) => [channel.id, channel.tier]));
   const captured = raw.prepare(
-    `select seed_query as query, count(distinct channel_id) as n from videos
-       where run_id = ? and score_type = 'channel' and status != 'discarded'
-       group by seed_query`,
+    `select distinct seed_query as query, channel_id as channelId from videos
+       where run_id = ? and score_type = 'channel' and status != 'discarded'`,
   );
   const evidence = new Map<string, Evidence>();
   for (const row of rows) {
-    const stats = JSON.parse(row.statsJson ?? 'null') as {
-      seedPerformance?: { query: string; searches: number; budgetRequests: number }[];
-    } | null;
-    const hits = new Map(
-      (captured.all(row.runId) as { query: string | null; n: number }[]).map((item) => [
-        item.query,
-        item.n,
-      ]),
-    );
-    for (const item of stats?.seedPerformance ?? []) {
+    let parsed: ReturnType<typeof FunnelStatsSchema.safeParse>;
+    try {
+      parsed = FunnelStatsSchema.safeParse(JSON.parse(row.statsJson ?? 'null'));
+    } catch {
+      continue;
+    }
+    if (!parsed.success) continue;
+    const stats = parsed.data;
+    const hits = captured.all(row.runId) as { query: string | null; channelId: string }[];
+    for (const item of stats.seedPerformance ?? []) {
       if (item.searches < 1) continue;
-      const prev = evidence.get(item.query) ?? { searches: 0, requests: 0, channels: 0 };
-      evidence.set(item.query, {
-        searches: prev.searches + item.searches,
-        requests: prev.requests + item.budgetRequests,
-        channels: prev.channels + (hits.get(item.query) ?? 0),
-      });
+      const prev = evidence.get(item.query) ?? { searches: 0, requests: 0, ids: new Set<string>() };
+      prev.searches += item.searches;
+      prev.requests += item.budgetRequests;
+      for (const hit of hits) {
+        if (hit.query === item.query) prev.ids.add(hit.channelId);
+      }
+      evidence.set(item.query, prev);
     }
   }
 
   const candidates = QUERIES[language];
+  const dynamic = deriveDiscoveryQueries(pool, language, candidates).map((item) => item.query);
   const score = (query: string) => {
     const item = evidence.get(query);
-    return item ? item.channels / (item.requests + 50) : 0;
+    if (!item) return 0;
+    const reward = [...item.ids].reduce(
+      (sum, id) => sum + discoveryReward(tiers.get(id) ?? 'insufficient'),
+      0,
+    );
+    return reward / (item.requests + 50);
   };
   const offset = total % candidates.length;
   const rotated = [...candidates.slice(offset), ...candidates.slice(0, offset)];
   const unexplored = [...rotated].sort(
     (a, b) => (evidence.get(a)?.searches ?? 0) - (evidence.get(b)?.searches ?? 0),
   );
-  const proven = [...rotated].sort((a, b) => score(b) - score(a));
+  const proven = [...rotated, ...dynamic].sort((a, b) => score(b) - score(a));
   const winners = proven.filter((query) => score(query) > 0);
+  const dynamicTrials = [...dynamic]
+    .sort((a, b) => (evidence.get(a)?.searches ?? 0) - (evidence.get(b)?.searches ?? 0))
+    .slice(0, 2);
   const selected =
     profile === 'related'
-      ? [...winners.slice(0, 4), ...unexplored]
-      : [...unexplored.slice(0, 4), ...winners.slice(0, 2), ...unexplored];
+      ? [...dynamicTrials, ...winners.slice(0, 4), ...unexplored]
+      : [...dynamicTrials, ...unexplored.slice(0, 2), ...winners.slice(0, 2), ...unexplored];
 
   return CrawlConfigSchema.parse({
     ...defaults,

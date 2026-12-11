@@ -216,3 +216,9 @@ kasıtlı olarak insan-hızında sınırlandırılmıştır. YouTube Hizmet Şar
 Radar panelindeki **LLM araştırma dosyasını indir** bağlantısını kullan veya Windows'ta
 `llm-arastirma.cmd` çalıştır. `exports/llm-arastirma.json` dosyasını web erişimli bir LLM'e ver.
 Yerel Ollama, embedding, kümeleme ve pazar puanlama kaldırıldı. [Kullanım ve kapsam](docs/llm-research-pack.md).
+
+### Araştırma uygunluğu ve adaptif keşif (Faz 12–15)
+
+`llm-arastirma.json` artık her kanal için `researchFit` ve havuz için `researchFitSummary` içerir. Strong: en az 8 olgun uzun video, en az %50 hedef süre ve 10 bin medyan; promising: en az 3 olgun video, en az 2 hedef süreli video, %35 hedef süre ve 5 bin medyan. Tek viral video, olası fiziksel çekim veya oyun sinyalleri incelemeye ayrılır. Bayat/eksik veri yeterli sayılmaz. Bunlar başlık ve performans temelli aday sınıflarıdır, faceless üretimin doğrulaması değildir. Mevcut kayıtlar ve takip geçmişi korunur.
+
+Otomatik gözcü aynı dilde güçlü/umut verici kanalların olgun başlıklarından tekrar eden 2–3 kelimelik sorgu adayları çıkarır. Tur başına en çok iki deneme slotu, aday yoksa statik havuz kullanılır. Sorgu ödülü son 80 uygun turun benzersiz saklanan kanallarına dayanır (strong=1, promising=0.5, diğerleri=0); güncel sınıflandırma kullanılır, tarihsel nedensellik veya gerçek HTTP sayısı değildir. Mevcut 120 sorgu ve dil rotasyonu korunur. Yeni sorgular en çok 60 aday/dil ile sınırlıdır; AI kullanılmaz. Veritabanı migrasyonu gerekmez.
