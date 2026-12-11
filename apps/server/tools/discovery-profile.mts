@@ -177,7 +177,7 @@ export function chooseDiscoveryConfig(
       `select json_extract(config_json, '$.discoveryProfile') as profile,
             json_extract(config_json, '$.crawlLanguages[0]') as language,
             count(*) as n from runs
-       where json_extract(config_json, '$.discoveryProfile') is not null
+       where json_valid(config_json) and json_extract(config_json, '$.discoveryProfile') is not null
        group by profile, language`,
     )
     .all() as { profile: Profile; language: string; n: number }[];
@@ -195,7 +195,7 @@ export function chooseDiscoveryConfig(
   const rows = raw
     .prepare(
       `select run_id as runId, stats_json as statsJson
-       from runs where json_extract(config_json, '$.discoveryProfile') is not null
+       from runs where json_valid(config_json) and json_extract(config_json, '$.discoveryProfile') is not null
          and json_extract(config_json, '$.crawlLanguages[0]') = ?
          and status in ('completed', 'aborted') and stats_json is not null
        order by started_at desc limit 80`,
@@ -251,10 +251,20 @@ export function chooseDiscoveryConfig(
   const dynamicTrials = [...dynamic]
     .sort((a, b) => (evidence.get(a)?.searches ?? 0) - (evidence.get(b)?.searches ?? 0))
     .slice(0, 2);
-  const selected =
-    profile === 'related'
-      ? [...dynamicTrials, ...winners.slice(0, 4), ...unexplored]
-      : [...dynamicTrials, ...unexplored.slice(0, 2), ...winners.slice(0, 2), ...unexplored];
+  const chosen = new Set(dynamicTrials);
+  const take = (queries: string[], count: number) => {
+    let added = 0;
+    for (const query of queries) {
+      if (added >= count || chosen.size >= 6) break;
+      if (chosen.has(query)) continue;
+      chosen.add(query);
+      added += 1;
+    }
+  };
+  if (profile !== 'related') take(unexplored, 2);
+  take(winners, profile === 'related' ? 4 : 2);
+  take(unexplored, 6);
+  const selected = [...chosen];
 
   return CrawlConfigSchema.parse({
     ...defaults,

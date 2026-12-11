@@ -1,0 +1,105 @@
+import type { DbHandle } from '@hype/db';
+import { FunnelStatsSchema } from '@hype/shared';
+import { discoveryChannels } from './discovery-intelligence.js';
+import { discoveryReward, type ResearchFit } from './research-fit.js';
+
+const DAY = 86_400_000;
+
+interface RunRow {
+  id: string;
+  statsJson: string;
+}
+
+/** Compare equal, fully elapsed windows; quality is always evaluated at audit time. */
+export function auditDiscovery(raw: DbHandle['raw'], now: number, days = 3) {
+  if (!Number.isInteger(days) || days < 1 || days > 30) throw new Error('Invalid window days');
+  const pool = discoveryChannels(raw, now);
+  const tiers = new Map(pool.map((c) => [c.id, c.tier]));
+  const runs = raw.prepare(
+    `select run_id as id, stats_json as statsJson from runs
+       where json_valid(config_json)
+         and json_extract(config_json, '$.discoveryProfile') is not null
+         and status in ('completed', 'aborted')
+         and started_at >= ? and ended_at < ? and ended_at >= started_at
+         and stats_json is not null`,
+  );
+  const captures = raw.prepare(
+    `select distinct channel_id as id, seed_query as query from videos
+       where run_id = ? and score_type = 'channel' and status != 'discarded'`,
+  );
+  function window(from: number, to: number) {
+    const rows = runs.all(from, to) as RunRow[];
+    const ids = new Set<string>();
+    let measuredRuns = 0;
+    let searches = 0;
+    let budgetRequests = 0;
+    let scanned = 0;
+    const queries = new Set<string>();
+    for (const row of rows) {
+      let parsed: ReturnType<typeof FunnelStatsSchema.safeParse>;
+      try {
+        parsed = FunnelStatsSchema.safeParse(JSON.parse(row.statsJson));
+      } catch {
+        continue;
+      }
+      if (!parsed.success) continue;
+      const seeds = (parsed.data.seedPerformance ?? []).filter((s) => s.searches > 0);
+      if (!seeds.length) continue;
+      measuredRuns += 1;
+      const searched = new Set(seeds.map((s) => s.query));
+      for (const seed of seeds) {
+        queries.add(seed.query);
+        searches += seed.searches;
+        budgetRequests += seed.budgetRequests;
+        scanned += seed.scanned;
+      }
+      for (const card of captures.all(row.id) as { id: string; query: string | null }[]) {
+        if (card.query && searched.has(card.query)) ids.add(card.id);
+      }
+    }
+    const strong = [...ids].filter((id) => tiers.get(id) === 'strong').length;
+    const promising = [...ids].filter((id) => tiers.get(id) === 'promising').length;
+    const reward = [...ids].reduce(
+      (sum, id) => sum + discoveryReward(tiers.get(id) ?? 'insufficient'),
+      0,
+    );
+    return {
+      from: new Date(from).toISOString(),
+      to: new Date(to).toISOString(),
+      eligibleRuns: rows.length,
+      measuredRuns,
+      searches,
+      distinctQueries: queries.size,
+      budgetRequests,
+      scanned,
+      retainedChannels: ids.size,
+      strongNow: strong,
+      promisingNow: promising,
+      qualityPer100BudgetRequests: budgetRequests ? (reward * 100) / budgetRequests : null,
+      retainedPer100BudgetRequests: budgetRequests ? (ids.size * 100) / budgetRequests : null,
+    };
+  }
+  const counts: Record<ResearchFit, number> = {
+    strong: 0,
+    promising: 0,
+    review: 0,
+    off_format: 0,
+    insufficient: 0,
+    excluded: 0,
+  };
+  for (const channel of pool) counts[channel.tier] += 1;
+  return {
+    schema: 'hype-radar.discovery-audit.v1',
+    createdAt: new Date(now).toISOString(),
+    windowDays: days,
+    pool: { channelsWithCacheRow: pool.length, tiers: counts },
+    previous: window(now - 2 * days * DAY, now - days * DAY),
+    recent: window(now - days * DAY, now),
+    caveats: [
+      'Only fully contained completed/aborted automatic runs with valid seed stats are measured.',
+      'Retained captures and quality tiers are current; not historical quality at capture.',
+      'Windows can contain different discovery strategies. Not a controlled causal experiment.',
+      'Budget requests are internal accounting, not exact HTTP counts.',
+    ],
+  };
+}

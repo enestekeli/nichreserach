@@ -48,3 +48,10 @@ export function openDatabase(path: string): DbHandle {
     },
   };
 }
+
+/** Existing SQLite data only: no migrations, maintenance or WAL checkpoint. */
+export function openReadOnlyDatabase(path: string): DbHandle {
+  const raw = new Database(path, { readonly: true, fileMustExist: true });
+  raw.pragma('busy_timeout = 5000');
+  return { db: drizzle(raw, { schema }), raw, close: () => raw.close() };
+}

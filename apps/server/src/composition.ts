@@ -5,7 +5,11 @@ import {
   createStorage,
   type Storage,
 } from '@hype/db';
-import { createInnertubeAdapter, installParserTelemetry } from '@hype/innertube';
+import {
+  createInnertubeAdapter,
+  createParserWarningLimiter,
+  installParserTelemetry,
+} from '@hype/innertube';
 import type {
   CrawlConfig,
   DomainEvent,
@@ -104,13 +108,18 @@ export class AppContext {
       },
     });
 
-    installParserTelemetry((warning) => {
-      this.bus.emit(this.activeRun, {
-        type: 'parser_warning',
-        errorType: warning.errorType,
-        className: warning.className,
-      });
-    });
+    installParserTelemetry(
+      createParserWarningLimiter((warning, suppressed) => {
+        this.bus.emit(this.activeRun, {
+          type: 'parser_warning',
+          errorType: warning.errorType,
+          className: warning.className,
+        });
+        if (suppressed > 0) {
+          options.logger.info({ ...warning, suppressed }, 'repeated parser warnings summarized');
+        }
+      }),
+    );
 
     this.engine = new CrawlerEngine({
       gateway: this.adapter.gateway,
