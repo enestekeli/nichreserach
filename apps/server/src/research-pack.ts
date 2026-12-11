@@ -8,6 +8,7 @@ import {
   type RawVideoCard,
   RawVideoCardSchema,
 } from '@hype/shared';
+import { crossLanguageEvidence } from './cross-language-evidence.js';
 import { buildNicheIntelligence } from './niche-intelligence.js';
 import { discoveryEvidence } from './research-discovery.js';
 import { assessResearchFit } from './research-fit.js';
@@ -279,6 +280,7 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
   });
   channels.sort((a, b) => (b.recent10MedianViews ?? -1) - (a.recent10MedianViews ?? -1));
   const possibleContentRepeats = repeatedContentEvidence(samples);
+  const crossLanguageCandidates = crossLanguageEvidence(samples);
   const sampleById = new Map(samples.map((sample) => [sample.id, sample.videos]));
   const nicheIntelligence = buildNicheIntelligence(
     channels.map((channel) => ({
@@ -388,6 +390,7 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       possibleRepeatPairs: possibleContentRepeats.length,
     },
     possibleContentRepeats,
+    crossLanguageCandidates,
     nicheIntelligence,
     channels,
     discovery: discoveryEvidence(raw, new Map(channels.map((c) => [c.id, c.researchFit.tier]))),
