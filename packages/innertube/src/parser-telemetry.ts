@@ -5,6 +5,31 @@ export interface ParserWarning {
   className: string;
 }
 
+/** First event and then one per key per minute; keep suppressed counts. */
+export function createParserWarningLimiter(
+  emit: (warning: ParserWarning, suppressed: number) => void,
+  now: () => number = Date.now,
+) {
+  const entries = new Map<string, { at: number; suppressed: number }>();
+  return (warning: ParserWarning): void => {
+    const key = JSON.stringify([warning.errorType, warning.className]);
+    const time = now();
+    const previous = entries.get(key);
+    if (previous && time - previous.at < 60_000) {
+      previous.suppressed += 1;
+      return;
+    }
+    // Bound memory even if upstream emits many unknown class names.
+    if (!previous && entries.size >= 256) {
+      const oldest = entries.keys().next().value;
+      if (oldest !== undefined) entries.delete(oldest);
+    }
+    entries.delete(key);
+    entries.set(key, { at: time, suppressed: 0 });
+    emit(warning, previous?.suppressed ?? 0);
+  };
+}
+
 /**
  * YouTube arayüz değişikliklerinin erken uyarı sistemi.
  *

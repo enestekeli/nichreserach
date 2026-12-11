@@ -20,6 +20,7 @@
     "dedupe-pool": "tsx apps/server/tools/dedupe-pool.mts",
     "prune-pool": "tsx apps/server/tools/prune-pool.mts",
     "keep-only": "tsx apps/server/tools/keep-only.mts",
+    "research:audit": "tsx apps/server/tools/discovery-audit.mts",
     "research:export": "tsx apps/server/tools/research-export.mts",
     "script:transcripts": "tsx apps/server/tools/transcripts.mts",
     "script:sample": "tsx apps/server/tools/script-sample.mts",
