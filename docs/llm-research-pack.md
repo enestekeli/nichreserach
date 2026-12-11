@@ -33,3 +33,5 @@ Niche intelligence: güçlü/umut verici kanallar, 11 çok dilli konu sözlüğ�
 ## Canlı denetim
 
 `pnpm.cmd research:audit 3` iki eşit 3 günlük zaman penceresini karşılaştırır (1–30 gün seçilebilir). Salt okunur bağlantı kullanır, tarama durdurulmaz. Tarihli `exports/kesif-denetimi-*.json` çıktısı saklanır. Tamamen pencere içinde kalan, geçerli tohum istatistiği bulunan tamamlanmış/iptal edilmiş otomatik turlar ölçülür. Kalite bugünkü snapshot üzerinden hesaplanır; geçmişteki kaliteyi yeniden kurmaz. Sonuç kontrollü A/B testi değildir. Tekrarlı parser olayları aynı tip/sınıf için dakikada bir ile sınırlanır, sonraki olay bastırılan sayıyı özetler. Kütüphanenin kendi doğrudan stderr uyarıları bu kapsamın dışında kalabilir.
+
+Araştırma ve senaryo exportları ile otomatik sorgu planlama da salt okunur SQLite bağlantısını kullanır; güncel şema gerekir, eksik DB oluşturulmaz. Denetim, saklanan benzersiz kanal sayısının yanında ilk saklanan kartı ilgili pencereye düşen kanalları da ayrı sayar. Bu ilk görülme veya tarihsel sınıf değildir.

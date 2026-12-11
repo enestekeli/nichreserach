@@ -395,7 +395,8 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       .prepare(
         `select run_id as runId, started_at as startedAt, status, config_json as configJson,
                 stats_json as statsJson
-           from runs where json_extract(config_json, '$.discoveryProfile') is not null
+           from runs where json_valid(config_json)
+             and json_extract(config_json, '$.discoveryProfile') is not null
            order by started_at desc limit 100`,
       )
       .all()
@@ -408,8 +409,13 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
           statsJson: string | null;
         };
         const config = JSON.parse(run.configJson);
-        const parsed = FunnelStatsSchema.safeParse(JSON.parse(run.statsJson ?? 'null'));
-        const stats = parsed.success ? parsed.data : null;
+        let stats: ReturnType<typeof FunnelStatsSchema.parse> | null = null;
+        try {
+          const parsed = FunnelStatsSchema.safeParse(JSON.parse(run.statsJson ?? 'null'));
+          if (parsed.success) stats = parsed.data;
+        } catch {
+          // Preserve the run, even when historical statistics are corrupt.
+        }
         return {
           runId: run.runId,
           startedAt: new Date(run.startedAt).toISOString(),

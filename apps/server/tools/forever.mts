@@ -19,7 +19,7 @@
  */
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openDatabase, pruneStaleSnapshots } from '@hype/db';
+import { openDatabase, openReadOnlyDatabase, pruneStaleSnapshots } from '@hype/db';
 import { type CrawlConfig, CrawlConfigSchema } from '@hype/shared';
 import { chooseDiscoveryConfig } from './discovery-profile.mjs';
 
@@ -89,10 +89,12 @@ async function startRun(): Promise<string> {
       await fetch(`${BASE}/api/config/defaults`, { signal: AbortSignal.timeout(10_000) })
     ).json(),
   );
-  const handle = openDatabase(DB_PATH);
+  const handle = openReadOnlyDatabase(DB_PATH);
   let config: CrawlConfig;
   try {
-    config = chooseDiscoveryConfig(handle.raw, defaults, DISCOVERY_BUDGET);
+    config = handle.raw.transaction(() =>
+      chooseDiscoveryConfig(handle.raw, defaults, DISCOVERY_BUDGET),
+    )();
   } finally {
     handle.close();
   }
