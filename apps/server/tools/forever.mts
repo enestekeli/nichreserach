@@ -221,11 +221,7 @@ for (;;) {
     }
 
     // Bakım MOLA ANINDA: tarama sürerken yazmak kilitlenme riski.
-    if (
-      COMPACT_EVERY_RUNS > 0 &&
-      started > lastCompactedAt &&
-      started % COMPACT_EVERY_RUNS === 0
-    ) {
+    if (COMPACT_EVERY_RUNS > 0 && started > lastCompactedAt && started % COMPACT_EVERY_RUNS === 0) {
       compact();
       lastCompactedAt = started;
     }
