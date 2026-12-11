@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openDatabase } from '@hype/db';
+import { openReadOnlyDatabase } from '@hype/db';
 import { buildScriptSamplePlan } from '../src/script-sampling.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -11,7 +11,7 @@ const ids = process.argv.slice(2);
 if (ids.some((id) => !/^UC[A-Za-z0-9_-]{22}$/.test(id))) {
   throw new Error('Usage: script:sample [channelId ...]');
 }
-const handle = openDatabase(dbPath);
+const handle = openReadOnlyDatabase(dbPath);
 try {
   const plan = handle.raw.transaction(() => buildScriptSamplePlan(handle.raw, ids))();
   const directory = resolve(root, 'exports');

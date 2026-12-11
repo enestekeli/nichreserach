@@ -1,14 +1,14 @@
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openDatabase } from '@hype/db';
+import { openReadOnlyDatabase } from '@hype/db';
 import { buildResearchPack } from '../src/research-pack.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const directory = resolve(root, 'exports');
 const dbPath = process.env.HYPE_DB ?? resolve(root, 'data/hype.db');
 if (!existsSync(dbPath)) throw new Error(`Veritabani bulunamadi: ${dbPath}`);
-const handle = openDatabase(dbPath);
+const handle = openReadOnlyDatabase(dbPath);
 try {
   const pack = buildResearchPack(handle.raw, directory);
   mkdirSync(directory, { recursive: true });

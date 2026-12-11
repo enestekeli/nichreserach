@@ -27,6 +27,10 @@ export function auditDiscovery(raw: DbHandle['raw'], now: number, days = 3) {
     `select distinct channel_id as id, seed_query as query from videos
        where run_id = ? and score_type = 'channel' and status != 'discarded'`,
   );
+  const firstCaptures = raw.prepare(
+    `select min(caught_at) as firstAt from videos
+       where channel_id = ? and score_type = 'channel' and status != 'discarded'`,
+  );
   function window(from: number, to: number) {
     const rows = runs.all(from, to) as RunRow[];
     const ids = new Set<string>();
@@ -57,6 +61,10 @@ export function auditDiscovery(raw: DbHandle['raw'], now: number, days = 3) {
         if (card.query && searched.has(card.query)) ids.add(card.id);
       }
     }
+    const newIds = [...ids].filter((id) => {
+      const row = firstCaptures.get(id) as { firstAt: number | null };
+      return row.firstAt !== null && row.firstAt >= from && row.firstAt < to;
+    });
     const strong = [...ids].filter((id) => tiers.get(id) === 'strong').length;
     const promising = [...ids].filter((id) => tiers.get(id) === 'promising').length;
     const reward = [...ids].reduce(
@@ -73,6 +81,8 @@ export function auditDiscovery(raw: DbHandle['raw'], now: number, days = 3) {
       budgetRequests,
       scanned,
       retainedChannels: ids.size,
+      newlyRetainedChannels: newIds.length,
+      newlyRetainedStrongNow: newIds.filter((id) => tiers.get(id) === 'strong').length,
       strongNow: strong,
       promisingNow: promising,
       qualityPer100BudgetRequests: budgetRequests ? (reward * 100) / budgetRequests : null,
@@ -98,6 +108,7 @@ export function auditDiscovery(raw: DbHandle['raw'], now: number, days = 3) {
     caveats: [
       'Only fully contained completed/aborted automatic runs with valid seed stats are measured.',
       'Retained captures and quality tiers are current; not historical quality at capture.',
+      'Newly retained means earliest surviving channel card is in the window, not first ever seen.',
       'Windows can contain different discovery strategies. Not a controlled causal experiment.',
       'Budget requests are internal accounting, not exact HTTP counts.',
     ],
