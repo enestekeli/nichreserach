@@ -1,5 +1,5 @@
 import type { DbHandle } from '@hype/db';
-import { type CrawlConfig, CrawlConfigSchema } from '@hype/shared';
+import { type CrawlConfig, CrawlConfigSchema, FunnelStatsSchema } from '@hype/shared';
 import { deriveDiscoveryQueries, discoveryChannels } from '../src/discovery-intelligence.js';
 import { discoveryReward } from '../src/research-fit.js';
 
@@ -209,14 +209,16 @@ export function chooseDiscoveryConfig(
   );
   const evidence = new Map<string, Evidence>();
   for (const row of rows) {
-    let stats: { seedPerformance?: { query: string; searches: number; budgetRequests: number }[] } | null;
+    let parsed: ReturnType<typeof FunnelStatsSchema.safeParse>;
     try {
-      stats = JSON.parse(row.statsJson ?? 'null');
+      parsed = FunnelStatsSchema.safeParse(JSON.parse(row.statsJson ?? 'null'));
     } catch {
       continue;
     }
+    if (!parsed.success) continue;
+    const stats = parsed.data;
     const hits = captured.all(row.runId) as { query: string | null; channelId: string }[];
-    for (const item of stats?.seedPerformance ?? []) {
+    for (const item of stats.seedPerformance ?? []) {
       if (item.searches < 1) continue;
       const prev = evidence.get(item.query) ?? { searches: 0, requests: 0, ids: new Set<string>() };
       prev.searches += item.searches;

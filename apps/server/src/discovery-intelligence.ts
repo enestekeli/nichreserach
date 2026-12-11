@@ -124,9 +124,7 @@ export function deriveDiscoveryQueries(
     .filter((item) => item.channels.size >= 2 || item.videos >= 3)
     .sort(
       (a, b) =>
-        b.channels.size - a.channels.size ||
-        b.videos - a.videos ||
-        a.query.localeCompare(b.query),
+        b.channels.size - a.channels.size || b.videos - a.videos || a.query.localeCompare(b.query),
     )
     .slice(0, 60)
     .map((item) => ({

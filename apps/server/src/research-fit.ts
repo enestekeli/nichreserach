@@ -1,8 +1,14 @@
 import { median, normalizeTopicText } from '@hype/core';
 import type { RawVideoCard } from '@hype/shared';
-import { channelQuality } from './research-quality.js';
+import type { channelQuality } from './research-quality.js';
 
-export type ResearchFit = 'strong' | 'promising' | 'review' | 'off_format' | 'insufficient' | 'excluded';
+export type ResearchFit =
+  | 'strong'
+  | 'promising'
+  | 'review'
+  | 'off_format'
+  | 'insufficient'
+  | 'excluded';
 
 // Soft evidence only: a title can describe a topic instead of the production method.
 const PHYSICAL =

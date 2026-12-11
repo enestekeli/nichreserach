@@ -119,7 +119,10 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       if (!Array.isArray(rawUploads)) throw new Error('Invalid upload list');
       for (const row of rawUploads) {
         const parsed = RawVideoCardSchema.safeParse(row);
-        if (!parsed.success || (parsed.data.channelId && parsed.data.channelId !== record.channelId)) {
+        if (
+          !parsed.success ||
+          (parsed.data.channelId && parsed.data.channelId !== record.channelId)
+        ) {
           invalidRows += 1;
           continue;
         }
