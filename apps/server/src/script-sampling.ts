@@ -1,6 +1,9 @@
-import { detectLanguage, median } from '@hype/core';
+import { detectLanguage, median, titleFormatSignals } from '@hype/core';
 import type { DbHandle } from '@hype/db';
 import { OWN_CHANNEL_IDS, type RawVideoCard, RawVideoCardSchema } from '@hype/shared';
+
+import { assessResearchFit } from './research-fit.js';
+import { channelQuality } from './research-quality.js';
 
 const DAY = 86_400_000;
 const ID = /^[A-Za-z0-9_-]{11}$/;
@@ -17,6 +20,8 @@ function eligible(card: RawVideoCard): card is Eligible {
     card.kind === 'video' &&
     card.durationSec !== null &&
     card.durationSec >= 480 &&
+    card.durationSec <= 3600 &&
+    titleFormatSignals(card.title).length === 0 &&
     card.viewsApprox !== null &&
     card.publishedAgeDays !== null
   );
@@ -113,7 +118,7 @@ export function buildScriptSamplePlan(raw: DbHandle['raw'], selectedIds: readonl
     )
     .all() as ChannelRow[];
   const filter = new Set(selectedIds);
-  const channels = rows
+  const evaluated = rows
     .filter((row) => !OWN_CHANNEL_IDS.includes(row.id) && (!filter.size || filter.has(row.id)))
     .map((row) => {
       const uploads: RawVideoCard[] = [];
@@ -130,19 +135,31 @@ export function buildScriptSamplePlan(raw: DbHandle['raw'], selectedIds: readonl
       } catch {
         // Missing/invalid snapshots remain visible as channels without selections.
       }
+      const unique = [...new Map(uploads.map((v) => [v.videoId, v])).values()];
+      const researchFit = assessResearchFit(
+        unique,
+        channelQuality(unique, row.snapshotAt, now, 0, 0),
+      );
       return {
         id: row.id,
+        researchFit,
         name: row.name,
         snapshotAt: row.snapshotAt === null ? null : new Date(row.snapshotAt).toISOString(),
         stale: row.snapshotAt === null || now - row.snapshotAt > 3 * DAY,
-        ...sampleScripts(uploads),
+        ...sampleScripts(filter.size ? unique : unique.filter((v) => (v.durationSec ?? 0) >= 1200 && (v.durationSec ?? 0) <= 2400)),
       };
     });
+  const channels = evaluated.filter(
+    (c) => filter.size > 0 || c.researchFit.tier === 'strong' || c.researchFit.tier === 'promising',
+  );
   return {
     schema: 'hype-radar.script-sampling.v1',
     createdAt: new Date(now).toISOString(),
     scope: {
       channels: channels.length,
+      evaluatedChannels: evaluated.length,
+      filteredChannels: evaluated.length - channels.length,
+      explicitSelection: filter.size > 0,
       comparisonReady: channels.filter((channel) => channel.comparisonReady).length,
       stale: channels.filter((channel) => channel.stale).length,
       selectedVideos: channels.reduce((sum, channel) => sum + channel.selections.length, 0),
@@ -150,7 +167,7 @@ export function buildScriptSamplePlan(raw: DbHandle['raw'], selectedIds: readonl
     },
     definitions: {
       cohort:
-        'Largest observed group with age >= 2 days and max age <= 2x min age. Prefer 20-40 min when >=4 comparable videos; otherwise >=8 min.',
+        'Largest age band (>=2 days, max/min <=2). Default strong/promising, 20-40 min only. Explicit channel IDs allow 8-60 min; explicit off-format titles excluded in both.',
       performance:
         'Relative lifetime average views/day within age cohort; not measured growth or retention.',
       roles:

@@ -8,6 +8,7 @@ import {
   type RawVideoCard,
   RawVideoCardSchema,
 } from '@hype/shared';
+import { buildNicheIntelligence } from './niche-intelligence.js';
 import { discoveryEvidence } from './research-discovery.js';
 import { assessResearchFit } from './research-fit.js';
 import { channelQuality, repeatedContentEvidence } from './research-quality.js';
@@ -278,6 +279,18 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
   });
   channels.sort((a, b) => (b.recent10MedianViews ?? -1) - (a.recent10MedianViews ?? -1));
   const possibleContentRepeats = repeatedContentEvidence(samples);
+  const sampleById = new Map(samples.map((sample) => [sample.id, sample.videos]));
+  const nicheIntelligence = buildNicheIntelligence(
+    channels.map((channel) => ({
+      id: channel.id,
+      name: channel.name,
+      tier: channel.researchFit.tier,
+      medianViews: channel.recent10MedianViews,
+      uploads: sampleById.get(channel.id) ?? [],
+      measuredH24: channel.videoGrowth.some((video) => video.h24 !== null),
+      measuredD7: channel.videoGrowth.some((video) => video.d7 !== null),
+    })),
+  );
 
   return {
     schema: 'hype-radar.llm-research.v3',
@@ -375,8 +388,9 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       possibleRepeatPairs: possibleContentRepeats.length,
     },
     possibleContentRepeats,
+    nicheIntelligence,
     channels,
-    discovery: discoveryEvidence(raw),
+    discovery: discoveryEvidence(raw, new Map(channels.map((c) => [c.id, c.researchFit.tier]))),
     discoveryRuns: raw
       .prepare(
         `select run_id as runId, started_at as startedAt, status, config_json as configJson,

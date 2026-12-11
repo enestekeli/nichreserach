@@ -25,3 +25,7 @@ kalitesini ve ölçülen sorgu verimini gösterir. Özet yalnız istendiğinde h
 60 saniye önbelleğe alınır. İzlenme artışı kanal toplamı değildir: kanaldan bir
 uzun video seçilir ve gözlenen artış gerçek geçen süreye göre sıralanır.
 Yeni veriler geldikçe boş tablolar dolacaktır. Tek JSON dışa aktarımı korunur.
+
+## Faz 16–20: Niş araştırması
+
+Niche intelligence: güçlü/umut verici kanallar, 11 çok dilli konu sözlüğü; konu başına en az iki başlık ve %25 kapsama. Gruplar örtüşebilir, bilinmeyenler ayrı kalır. Mikro niş ifadeleri aynı dilde en az iki kanalda ve kanal başına en az iki videoda görülen iki kelimelik ifadelerdir. Benzerlik ortak ifadelerin Jaccard oranıdır; sahiplik, tercüme veya kopyalama kanıtı değildir. 40'tan fazla kanalda görülen ifadeler çift üretmez; çıktı 100 mikro niş ve 200 çift ile sınırlıdır. Diller arası boşluklar yalnız gözlenen havuzda keşif hipotezidir. Panel aynı rapordan güncel sınıfları, nişleri ve sorgu başına kalite verimini gösterir. Senaryo örneklemi varsayılan olarak strong/promising, 20–40 dakika; açık kanal ID seçiminde 8–60 dakika, her durumda açıkça format dışı başlıklar elenir. Metadata örneklemi üretim doğrulaması veya altyazı indirme değildir. Geçmiş kayıtlar değişmez.
