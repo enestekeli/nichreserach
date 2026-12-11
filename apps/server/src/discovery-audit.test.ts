@@ -47,7 +47,9 @@ it('compares populated windows, deduplicates channels and excludes invalid runs'
       requestBudgetCap: 100,
       startedAt: now,
       elapsedMs: 1000,
-      seedPerformance: [{ query: 'ancient sailors', searches: 1, budgetRequests: 100, scanned: 100 }],
+      seedPerformance: [
+        { query: 'ancient sailors', searches: 1, budgetRequests: 100, scanned: 100 },
+      ],
     };
     const insertRun = raw.prepare(
       `insert into runs (run_id, status, config_json, stats_json, app_version, started_at, ended_at)

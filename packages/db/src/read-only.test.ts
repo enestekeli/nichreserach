@@ -9,7 +9,9 @@ it('reads live WAL data but cannot modify the database or create a missing file'
   const path = join(dir, 'live.db');
   const writer = openDatabase(path);
   try {
-    writer.raw.prepare('insert into app_state (key, value, updated_at) values (?, ?, ?)').run('test', 'original', 1);
+    writer.raw
+      .prepare('insert into app_state (key, value, updated_at) values (?, ?, ?)')
+      .run('test', 'original', 1);
     const reader = openReadOnlyDatabase(path);
     try {
       expect(reader.raw.prepare('select value from app_state where key = ?').get('test')).toEqual({
