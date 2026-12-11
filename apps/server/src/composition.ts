@@ -116,7 +116,7 @@ export class AppContext {
           className: warning.className,
         });
         if (suppressed > 0) {
-          options.logger.warn({ ...warning, suppressed }, 'repeated parser warnings summarized');
+          options.logger.info({ ...warning, suppressed }, 'repeated parser warnings summarized');
         }
       }),
     );
