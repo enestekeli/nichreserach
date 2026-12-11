@@ -169,18 +169,32 @@ function compact(): void {
 let backoffSec = BACKOFF_START_SEC;
 let started = 0;
 let lastRunId: string | null = null;
+let lastPhase = '';
+let lastProgressLog = 0;
+let lastAuditedRunId: string | null = null;
+let lastCompactedAt = 0;
 
 log(`Gözcü başladı — ${BASE}, taramalar arası ${PAUSE_MIN} dk mola.`);
 
 for (;;) {
   try {
     const state = await health();
-    backoffSec = BACKOFF_START_SEC; // sunucuya ulaşıldı
-
     if (state.activeRunId !== null) {
-      if (state.activeRunId !== lastRunId) {
+      backoffSec = BACKOFF_START_SEC;
+      const now = Date.now();
+      if (
+        state.activeRunId !== lastRunId ||
+        state.enginePhase !== lastPhase ||
+        now - lastProgressLog >= 300_000
+      ) {
         lastRunId = state.activeRunId;
-        log(`tarama sürüyor: ${state.activeRunId} (${state.enginePhase})`);
+        lastPhase = state.enginePhase;
+        lastProgressLog = now;
+        log(
+          state.enginePhase === 'paused'
+            ? `tarama duraklatıldı: ${state.activeRunId} — devam veya durdur komutu bekleniyor`
+            : `tarama sürüyor: ${state.activeRunId} (${state.enginePhase})`,
+        );
       }
       await sleep(POLL_SEC * 1000);
       continue;
@@ -201,11 +215,19 @@ for (;;) {
       continue;
     }
 
-    if (lastRunId !== null) await auditRun(lastRunId);
+    if (lastRunId !== null && lastRunId !== lastAuditedRunId) {
+      await auditRun(lastRunId);
+      lastAuditedRunId = lastRunId;
+    }
 
     // Bakım MOLA ANINDA: tarama sürerken yazmak kilitlenme riski.
-    if (COMPACT_EVERY_RUNS > 0 && started > 0 && started % COMPACT_EVERY_RUNS === 0) {
+    if (
+      COMPACT_EVERY_RUNS > 0 &&
+      started > lastCompactedAt &&
+      started % COMPACT_EVERY_RUNS === 0
+    ) {
       compact();
+      lastCompactedAt = started;
     }
 
     if (PAUSE_MIN > 0 && (started > 0 || process.env.HYPE_TRACKING_ENABLED === '1')) {
@@ -213,7 +235,19 @@ for (;;) {
       await sleep(PAUSE_MIN * 60_000);
     }
 
+    // The idle state observed before a long pause can be stale.
+    const ready = await health();
+    if (
+      ready.activeRunId !== null ||
+      ready.enginePhase === 'cooldown' ||
+      ready.enginePhase === 'stopping'
+    ) {
+      backoffSec = BACKOFF_START_SEC;
+      continue;
+    }
+
     const runId = await startRun();
+    backoffSec = BACKOFF_START_SEC;
     started += 1;
     lastRunId = runId;
     log(`yeni tarama başlatıldı: ${runId} (toplam ${started})`);

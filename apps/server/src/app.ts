@@ -24,7 +24,25 @@ export interface CreatedApp {
 }
 
 export async function createApp(options: CreateAppOptions): Promise<CreatedApp> {
-  const app = Fastify({ logger: options.logger ?? true });
+  const app = Fastify({
+    logger: options.logger ?? true,
+    disableRequestLogging: process.env.HYPE_HTTP_LOG !== '1',
+  });
+
+  // Keep slow/error responses visible without logging every health poll twice.
+  app.addHook('onResponse', async (request, reply) => {
+    if (reply.elapsedTime >= 1000 || reply.statusCode >= 500) {
+      request.log.warn(
+        {
+          method: request.method,
+          route: request.routeOptions.url,
+          statusCode: reply.statusCode,
+          elapsedMs: Math.round(reply.elapsedTime),
+        },
+        'slow or failed HTTP response',
+      );
+    }
+  });
 
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);

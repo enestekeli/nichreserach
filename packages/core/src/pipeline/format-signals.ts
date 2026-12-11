@@ -6,13 +6,17 @@ const PATTERNS = {
   gameplay:
     /\b(gameplay|walkthrough|lets play|roblox gameplay|minecraft gameplay|jugando a|jogando|oyun oynuyorum)\b/,
   episodic:
-    /\b(full episode|full movie|episodio completo|capitulo completo|filme completo|bolum izle|tek parca film|ganze folge)\b/,
+    /\b(full episode|full movie|episodio completo|capitulo completo|filme completo|bolum izle|tek parca film|ganze folge|kompletter film|pelicula completa|tam bolum)\b/,
   music:
     /\b(official music video|official lyric video|karaoke|letra oficial|sarki sozleri|musikvideo)\b/,
   footage:
     /\b(dashcam footage|bodycam footage|full match replay|raw footage|uncut footage|mac ozeti|partido completo)\b/,
+  podcast:
+    /\b(full podcast|podcast episode|podcast completo|episodio de podcast|podcast folge|podcast bolumu)\b/,
+  compilation:
+    /\b(greatest hits|mejores canciones|grandes exitos|melhores musicas|musicas romanticas|schlager mix|sarki derlemesi)\b/,
   personal:
-    /\b(daily vlog|travel vlog|day in my life|get ready with me|mein alltag|un dia conmigo|gunluk vlog)\b/,
+    /\b(daily vlog|travel vlog|day in my life|get ready with me|mein alltag|un dia conmigo|gunluk vlog|reise vlog|vlog de viagem|vlog de viaje)\b/,
 } as const;
 
 export function titleFormatSignals(title: string): (keyof typeof PATTERNS)[] {
