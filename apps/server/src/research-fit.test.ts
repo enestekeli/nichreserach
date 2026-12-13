@@ -82,3 +82,24 @@ it('does not let historical short formats dilute a recent target-format cohort',
   expect(quality(items).targetDurationShare).toBe(0.8);
   expect(assessResearchFit(items, quality(items)).tier).toBe('strong');
 });
+
+it('ignores historical topics outside the recent discovery cohort', () => {
+  const recent = Array.from({ length: 10 }, (_, i) =>
+    video(i, 'How the ancient sailors crossed the ocean'),
+  );
+  const old = Array.from({ length: 5 }, (_, i) =>
+    video(i + 10, 'How the medieval castles were built'),
+  );
+  const candidates = deriveDiscoveryQueries(
+    [{ id: 'a', tier: 'strong', uploads: [...recent, ...old] }],
+    'en',
+    [],
+  );
+  expect(candidates.some((item) => item.query === 'ancient sailors')).toBe(true);
+  expect(candidates.some((item) => item.query.includes('castles'))).toBe(false);
+});
+
+it('does not inflate phrase support with repeated channel or video rows', () => {
+  const row = { id: 'a', tier: 'strong' as const, uploads: [uploads[0]!, uploads[0]!] };
+  expect(deriveDiscoveryQueries([row, row, row], 'en', [])).toEqual([]);
+});
