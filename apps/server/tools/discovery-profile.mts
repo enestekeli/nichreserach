@@ -241,15 +241,23 @@ export function chooseDiscoveryConfig(
     );
     return reward / (item.requests + 50);
   };
+  // A failed experiment is not a permanent blacklist: the rolling history
+  // eventually expires, allowing the query to be tried again.
+  const exhausted = (query: string) => {
+    const item = evidence.get(query);
+    return !!item && item.searches >= 3 && item.requests >= 100 && score(query) === 0;
+  };
+  const explorationOrder = (a: string, b: string) =>
+    Number(exhausted(a)) - Number(exhausted(b)) ||
+    (evidence.get(a)?.searches ?? 0) - (evidence.get(b)?.searches ?? 0);
   const offset = total % candidates.length;
   const rotated = [...candidates.slice(offset), ...candidates.slice(0, offset)];
-  const unexplored = [...rotated].sort(
-    (a, b) => (evidence.get(a)?.searches ?? 0) - (evidence.get(b)?.searches ?? 0),
-  );
+  const unexplored = [...rotated].sort(explorationOrder);
   const proven = [...rotated, ...dynamic].sort((a, b) => score(b) - score(a));
   const winners = proven.filter((query) => score(query) > 0);
   const dynamicTrials = [...dynamic]
-    .sort((a, b) => (evidence.get(a)?.searches ?? 0) - (evidence.get(b)?.searches ?? 0))
+    .filter((query) => !exhausted(query))
+    .sort(explorationOrder)
     .slice(0, 2);
   const chosen = new Set(dynamicTrials);
   const take = (queries: string[], count: number) => {
@@ -261,8 +269,9 @@ export function chooseDiscoveryConfig(
       added += 1;
     }
   };
-  if (profile !== 'related') take(unexplored, 2);
+  if (profile !== 'related') take(unexplored.filter((query) => !exhausted(query)), 2);
   take(winners, profile === 'related' ? 4 : 2);
+  take(unexplored.filter((query) => !exhausted(query)), 6);
   take(unexplored, 6);
   const selected = [...chosen];
 
