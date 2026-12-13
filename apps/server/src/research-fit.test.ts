@@ -100,15 +100,14 @@ it('ignores historical topics outside the recent discovery cohort', () => {
 });
 
 it('does not inflate phrase support with repeated channel or video rows', () => {
-  const row = { id: 'a', tier: 'strong' as const, uploads: [uploads[0]!, uploads[0]!] };
+  const duplicate = video(0, 'How the ancient sailors crossed the ocean');
+  const row = { id: 'a', tier: 'strong' as const, uploads: [duplicate, duplicate] };
   expect(deriveDiscoveryQueries([row, row, row], 'en', [])).toEqual([]);
 });
 
 it('evaluates current long-form format rather than abandoned historical formats', () => {
   const current = uploads.map((v) => ({ ...v, title: 'The story of ancient sailors' }));
-  const old = Array.from({ length: 20 }, (_, i) =>
-    video(i + 10, 'Full Movie: The Hidden World'),
-  );
+  const old = Array.from({ length: 20 }, (_, i) => video(i + 10, 'Full Movie: The Hidden World'));
   const items = [...current, ...old];
   const fit = assessResearchFit(items, quality(items));
   expect(fit.tier).toBe('strong');
