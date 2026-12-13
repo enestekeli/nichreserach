@@ -103,3 +103,23 @@ it('does not inflate phrase support with repeated channel or video rows', () => 
   const row = { id: 'a', tier: 'strong' as const, uploads: [uploads[0]!, uploads[0]!] };
   expect(deriveDiscoveryQueries([row, row, row], 'en', [])).toEqual([]);
 });
+
+it('evaluates current long-form format rather than abandoned historical formats', () => {
+  const current = uploads.map((v) => ({ ...v, title: 'The story of ancient sailors' }));
+  const old = Array.from({ length: 20 }, (_, i) =>
+    video(i + 10, 'Full Movie: The Hidden World'),
+  );
+  const items = [...current, ...old];
+  const fit = assessResearchFit(items, quality(items));
+  expect(fit.tier).toBe('strong');
+  expect(fit.formatSampleSize).toBe(10);
+  expect(fit.narrativeTitleShare).toBe(0.8);
+  expect(fit.productionVerified).toBe(false);
+});
+
+it('keeps recent explicit off-format evidence despite historical narrative uploads', () => {
+  const current = uploads.map((v) => ({ ...v, title: 'Full Movie: The Hidden World' }));
+  const old = Array.from({ length: 20 }, (_, i) => video(i + 10, 'The story of ancient sailors'));
+  const items = [...current, ...old];
+  expect(assessResearchFit(items, quality(items)).tier).toBe('off_format');
+});
