@@ -269,9 +269,16 @@ export function chooseDiscoveryConfig(
       added += 1;
     }
   };
-  if (profile !== 'related') take(unexplored.filter((query) => !exhausted(query)), 2);
+  if (profile !== 'related')
+    take(
+      unexplored.filter((query) => !exhausted(query)),
+      2,
+    );
   take(winners, profile === 'related' ? 4 : 2);
-  take(unexplored.filter((query) => !exhausted(query)), 6);
+  take(
+    unexplored.filter((query) => !exhausted(query)),
+    6,
+  );
   take(unexplored, 6);
   const selected = [...chosen];
 
