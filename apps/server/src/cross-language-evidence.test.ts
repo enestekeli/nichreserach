@@ -60,3 +60,14 @@ it('does not infer copies from durations or same-language titles alone', () => {
     ]).candidateCount,
   ).toBe(0);
 });
+
+it('exposes approximate publication order only for a substantial age gap', () => {
+  const older = {
+    ...en,
+    videos: en.videos.map((video) => ({ ...video, publishedAgeDays: 30 })),
+  };
+  const report = crossLanguageEvidence([older, tr]);
+  expect(report.pairs[0]?.matches[0]?.earlierVideoId).toBe('a0');
+  expect(report.pairs[0]?.matches[0]?.publishedAgeDays).toEqual([30, 5]);
+  expect(crossLanguageEvidence([en, tr]).pairs[0]?.matches[0]?.earlierVideoId).toBeNull();
+});
