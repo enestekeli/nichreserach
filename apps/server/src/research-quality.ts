@@ -22,12 +22,13 @@ export function channelQuality(
     invalidRows,
     duplicateRows: duplicates,
     matureSample: mature.length,
-    targetDurationVideos: long.filter(
+    targetDurationVideos: mature.filter(
       (video) => (video.durationSec ?? 0) >= 1200 && (video.durationSec ?? 0) <= 2400,
     ).length,
-    targetDurationShare: long.length
-      ? long.filter((video) => (video.durationSec ?? 0) >= 1200 && (video.durationSec ?? 0) <= 2400)
-          .length / long.length
+    targetDurationShare: mature.length
+      ? mature.filter(
+          (video) => (video.durationSec ?? 0) >= 1200 && (video.durationSec ?? 0) <= 2400,
+        ).length / mature.length
       : null,
     recentMedianWithoutTop: median(views.slice(1)),
     topViewShare: total > 0 ? (views[0] ?? 0) / total : null,

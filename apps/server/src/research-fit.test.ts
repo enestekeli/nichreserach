@@ -59,3 +59,66 @@ it('does not turn one viral upload into a strong channel', () => {
   const items = uploads.map((v, i) => ({ ...v, viewsApprox: i === 0 ? 1_000_000 : 1000 }));
   expect(assessResearchFit(items, quality(items)).tier).toBe('review');
 });
+
+it('does not reward a historical target format abandoned in recent uploads', () => {
+  const recent = Array.from({ length: 10 }, (_, i) => ({
+    ...video(i, 'How the ancient sailors crossed the ocean'),
+    durationSec: 600,
+  }));
+  const historical = Array.from({ length: 20 }, (_, i) => video(i + 10, 'Ancient sailors'));
+  const items = [...recent, ...historical];
+  expect(quality(items).targetDurationVideos).toBe(0);
+  expect(quality(items).targetDurationShare).toBe(0);
+  expect(assessResearchFit(items, quality(items)).tier).toBe('review');
+});
+
+it('does not let historical short formats dilute a recent target-format cohort', () => {
+  const historical = Array.from({ length: 20 }, (_, i) => ({
+    ...video(i + 10, 'Ancient sailors'),
+    durationSec: 600,
+  }));
+  const items = [...uploads, ...historical];
+  expect(quality(items).targetDurationVideos).toBe(8);
+  expect(quality(items).targetDurationShare).toBe(0.8);
+  expect(assessResearchFit(items, quality(items)).tier).toBe('strong');
+});
+
+it('ignores historical topics outside the recent discovery cohort', () => {
+  const recent = Array.from({ length: 10 }, (_, i) =>
+    video(i, 'How the ancient sailors crossed the ocean'),
+  );
+  const old = Array.from({ length: 5 }, (_, i) =>
+    video(i + 10, 'How the medieval castles were built'),
+  );
+  const candidates = deriveDiscoveryQueries(
+    [{ id: 'a', tier: 'strong', uploads: [...recent, ...old] }],
+    'en',
+    [],
+  );
+  expect(candidates.some((item) => item.query === 'ancient sailors')).toBe(true);
+  expect(candidates.some((item) => item.query.includes('castles'))).toBe(false);
+});
+
+it('does not inflate phrase support with repeated channel or video rows', () => {
+  const duplicate = video(0, 'How the ancient sailors crossed the ocean');
+  const row = { id: 'a', tier: 'strong' as const, uploads: [duplicate, duplicate] };
+  expect(deriveDiscoveryQueries([row, row, row], 'en', [])).toEqual([]);
+});
+
+it('evaluates current long-form format rather than abandoned historical formats', () => {
+  const current = uploads.map((v) => ({ ...v, title: 'The story of ancient sailors' }));
+  const old = Array.from({ length: 20 }, (_, i) => video(i + 10, 'Full Movie: The Hidden World'));
+  const items = [...current, ...old];
+  const fit = assessResearchFit(items, quality(items));
+  expect(fit.tier).toBe('strong');
+  expect(fit.formatSampleSize).toBe(10);
+  expect(fit.narrativeTitleShare).toBe(0.8);
+  expect(fit.productionVerified).toBe(false);
+});
+
+it('keeps recent explicit off-format evidence despite historical narrative uploads', () => {
+  const current = uploads.map((v) => ({ ...v, title: 'Full Movie: The Hidden World' }));
+  const old = Array.from({ length: 20 }, (_, i) => video(i + 10, 'The story of ancient sailors'));
+  const items = [...current, ...old];
+  expect(assessResearchFit(items, quality(items)).tier).toBe('off_format');
+});

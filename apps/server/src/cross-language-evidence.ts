@@ -82,6 +82,8 @@ export function crossLanguageEvidence(samples: readonly Sample[]) {
         languages: [string, string];
         durationSec: number;
         sharedAnchors: string[];
+        publishedAgeDays: [number | null, number | null];
+        earlierVideoId: string | null;
       }[];
     }
   >();
@@ -96,11 +98,27 @@ export function crossLanguageEvidence(samples: readonly Sample[]) {
         if (a.video.videoId === b.video.videoId) continue;
         const key = JSON.stringify([a.channelId, b.channelId]);
         const pair = pairs.get(key) ?? { channelIds: [a.channelId, b.channelId], matches: [] };
+        const ageA = a.video.publishedAgeDays;
+        const ageB = b.video.publishedAgeDays;
+        const earlierVideoId =
+          typeof ageA === 'number' &&
+          typeof ageB === 'number' &&
+          Number.isFinite(ageA) &&
+          Number.isFinite(ageB) &&
+          ageA >= 0 &&
+          ageB >= 0 &&
+          Math.abs(ageA - ageB) >= 7
+            ? ageA > ageB
+              ? a.video.videoId
+              : b.video.videoId
+            : null;
         pair.matches.push({
           videoIds: [a.video.videoId, b.video.videoId],
           titles: [a.video.title, b.video.title],
           languages: [a.language, b.language],
           durationSec: duration,
+          publishedAgeDays: [ageA ?? null, ageB ?? null],
+          earlierVideoId,
           sharedAnchors: [...a.anchors].filter((word) => b.anchors.has(word)).sort(),
         });
         pairs.set(key, pair);
@@ -118,6 +136,6 @@ export function crossLanguageEvidence(samples: readonly Sample[]) {
     candidateCount: candidates.length,
     pairs: candidates.slice(0, 200),
     caveat:
-      'Exact non-round durations and shared title tokens across differing title-language hints. Not proof of translation, copying, ownership or publication order. Edited/re-narrated copies may be missed.',
+      'Exact non-round durations and shared title tokens across differing title-language hints. Earlier-video hints require comparable observation dates and a gap of at least seven days; verify actual upload dates. Not proof of translation, copying or ownership. Edited/re-narrated copies may be missed.',
   };
 }

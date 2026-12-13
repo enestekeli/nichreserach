@@ -75,10 +75,22 @@ export function deriveDiscoveryQueries(
 ) {
   const blocked = new Set(existing.map(normalizeTopicText));
   const phrases = new Map<string, { query: string; channels: Set<string>; videos: number }>();
+  const seenChannels = new Set<string>();
   for (const channel of channels) {
     if (channel.tier !== 'strong' && channel.tier !== 'promising') continue;
+    if (seenChannels.has(channel.id)) continue;
+    seenChannels.add(channel.id);
     const local = new Map<string, { query: string; videos: Set<string> }>();
-    for (const video of channel.uploads) {
+    const recent = [...new Map(channel.uploads.map((video) => [video.videoId, video])).values()]
+      .filter(
+        (video) =>
+          video.kind === 'video' &&
+          (video.durationSec ?? 0) >= 480 &&
+          (video.publishedAgeDays ?? 0) >= 2,
+      )
+      .sort((a, b) => (a.publishedAgeDays ?? 0) - (b.publishedAgeDays ?? 0))
+      .slice(0, 10);
+    for (const video of recent) {
       if (
         video.kind !== 'video' ||
         (video.durationSec ?? 0) < 480 ||

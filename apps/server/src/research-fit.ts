@@ -1,4 +1,4 @@
-import { median, normalizeTopicText } from '@hype/core';
+import { median, normalizeTopicText, summarizeFormat } from '@hype/core';
 import type { RawVideoCard } from '@hype/shared';
 import type { channelQuality } from './research-quality.js';
 
@@ -24,8 +24,12 @@ export function assessResearchFit(
   excluded = false,
 ) {
   const videos = uploads.filter((video) => video.kind === 'video');
+  const recent = [...videos]
+    .filter((video) => (video.durationSec ?? 0) >= 480)
+    .sort((a, b) => (a.publishedAgeDays ?? Infinity) - (b.publishedAgeDays ?? Infinity))
+    .slice(0, 10);
   const evidence = { physical: 0, play: 0, narrative: 0 };
-  for (const video of videos) {
+  for (const video of recent) {
     const title = normalizeTopicText(video.title);
     if (PHYSICAL.test(title)) evidence.physical += 1;
     if (PLAY.test(title)) evidence.play += 1;
@@ -50,12 +54,12 @@ export function assessResearchFit(
   ) {
     tier = 'insufficient';
     reasons.push('missing_or_stale_snapshot');
-  } else if (quality.format.repeatedOffFormat) {
+  } else if (summarizeFormat(recent).repeatedOffFormat) {
     tier = 'off_format';
     reasons.push('repeated_explicit_format');
   } else if (
-    videos.length >= 4 &&
-    Math.max(evidence.physical, evidence.play) / videos.length >= 0.4
+    recent.length >= 4 &&
+    Math.max(evidence.physical, evidence.play) / recent.length >= 0.4
   ) {
     reasons.push('possible_physical_or_gameplay_format');
   } else if (quality.matureSample < 3) {
@@ -80,7 +84,15 @@ export function assessResearchFit(
   } else {
     reasons.push('target_length_or_performance_unconfirmed');
   }
-  return { tier, reasons, evidence, medianViews, productionVerified: false as const };
+  return {
+    tier,
+    reasons,
+    evidence,
+    formatSampleSize: recent.length,
+    narrativeTitleShare: recent.length ? evidence.narrative / recent.length : null,
+    medianViews,
+    productionVerified: false as const,
+  };
 }
 
 export function discoveryReward(tier: ResearchFit): number {
