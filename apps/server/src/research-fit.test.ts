@@ -59,3 +59,26 @@ it('does not turn one viral upload into a strong channel', () => {
   const items = uploads.map((v, i) => ({ ...v, viewsApprox: i === 0 ? 1_000_000 : 1000 }));
   expect(assessResearchFit(items, quality(items)).tier).toBe('review');
 });
+
+it('does not reward a historical target format abandoned in recent uploads', () => {
+  const recent = Array.from({ length: 10 }, (_, i) => ({
+    ...video(i, 'How the ancient sailors crossed the ocean'),
+    durationSec: 600,
+  }));
+  const historical = Array.from({ length: 20 }, (_, i) => video(i + 10, 'Ancient sailors'));
+  const items = [...recent, ...historical];
+  expect(quality(items).targetDurationVideos).toBe(0);
+  expect(quality(items).targetDurationShare).toBe(0);
+  expect(assessResearchFit(items, quality(items)).tier).toBe('review');
+});
+
+it('does not let historical short formats dilute a recent target-format cohort', () => {
+  const historical = Array.from({ length: 20 }, (_, i) => ({
+    ...video(i + 10, 'Ancient sailors'),
+    durationSec: 600,
+  }));
+  const items = [...uploads, ...historical];
+  expect(quality(items).targetDurationVideos).toBe(8);
+  expect(quality(items).targetDurationShare).toBe(0.8);
+  expect(assessResearchFit(items, quality(items)).tier).toBe('strong');
+});
