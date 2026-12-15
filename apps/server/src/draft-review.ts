@@ -22,7 +22,12 @@ const archiveSchema = z
   .max(50);
 
 function tokens(value: string) {
-  return value.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  return (
+    value
+      .normalize('NFKC')
+      .toLowerCase()
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  );
 }
 
 function shingles(words: readonly string[]) {
