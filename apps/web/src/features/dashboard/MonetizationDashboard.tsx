@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ResearchJobs } from './ResearchJobs.js';
 
 interface ResearchStatus {
   createdAt: string;
@@ -85,6 +86,7 @@ export function MonetizationDashboard() {
       </div>
       {error && <p className="mb-3 text-danger">Araştırma özeti alınamadı: {error}</p>}
       {!data && !error && <p className="text-muted">Veri bekleniyor.</p>}
+      <ResearchJobs />
       {data && (
         <div className="space-y-4">
           <p className="text-muted">{data.caveat}</p>

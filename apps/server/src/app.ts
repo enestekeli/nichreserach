@@ -8,6 +8,7 @@ import {
 import { AppContext } from './composition.js';
 import { buildMonetizationDashboard, readMonetizationReport } from './monetization-dashboard.js';
 import { buildRadarDashboard } from './radar-dashboard.js';
+import { registerResearchJobs } from './research-job-routes.js';
 import { buildResearchPack } from './research-pack.js';
 import { registerRoutes } from './routes.js';
 import { registerWebSocket } from './ws/handler.js';
@@ -125,6 +126,7 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
         .send(report.data);
     },
   );
+  registerResearchJobs(app, options.exportsDir);
   registerWebSocket(app, ctx);
 
   app.addHook('onClose', async () => {

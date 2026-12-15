@@ -156,6 +156,30 @@ try {
         url: '/api/research/monetization/report/media-benchmark',
       });
       assert.equal(report.statusCode, 200);
+      const jobs = await app.inject({ method: 'GET', url: '/api/research/jobs' });
+      assert.equal(jobs.statusCode, 200);
+      assert.ok(!jobs.body.includes('"token"'));
+      const forbidden = await app.inject({
+        method: 'POST',
+        url: '/api/research/jobs',
+        payload: { action: 'pipeline' },
+      });
+      assert.equal(forbidden.statusCode, 403);
+      const enqueue = await app.inject({
+        method: 'POST',
+        url: '/api/research/jobs',
+        headers: { 'x-hype-local-command': '1' },
+        payload: { action: 'enqueue', kind: 'semantic' },
+      });
+      assert.equal(enqueue.statusCode, 201);
+      const { ids: queuedIds } = enqueue.json() as { ids: string[] };
+      const cancel = await app.inject({
+        method: 'POST',
+        url: '/api/research/jobs',
+        headers: { 'x-hype-local-command': '1' },
+        payload: { action: 'cancel', id: queuedIds[0] },
+      });
+      assert.equal(cancel.statusCode, 200);
       const denied = await app.inject({
         method: 'GET',
         url: '/api/research/monetization/report/authorized-captions',
