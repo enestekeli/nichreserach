@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { extname, isAbsolute } from 'node:path';
-import { fingerprintImage } from './visual-fingerprint.js';
 import { frameSchedule, type SampledFrame } from './video-frame-research.js';
+import { fingerprintImage } from './visual-fingerprint.js';
 
 function inputFormat(path: string) {
   if (!isAbsolute(path)) throw new Error('Expected an absolute local video path');

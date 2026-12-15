@@ -60,11 +60,10 @@ function validate(video: VideoFrames) {
 }
 
 /** Longest ordered, one-to-one match of sampled frames. Not continuous scene matching. */
-export function orderedFrameMatches(
-  left: readonly SampledFrame[],
-  right: readonly SampledFrame[],
-) {
-  const dp = Array.from({ length: left.length + 1 }, () => new Array<number>(right.length + 1).fill(0));
+export function orderedFrameMatches(left: readonly SampledFrame[], right: readonly SampledFrame[]) {
+  const dp = Array.from({ length: left.length + 1 }, () =>
+    new Array<number>(right.length + 1).fill(0),
+  );
   for (let i = 1; i <= left.length; i++) {
     for (let j = 1; j <= right.length; j++) {
       const a = left[i - 1];
@@ -76,7 +75,14 @@ export function orderedFrameMatches(
         : Math.max(dp[i - 1]?.[j] ?? 0, row[j - 1] ?? 0);
     }
   }
-  const pairs: { leftSlot: number; rightSlot: number; leftSec: number; rightSec: number; distance: number; exactExtractedBytes: boolean }[] = [];
+  const pairs: {
+    leftSlot: number;
+    rightSlot: number;
+    leftSec: number;
+    rightSec: number;
+    distance: number;
+    exactExtractedBytes: boolean;
+  }[] = [];
   let i = left.length;
   let j = right.length;
   while (i > 0 && j > 0) {

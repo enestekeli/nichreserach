@@ -23,12 +23,14 @@ function balancedHash(n: number) {
 
 function video(id: string, order: number[]): VideoFrames {
   const schedule = frameSchedule(960);
-  const frames = order.map((n, slot): SampledFrame => ({
-    slot,
-    requestedSec: schedule[slot]?.requestedSec ?? -1,
-    sha256: n.toString(16).padStart(64, '0'),
-    differenceHash: balancedHash(n),
-  }));
+  const frames = order.map(
+    (n, slot): SampledFrame => ({
+      slot,
+      requestedSec: schedule[slot]?.requestedSec ?? -1,
+      sha256: n.toString(16).padStart(64, '0'),
+      differenceHash: balancedHash(n),
+    }),
+  );
   return {
     channelId: 'UCabcdefghijklmnopqrstuv',
     videoId: id,
@@ -87,8 +89,6 @@ describe('video frame research', () => {
   it('rejects duplicate sample slots and duplicate video identities', () => {
     const a = video('abcdefghijk', [1, 2]);
     expect(() => compareVideoFrames([a, a])).toThrow();
-    expect(() =>
-      compareVideoFrames([{ ...a, frames: [...a.frames, ...a.frames] }]),
-    ).toThrow();
+    expect(() => compareVideoFrames([{ ...a, frames: [...a.frames, ...a.frames] }])).toThrow();
   });
 });
