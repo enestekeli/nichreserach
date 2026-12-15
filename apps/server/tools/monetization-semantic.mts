@@ -22,6 +22,7 @@ import {
   type EmbeddedSample,
   embedSample,
 } from '../src/script-semantic.js';
+import { acquireResearchStage } from '../src/research-stage.js';
 
 const root = researchRoot;
 const directory = monetizationDirectory();
@@ -47,6 +48,7 @@ async function requestEmbeddings(texts: string[]): Promise<unknown> {
   return result.embeddings;
 }
 
+acquireResearchStage('semantic');
 const cache = createEmbeddingCache(resolve(directory, 'embedding-cache.json'));
 let modelIdentity: string | null = null;
 async function embed(texts: string[]) {

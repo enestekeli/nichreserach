@@ -1,15 +1,15 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import {
   inspectChannelPage,
   inspectWatchPage,
   type PublicChannelSignal,
   parsePublicSignals,
 } from '../src/public-monetization.js';
+import { monetizationDirectory } from '../src/research-io.js';
+import { acquireResearchStage } from '../src/research-stage.js';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const directory = resolve(root, 'exports', 'monetization');
+const directory = monetizationDirectory();
 const output = resolve(directory, 'public-signals.json');
 const lock = resolve(directory, 'public-signals.lock');
 const [channelId, ...videoIds] = process.argv.slice(2);
@@ -28,6 +28,7 @@ const MAX_BYTES = 8 * 1024 * 1024;
 const pause = () => new Promise<void>((done) => setTimeout(done, 3000));
 
 async function readPublicPage(url: URL): Promise<string> {
+  admission.reserve('public_request');
   const response = await fetch(url, {
     redirect: 'error',
     signal: AbortSignal.timeout(20_000),
@@ -65,6 +66,7 @@ function readPrevious(): unknown[] {
   return input;
 }
 
+const admission = acquireResearchStage('signals');
 mkdirSync(directory, { recursive: true });
 mkdirSync(lock);
 const temp = `${output}.${process.pid}.tmp`;

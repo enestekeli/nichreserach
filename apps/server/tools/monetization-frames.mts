@@ -4,11 +4,13 @@ import { extractVideoFrames, probeVideoDuration } from '../src/local-frame-extra
 import { monetizationDirectory, writeResearchJson } from '../src/research-io.js';
 import { compareVideoFrames, MAX_VIDEOS, type VideoFrames } from '../src/video-frame-research.js';
 import { parseVisualManifest } from '../src/visual-fingerprint.js';
+import { acquireResearchStage } from '../src/research-stage.js';
 
 const [manifestPath, ...extra] = process.argv.slice(2);
 if (!manifestPath || extra.length) {
   throw new Error('Usage: pnpm monetization:frames <local-video-manifest.json>');
 }
+acquireResearchStage('frames');
 const manifest = resolve(manifestPath);
 const now = Date.now();
 if (statSync(manifest).size > 1024 * 1024) throw new Error('Manifest exceeds 1 MiB');

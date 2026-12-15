@@ -8,7 +8,9 @@ import {
   readOptionalResearchJson,
   writeResearchJson,
 } from '../src/research-io.js';
+import { acquireResearchStage } from '../src/research-stage.js';
 
+acquireResearchStage('benchmark');
 const directory = monetizationDirectory();
 function read(name: string, fallback: unknown = null): unknown {
   return readOptionalResearchJson(resolve(directory, name), fallback);

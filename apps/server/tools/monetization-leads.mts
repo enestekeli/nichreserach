@@ -1,10 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { parseCaseLeads, parseGdeltArticles, pendingCaseLeads } from '../src/monetization-leads.js';
+import { monetizationDirectory, researchRoot } from '../src/research-io.js';
+import { acquireResearchStage } from '../src/research-stage.js';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const directory = resolve(root, 'exports', 'monetization');
+const root = researchRoot;
+const directory = monetizationDirectory();
 const path = resolve(directory, 'case-leads.json');
 const lock = resolve(directory, 'case-leads.lock');
 const seed = resolve(root, 'apps/server/data/monetization-leads.seed.json');
@@ -43,6 +44,7 @@ function showQueue(): void {
 }
 
 async function collectLeads(): Promise<void> {
+  const admission = acquireResearchStage('leads');
   mkdirSync(directory, { recursive: true });
   mkdirSync(lock);
   const temp = `${path}.${process.pid}.tmp`;
@@ -57,7 +59,8 @@ async function collectLeads(): Promise<void> {
       maxrecords: '100',
       sort: 'DateDesc',
     }).toString();
-    const response = await fetch(endpoint, { signal: AbortSignal.timeout(30_000) });
+    admission.reserve('public_request');
+    const response = await fetch(endpoint, { redirect: 'error', signal: AbortSignal.timeout(30_000) });
     if (!response.ok) throw new Error(`GDELT HTTP ${response.status}; no retry this run`);
     const now = Date.now();
     const found = parseGdeltArticles(await response.json(), now);

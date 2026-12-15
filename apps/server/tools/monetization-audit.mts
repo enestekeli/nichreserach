@@ -8,15 +8,16 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { openReadOnlyDatabase } from '@hype/db';
 import { buildAuditQueue } from '../src/monetization-queue.js';
 import { buildResearchPack } from '../src/research-pack.js';
+import { researchExports, researchRoot } from '../src/research-io.js';
+import { acquireResearchStage } from '../src/research-stage.js';
 import { parseUnslopReports } from '../src/unslop-evidence.js';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const exportsDir = resolve(root, 'exports');
+const root = researchRoot;
+const exportsDir = researchExports();
 const directory = resolve(exportsDir, 'monetization');
 const attemptsPath = resolve(directory, 'audit-attempts.json');
 const reportsPath = resolve(directory, 'unslop-reports.json');
@@ -78,6 +79,7 @@ function execute(): void {
     throw new Error('Set HYPE_UNSLOP_CLI to the installed, reviewed Unslop dist/cli.js file.');
   }
   const cliPath = resolve(cli);
+  const admission = acquireResearchStage('audit');
   mkdirSync(directory, { recursive: true });
   // A concurrent worker must never overwrite the attempt history or reports.
   mkdirSync(lock);
@@ -91,6 +93,7 @@ function execute(): void {
       return;
     }
     const previous = readArray(reportsPath);
+    admission.reserve('external_job');
     attempts.set(job.channelId, Date.now());
     writeJson(attemptsPath, [...attempts]);
     work = mkdtempSync(resolve(directory, 'audit-'));

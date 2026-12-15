@@ -106,7 +106,7 @@ export function openResearchQueue(path: string, now = Date.now) {
       return db
         .transaction(() => {
           const job = get(id);
-          if (!job || job.state !== 'running' || job.token !== token) return false;
+          if (job?.state !== 'running' || job.token !== token) return false;
           const at = now();
           const retry = !success && job.attempts < MAX_ATTEMPTS;
           db.prepare(
@@ -128,7 +128,7 @@ export function openResearchQueue(path: string, now = Date.now) {
       return db
         .transaction(() => {
           const job = get(id);
-          if (!job || job.state !== 'running' || job.token !== token) return false;
+          if (job?.state !== 'running' || job.token !== token) return false;
           const at = now();
           db.prepare(
             `update research_jobs set state=?, token=null, due_at=?, updated_at=?,
@@ -139,21 +139,25 @@ export function openResearchQueue(path: string, now = Date.now) {
         .immediate();
     },
     cancel(id: string) {
-      return db
-        .prepare(
-          "update research_jobs set state='cancelled', updated_at=? where id=? and state='pending'",
-        )
-        .run(now(), id).changes === 1;
+      return (
+        db
+          .prepare(
+            "update research_jobs set state='cancelled', updated_at=? where id=? and state='pending'",
+          )
+          .run(now(), id).changes === 1
+      );
     },
     retry(id: string) {
-      return db
-        .prepare(
-          `update research_jobs set state='pending', attempts=0, due_at=?, updated_at=?, error=null
+      return (
+        db
+          .prepare(
+            `update research_jobs set state='pending', attempts=0, due_at=?, updated_at=?, error=null
            where id=? and state='failed' and not exists
              (select 1 from research_jobs active where active.kind=research_jobs.kind
               and active.state in ('pending','running'))`,
-        )
-        .run(now(), now(), id).changes === 1;
+          )
+          .run(now(), now(), id).changes === 1
+      );
     },
     list() {
       return db

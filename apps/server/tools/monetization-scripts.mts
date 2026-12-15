@@ -13,6 +13,7 @@ import {
   researchTranscriptsDb,
   writeResearchJson,
 } from '../src/research-io.js';
+import { acquireResearchStage } from '../src/research-stage.js';
 
 const root = researchRoot;
 const directory = monetizationDirectory();
@@ -27,6 +28,7 @@ if (enqueue && !args.includes('--authorized')) {
   throw new Error('Enqueue requires explicit authorization for the selected caption sources.');
 }
 
+acquireResearchStage('scripts');
 const now = Date.now();
 const parsed = parseCaseEvents(
   [

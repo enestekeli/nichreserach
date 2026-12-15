@@ -11,11 +11,13 @@ import {
   parseVisualManifest,
   type VisualFingerprint,
 } from '../src/visual-fingerprint.js';
+import { acquireResearchStage } from '../src/research-stage.js';
 
 const [manifestPath, ...extra] = process.argv.slice(2);
 if (!manifestPath || extra.length) {
   throw new Error('Usage: pnpm monetization:visual <local-manifest.json>');
 }
+acquireResearchStage('visual');
 const manifest = resolve(manifestPath);
 const now = Date.now();
 if (statSync(manifest).size > 1024 * 1024) throw new Error('Manifest exceeds 1 MiB');
