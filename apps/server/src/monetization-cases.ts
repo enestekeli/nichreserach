@@ -5,7 +5,10 @@ const label = z.string().trim().min(1).max(160);
 const schema = z.object({
   caseId: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,119}$/),
   channelName: label,
-  channelId: z.string().regex(/^UC[A-Za-z0-9_-]{22}$/).nullable(),
+  channelId: z
+    .string()
+    .regex(/^UC[A-Za-z0-9_-]{22}$/)
+    .nullable(),
   niche: label,
   event: z.enum(['suspended', 'appeal_submitted', 'appeal_rejected', 'restored']),
   eventDate: date,
@@ -72,9 +75,7 @@ export function summarizeCases(events: readonly CaseEvent[]) {
     const ids = new Set(ordered.flatMap((row) => (row.channelId ? [row.channelId] : [])));
     const niches = new Set(ordered.map((row) => row.niche));
     const conflict = ids.size > 1 || niches.size > 1;
-    const latestDecision = ordered
-      .filter((row) => row.event !== 'appeal_submitted')
-      .at(-1);
+    const latestDecision = ordered.filter((row) => row.event !== 'appeal_submitted').at(-1);
     const dateConflict = latestDecision
       ? ordered.some(
           (row) =>
@@ -86,7 +87,7 @@ export function summarizeCases(events: readonly CaseEvent[]) {
     return {
       caseId,
       channelName: first.channelName,
-      channelId: ids.size === 1 ? [...ids][0] ?? null : null,
+      channelId: ids.size === 1 ? ([...ids][0] ?? null) : null,
       niche: niches.size === 1 ? first.niche : 'unknown',
       outcome:
         conflict || dateConflict || !latestDecision
