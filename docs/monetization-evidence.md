@@ -523,3 +523,25 @@ files fail instead of silently becoming empty inputs. Individual report
 writes are atomic, limited to 16 MiB, and clean up temporary files. Multi-file
 runs are not transactional yet. CI runs the smoke suite and web build in
 addition to lint, TypeScript and unit tests.
+
+## Persistent offline analysis queue
+
+The separate research-jobs.db under the monetization directory stores
+queued stages, attempts, dependencies and claim tokens. Run
+pnpm monetization:queue pipeline to enqueue scripts, media-review and
+benchmark in that order, then pnpm monetization:queue run or watch.
+The default pipeline makes no caption downloads or Ollama requests.
+Explicitly enqueue semantic to run the local model stage separately.
+The queue serializes its own workers through SQLite transactions and
+a unique running-job constraint. Failed stages retry after 60 and 120
+seconds; failed or cancelled prerequisites block dependent stages.
+A completed stage is not repeated after a normal worker restart.
+A crash during a stage leaves it running; after confirming the previous
+worker and child process have stopped, use status to obtain its id and
+token, then recover <id> <token> --worker-stopped. Recovery reruns the
+stage, not the middle of a stage. Never recover a live worker.
+Direct CLI invocations bypass the queue; do not run them concurrently.
+The watch command is opt-in and does not install an OS service.
+Queue success means the command exited successfully, not that sufficient
+data exists or research results are verified. Network scheduling and
+automatic crash fencing are separate follow-up work.
