@@ -144,7 +144,17 @@ export function ResearchJobs() {
                       })
                     }
                   >
-                    {job.state === 'failed' ? 'Tekrar dene' : 'İptal et'}
+                    {job.state === 'failed' ? 'Tekrar dene' : 'İşi ve bağlı işleri iptal et'}
+                  </button>
+                )}
+                {job.state === 'failed' && (
+                  <button
+                    type="button"
+                    className={buttonClass}
+                    disabled={busy}
+                    onClick={() => void submit({ action: 'cancel', id: job.id })}
+                  >
+                    İşi ve bağlı işleri iptal et
                   </button>
                 )}
               </div>

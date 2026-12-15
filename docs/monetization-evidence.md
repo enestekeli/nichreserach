@@ -637,3 +637,16 @@ radar and other writers if a coordinated snapshot is required.
 The per-file backup limit is now 8 GiB; checksums use a 1 MiB buffer
 instead of loading whole databases into RAM. JSON files remain limited
 by the research JSON reader. Existing backups remain readable.
+
+### Queue recovery and cancellation
+
+Cancelling a pending or terminally failed prerequisite now atomically
+cancels its pending descendants, releasing their active-kind slots.
+Completed and running jobs are never cancelled by this operation.
+The queue runner also checks for an existing stage owner before claiming
+work, so a known busy or interrupted gate does not consume attempts.
+This is an advisory precheck; the stage's transactional gate acquisition
+remains authoritative if another process starts in the meantime.
+Crash recovery still requires confirmation that the original process
+and its children have stopped. Automatic lock takeover is deliberately
+not enabled.

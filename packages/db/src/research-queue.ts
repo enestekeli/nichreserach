@@ -139,13 +139,27 @@ export function openResearchQueue(path: string, now = Date.now) {
         .immediate();
     },
     cancel(id: string) {
-      return (
-        db
-          .prepare(
-            "update research_jobs set state='cancelled', updated_at=? where id=? and state='pending'",
-          )
-          .run(now(), id).changes === 1
-      );
+      return db
+        .transaction(() => {
+          const job = get(id);
+          if (job?.state !== 'pending' && job?.state !== 'failed') return false;
+          const at = now();
+          db.prepare(
+            "update research_jobs set state='cancelled', updated_at=?, error=null where id=?",
+          ).run(at, id);
+          db.prepare(
+            `with recursive descendants(id) as (
+               select id from research_jobs where depends_on=?
+               union
+               select j.id from research_jobs j join descendants d on j.depends_on=d.id
+             )
+             update research_jobs set state='cancelled', updated_at=?,
+               error='prerequisite cancelled'
+             where id in (select id from descendants) and state='pending'`,
+          ).run(id, at);
+          return true;
+        })
+        .immediate();
     },
     retry(id: string) {
       return (

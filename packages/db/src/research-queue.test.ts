@@ -81,6 +81,44 @@ describe('persistent research queue', () => {
     });
   });
 
+  it('cancels downstream pending stages and permits a new pipeline', () => {
+    fixture((path) => {
+      const queue = openResearchQueue(path, () => 1000);
+      try {
+        const [first, second, third] = queue.enqueue(['scripts', 'media-review', 'benchmark']);
+        expect(queue.cancel(second ?? '')).toBe(true);
+        expect(queue.get(first ?? '')?.state).toBe('pending');
+        expect(queue.get(third ?? '')?.state).toBe('cancelled');
+        expect(queue.get(third ?? '')?.error).toBe('prerequisite cancelled');
+        expect(queue.cancel(first ?? '')).toBe(true);
+        expect(queue.enqueue(['scripts', 'media-review', 'benchmark'])).toHaveLength(3);
+      } finally {
+        queue.close();
+      }
+    });
+  });
+
+  it('permits abandoning failed prerequisites without leaving blocked pending jobs', () => {
+    fixture((path) => {
+      let at = 1000;
+      const queue = openResearchQueue(path, () => at);
+      try {
+        const [first, second] = queue.enqueue(['scripts', 'benchmark']);
+        for (let i = 0; i < 3; i++) {
+          const job = queue.claim();
+          expect(queue.finish(job?.id ?? '', job?.token ?? '', false)).toBe(true);
+          at += 60_000 * 2 ** i;
+        }
+        expect(queue.get(first ?? '')?.state).toBe('failed');
+        expect(queue.cancel(first ?? '')).toBe(true);
+        expect(queue.get(second ?? '')?.state).toBe('cancelled');
+        expect(queue.retry(first ?? '')).toBe(false);
+      } finally {
+        queue.close();
+      }
+    });
+  });
+
   it('rolls back a duplicate sequence and never cancels a running job', () => {
     fixture((path) => {
       const queue = openResearchQueue(path, () => 1000);

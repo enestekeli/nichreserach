@@ -2,7 +2,12 @@ import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { openResearchQueue, RESEARCH_JOB_KINDS, type ResearchJobKind } from '@hype/db';
+import {
+  openResearchGate,
+  openResearchQueue,
+  RESEARCH_JOB_KINDS,
+  type ResearchJobKind,
+} from '@hype/db';
 import { monetizationDirectory, researchRoot } from '../src/research-io.js';
 
 const [command, ...args] = process.argv.slice(2);
@@ -14,6 +19,12 @@ const stop = () => {
 };
 
 async function runOne() {
+  const gate = openResearchGate(resolve(monetizationDirectory(), 'research-gate.db'));
+  try {
+    if (gate.owner()) return false;
+  } finally {
+    gate.close();
+  }
   const job = queue.claim();
   if (!job?.token) return false;
   const path = resolve(researchRoot, 'apps/server/tools', `monetization-${job.kind}.mts`);
