@@ -16,7 +16,9 @@ const thumbnails = z.object({
   schema: z.literal('hype-radar.visual-fingerprints.v1'),
   createdAt: z.iso.datetime(),
   fingerprints: z
-    .array(captured.merge(hash).extend({ width: z.number().positive(), height: z.number().positive() }))
+    .array(
+      captured.merge(hash).extend({ width: z.number().positive(), height: z.number().positive() }),
+    )
     .max(200),
 });
 const frames = z.object({
@@ -114,11 +116,7 @@ export function buildMediaReview(
   const trackPairs = new Set<string>();
   for (const pair of script?.pairs ?? []) {
     const { left, right } = pair;
-    if (
-      left.videoId === right.videoId ||
-      blocked.has(left.videoId) ||
-      blocked.has(right.videoId)
-    ) {
+    if (left.videoId === right.videoId || blocked.has(left.videoId) || blocked.has(right.videoId)) {
       continue;
     }
     if (pair.bodyMeanCosine !== null && pair.bodyWindowsCompared < 3) {

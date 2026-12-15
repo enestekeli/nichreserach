@@ -27,9 +27,13 @@ const report = buildMediaReview(
 mkdirSync(directory, { recursive: true });
 const path = resolve(directory, 'media-review.json');
 const temp = `${path}.${process.pid}.tmp`;
-writeFileSync(temp, JSON.stringify({ ...report, createdAt: new Date(now).toISOString() }, null, 2), {
-  encoding: 'utf8',
-  flag: 'wx',
-});
+writeFileSync(
+  temp,
+  JSON.stringify({ ...report, createdAt: new Date(now).toISOString() }, null, 2),
+  {
+    encoding: 'utf8',
+    flag: 'wx',
+  },
+);
 renameSync(temp, path);
 console.log(JSON.stringify({ candidatePairs: report.candidatePairs, path }));

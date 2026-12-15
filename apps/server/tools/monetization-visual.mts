@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -9,6 +10,9 @@ import {
 } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
+import { z } from 'zod';
+import { ResearchCache, researchCacheKey } from '../src/research-cache.js';
 import {
   compareVisualFingerprints,
   fingerprintImage,
@@ -24,6 +28,18 @@ const manifest = resolve(manifestPath);
 const now = Date.now();
 if (statSync(manifest).size > 1024 * 1024) throw new Error('Manifest exceeds 1 MiB');
 const rows = parseVisualManifest(JSON.parse(readFileSync(manifest, 'utf8')), now);
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const directory = resolve(root, 'exports', 'monetization');
+const fingerprintSchema = z.object({
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  differenceHash: z.string().regex(/^[a-f0-9]{16}$/),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+});
+const cache = new ResearchCache(resolve(directory, 'thumbnail-cache.json'), 1000, (value) =>
+  fingerprintSchema.parse(value),
+);
+const namespace = JSON.stringify(['dhash-v1', sharp.versions.sharp, sharp.versions.vips]);
 const fingerprints: VisualFingerprint[] = [];
 const unavailable: { videoId: string; reason: string }[] = [];
 for (const row of rows) {
@@ -37,7 +53,13 @@ for (const row of rows) {
     if (!stat.isFile() || stat.size > 8 * 1024 * 1024) {
       throw new Error('Invalid image file size or type');
     }
-    const hash = await fingerprintImage(readFileSync(path));
+    const bytes = readFileSync(path);
+    if (!bytes.length || bytes.length > 8 * 1024 * 1024) throw new Error('Invalid image size');
+    const key = researchCacheKey(namespace, bytes);
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    const cached = cache.get(key);
+    const hash = cached?.sha256 === digest ? cached : await fingerprintImage(bytes);
+    if (hash !== cached) cache.set(key, hash);
     fingerprints.push({
       channelId: row.channelId,
       videoId: row.videoId,
@@ -49,8 +71,7 @@ for (const row of rows) {
     unavailable.push({ videoId: row.videoId, reason: 'image_unavailable_or_invalid' });
   }
 }
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const directory = resolve(root, 'exports', 'monetization');
+cache.flush();
 mkdirSync(directory, { recursive: true });
 const path = resolve(directory, 'visual-fingerprints.json');
 const temp = `${path}.${process.pid}.tmp`;
@@ -61,6 +82,7 @@ const report = {
     requested: rows.length,
     measured: fingerprints.length,
     unavailable: unavailable.length,
+    cache: cache.stats(),
   },
   unavailable,
   fingerprints,

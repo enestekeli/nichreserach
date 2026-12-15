@@ -408,3 +408,23 @@ No candidate is labeled a copied video, and no upload direction, policy
 verdict or monetization status is inferred. Script-only pairs are not
 included in this visual-led review. The upstream semantic dataset is
 still limited to curated case videos. Real-data validation remains needed.
+
+## Persistent local research cache (V8.7, first part)
+
+Thumbnail and BGE-M3 jobs reuse local content-addressed cache entries under
+exports/monetization/thumbnail-cache.json and embedding-cache.json.
+Thumbnail identity includes file bytes, fingerprint algorithm version,
+and Sharp/libvips versions. Embedding identity includes exact input text,
+model digest from local Ollama tags, Ollama version, and embedding
+configuration. Model identity is checked during inference; a changed or
+unavailable model identity aborts further analysis rather than silently
+mixing model outputs. The local model must already exist. No transcript
+text or image bytes are written to caches; cached vectors are derived
+local data and should not be shared. Both caches can be deleted and rebuilt.
+They are bounded to 1000 image entries and 500 embedding entries, with a
+16 MiB file cap each. Atomic replacement and validation prevent partial
+or malformed cache entries from being accepted as ordinary results.
+Concurrent workers can lose cache entries (last writer wins); run one
+research worker at a time. Hit/miss, eviction and I/O diagnostics are
+included in reports. No live performance benchmark yet. Video-frame
+extraction caching and visual embedding inference remain separate work.

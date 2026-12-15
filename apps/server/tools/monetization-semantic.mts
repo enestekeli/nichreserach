@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openTranscriptStore } from '@hype/db';
 import { planCaseScripts, readCaseCues } from '../src/case-script-research.js';
+import { cachedEmbeddings, createEmbeddingCache, localModelIdentity } from '../src/embedding-cache.js';
 import { parseCaseEvents } from '../src/monetization-cases.js';
 import {
   compareSemanticSamples,
@@ -25,7 +26,7 @@ function readArray(path: string): unknown[] {
   return value;
 }
 
-async function embed(texts: string[]): Promise<unknown> {
+async function requestEmbeddings(texts: string[]): Promise<unknown> {
   const response = await fetch('http://127.0.0.1:11434/api/embed', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -39,6 +40,23 @@ async function embed(texts: string[]): Promise<unknown> {
     throw new Error('Ollama response missing embeddings');
   }
   return result.embeddings;
+}
+
+const cache = createEmbeddingCache(resolve(directory, 'embedding-cache.json'));
+let modelIdentity: string | null = null;
+async function embed(texts: string[]) {
+  const identity = await localModelIdentity();
+  if (modelIdentity !== null && identity !== modelIdentity) {
+    throw new Error('Local model changed during analysis');
+  }
+  modelIdentity = identity;
+  return cachedEmbeddings(texts, identity, cache, async (missing) => {
+    const values = await requestEmbeddings(missing);
+    if ((await localModelIdentity()) !== identity) {
+      throw new Error('Local model changed during embedding');
+    }
+    return values;
+  });
 }
 
 const now = Date.now();
@@ -87,17 +105,20 @@ try {
   }
 } finally {
   store?.close();
+  cache.flush();
 }
 const report = {
   schema: 'hype-radar.case-semantic.v1',
   createdAt: new Date().toISOString(),
   model,
+  modelIdentity,
   scope: {
     eligibleVideoLanguages: available.size,
     missingCaptions,
     selected: selected.size,
     unprocessedReady: available.size - missingCaptions - selected.size,
     failure,
+    cache: cache.stats(),
     unresolvedCases: plan.unresolvedCases,
   },
   ...compareSemanticSamples(embedded),

@@ -75,7 +75,11 @@ describe('combined media review', () => {
   it('rejects a future report and malformed hashes', () => {
     expect(() =>
       buildMediaReview(
-        { thumbnails: { ...thumb, createdAt: '2027-01-01T00:00:00Z' }, frames: null, semantic: null },
+        {
+          thumbnails: { ...thumb, createdAt: '2027-01-01T00:00:00Z' },
+          frames: null,
+          semantic: null,
+        },
         now,
       ),
     ).toThrow();
@@ -83,6 +87,8 @@ describe('combined media review', () => {
       ...thumb,
       fingerprints: thumb.fingerprints.map((row) => ({ ...row, differenceHash: 'invalid' })),
     };
-    expect(() => buildMediaReview({ thumbnails: malformed, frames: null, semantic: null }, now)).toThrow();
+    expect(() =>
+      buildMediaReview({ thumbnails: malformed, frames: null, semantic: null }, now),
+    ).toThrow();
   });
 });
