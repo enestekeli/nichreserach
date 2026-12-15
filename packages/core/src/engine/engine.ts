@@ -1744,7 +1744,10 @@ export class CrawlerEngine {
   }
 
   private emit(event: DomainEvent): void {
-    if (this.deps.commitCard && (event.type === 'video_matched' || event.type === 'video_skipped')) {
+    if (
+      this.deps.commitCard &&
+      (event.type === 'video_matched' || event.type === 'video_skipped')
+    ) {
       this.cardDecisions.push(event);
       return;
     }

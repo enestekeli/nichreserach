@@ -33,6 +33,9 @@ jobs:
           version: '11.20.0'
           run_install: false
       - run: pnpm install --frozen-lockfile
+      - name: Dependency advisory report (report-only)
+        continue-on-error: true
+        run: pnpm audit --audit-level high
       - name: Lint
         run: pnpm lint
       - name: Typecheck
@@ -53,6 +56,9 @@ jobs:
       - name: Real FFmpeg extraction smoke
         if: ${{ !cancelled() }}
         run: pnpm monetization:ffmpeg-smoke
+      - name: SQLite checkpoint benchmark
+        if: ${{ !cancelled() }}
+        run: pnpm research:checkpoint-bench 100
       - name: Queue lifecycle stress
         if: ${{ !cancelled() }}
         run: pnpm monetization:queue-soak 100
@@ -82,6 +88,9 @@ jobs:
         run: pnpm monetization:smoke
       - if: ${{ !cancelled() }}
         run: pnpm --filter @hype/web build
+      - name: SQLite checkpoint benchmark
+        if: ${{ !cancelled() }}
+        run: pnpm research:checkpoint-bench 100
       - if: ${{ !cancelled() }}
         run: pnpm monetization:queue-soak 100
       - if: ${{ !cancelled() }}

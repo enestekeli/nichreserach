@@ -823,3 +823,18 @@ checkpoints until restart. Transport reservations and reusable channel
 cache writes remain independent, and no SQLite transaction spans network
 awaits. Older non-production callers retain the original event path.
 Power-loss durability depends on SQLite settings and filesystem behavior.
+
+### Audit R4/R8: advisory report and measured checkpoint baseline
+
+CI runs a report-only pnpm dependency audit at high severity (including
+development dependencies). Findings or registry failures are visible in
+the step output; a green workflow is not evidence of a clean audit.
+Dependency upgrades will require reviewing the actual report.
+The offline research:checkpoint-bench command creates disposable SQLite
+databases and measures 100 atomic skip/observation/checkpoint commits
+after 10 warmups, with a 500-node frontier and 100, 1000 or 10000
+initial seen IDs. Output includes median/p95/max latency, serialized
+snapshot size, sampled RSS, database and WAL sizes, and synchronous mode.
+Both Linux and Windows CI run it. It validates persisted scan and
+observation counts; it does not measure remote fetch, match inserts,
+power loss, or the user's physical disk. No real radar data is touched.
