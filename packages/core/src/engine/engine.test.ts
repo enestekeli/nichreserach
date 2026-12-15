@@ -502,6 +502,37 @@ describe('CrawlerEngine — kanal modu', () => {
     expect(gateway.watchNextCalls).toBeGreaterThanOrEqual(1);
   });
 
+  it('restores unprocessed search cards without fetching the search again', async () => {
+    const seeds = [
+      makeCard({ videoId: 'search_first', channelId: BIG, viewsApprox: 500_000 }),
+      makeCard({
+        videoId: 'search_second',
+        channelId: RISING,
+        viewsApprox: 90_000,
+        publishedAgeDays: 2,
+      }),
+    ];
+    const scenario = channelScenario(NOW - 30 * DAY, { searchFeed: { '*': seeds } });
+    const first = harness(scenario);
+    first.bus.subscribe(({ event }) => {
+      if (event.type === 'video_skipped' && event.videoId === 'search_first') {
+        first.engine.stop();
+      }
+    });
+    await first.engine.start('run1', channelConfig());
+    const snapshot = first.engine.snapshot();
+    expect(snapshot?.pendingSeed?.nextIndex).toBe(1);
+    if (!snapshot) throw new Error('Missing snapshot');
+
+    const revived = harness(scenario, first.seen);
+    revived.bus.subscribe(({ event }) => {
+      if (event.type === 'video_matched') revived.engine.stop();
+    });
+    await revived.engine.resumeFrom(JSON.parse(JSON.stringify(snapshot)));
+    expect(matchesOf(revived.events).map((match) => match.channelId)).toEqual([RISING]);
+    expect(revived.gateway.searchCalls).toBe(0);
+  });
+
   it('öneri grafından önce bağımsız kanal sorgularını tüketir', async () => {
     const first = makeCard({
       videoId: 'query_seed_1',

@@ -94,6 +94,13 @@ export interface PendingExpansion {
   explorable: Array<{ card: RawVideoCard; topicMisses: number }>;
 }
 
+export interface PendingSeed {
+  cards: RawVideoCard[];
+  query: string | null;
+  ordered: RawVideoCard[] | null;
+  nextIndex: number;
+}
+
 export interface EngineSnapshot {
   runId: string;
   config: CrawlConfig;
@@ -116,6 +123,7 @@ export interface EngineSnapshot {
   nextSeedIndex?: number;
   expansionsSinceSeed?: number;
   pendingExpansion?: PendingExpansion | null;
+  pendingSeed?: PendingSeed | null;
 }
 
 interface WalkContext {
@@ -177,6 +185,7 @@ export class CrawlerEngine {
   private detector: ThrottleDetector;
   private sessionSeen = new Set<string>();
   private pendingExpansion: PendingExpansion | null = null;
+  private pendingSeed: PendingSeed | null = null;
   private abort = new AbortController();
   private pauseRequested = false;
   private pauseGate: Deferred | null = null;
@@ -220,6 +229,7 @@ export class CrawlerEngine {
     this.stats = new StatsCollector(config, this.deps.clock.now());
     this.frontier.clear();
     this.pendingExpansion = null;
+    this.pendingSeed = null;
     this.sessionSeen.clear();
     this.currentSeedId = null;
     this.currentDepth = 0;
@@ -314,6 +324,7 @@ export class CrawlerEngine {
       nextSeedIndex: this.nextSeedIndex,
       expansionsSinceSeed: this.expansionsSinceSeed,
       pendingExpansion: structuredClone(this.pendingExpansion),
+      pendingSeed: structuredClone(this.pendingSeed),
     };
   }
 
@@ -326,6 +337,7 @@ export class CrawlerEngine {
     this.stats = new StatsCollector(snapshot.config, this.deps.clock.now());
     this.frontier.restore(snapshot.frontier);
     this.pendingExpansion = structuredClone(snapshot.pendingExpansion ?? null);
+    this.pendingSeed = structuredClone(snapshot.pendingSeed ?? null);
     this.sessionSeen = new Set(snapshot.sessionSeen);
     this.currentSeedId = snapshot.currentSeedId;
     this.currentDepth = snapshot.currentDepth;
@@ -369,7 +381,7 @@ export class CrawlerEngine {
       try {
         if (this.pendingExpansion) {
           await this.expandNext();
-        } else if (this.frontier.size === 0 || this.shouldRefreshSeed()) {
+        } else if (this.pendingSeed || this.frontier.size === 0 || this.shouldRefreshSeed()) {
           await this.seed();
           await this.persistCheckpoint();
         } else {
@@ -517,6 +529,11 @@ export class CrawlerEngine {
     this.seedAttempts += 1;
     this.transition({ phase: 'seeding', attempt: this.seedAttempts });
 
+    if (this.pendingSeed) {
+      await this.consumePendingSeed(config);
+      return;
+    }
+
     const manual = this.manualSeeds.shift();
     if (manual !== undefined) {
       this.frontier.add({
@@ -548,11 +565,20 @@ export class CrawlerEngine {
 
     const before = this.budgets?.snapshot.requestsTotal ?? 0;
     const source = await this.fetchSeedCards(config);
-    try {
-      await this.consumeSeedCards(config, source);
-    } finally {
-      this.recordQueryWork(source.query, before, 1);
-    }
+    this.recordQueryWork(source.query, before, 1);
+    this.pendingSeed = { ...source, ordered: null, nextIndex: 0 };
+    await this.persistCheckpoint();
+    await this.consumePendingSeed(config);
+  }
+
+  private async consumePendingSeed(config: CrawlConfig): Promise<void> {
+    const pending = this.pendingSeed;
+    if (!pending) return;
+    await this.consumeSeedCards(config, pending);
+    if (this.pauseRequested || this.stopRequested === 'manual') return;
+    if (pending.ordered && pending.nextIndex < pending.ordered.length) return;
+    this.pendingSeed = null;
+    await this.persistCheckpoint();
   }
 
   private recordQueryWork(query: string | null, before: number, searches: number): void {
@@ -568,12 +594,12 @@ export class CrawlerEngine {
 
   private async consumeSeedCards(
     config: CrawlConfig,
-    source: { cards: RawVideoCard[]; query: string | null },
+    source: PendingSeed,
   ): Promise<void> {
     const cards = source.cards;
 
-    const usable: RawVideoCard[] = [];
-    for (const card of cards) {
+    const usable: RawVideoCard[] = source.ordered ?? [];
+    for (const card of source.ordered ? [] : cards) {
       if (card.kind !== 'video') continue;
       if (this.sessionSeen.has(card.videoId)) continue;
       if (await this.deps.seen.has(card.videoId)) continue;
@@ -629,11 +655,20 @@ export class CrawlerEngine {
     this.detector.recordSuccess();
     this.seedAttempts = 0;
 
-    const ordered = config.discoveryProfile
-      ? [...usable].sort((a, b) => discoveryFormatPriority(b) - discoveryFormatPriority(a))
-      : usable;
+    const ordered =
+      source.ordered ??
+      (config.discoveryProfile
+        ? [...usable].sort((a, b) => discoveryFormatPriority(b) - discoveryFormatPriority(a))
+        : usable);
+    source.ordered = ordered;
     if (config.mode === 'channel' && source.query !== null) {
-      await this.evaluateChannelSearchSeeds(ordered, source.query);
+      await this.persistCheckpoint();
+      await this.evaluateChannelSearchSeeds(source, source.query);
+      if (source.nextIndex < ordered.length || this.stopRequested !== null || this.pauseRequested) {
+        return;
+      }
+    } else {
+      source.nextIndex = ordered.length;
     }
 
     const walkable = config.discoveryProfile
@@ -682,13 +717,20 @@ export class CrawlerEngine {
   }
 
   /** Kanal radarında arama sonucu yalnızca yürüme tohumu değil, doğrudan adaydır. */
-  private async evaluateChannelSearchSeeds(cards: RawVideoCard[], query: string): Promise<void> {
+  private async evaluateChannelSearchSeeds(source: PendingSeed, query: string): Promise<void> {
     const config = this.requireConfig();
     const seedKey = `query:${query}`;
 
-    for (const card of cards) {
+    const cards = source.ordered ?? [];
+    while (source.nextIndex < cards.length) {
       if (this.stopRequested !== null || this.pauseRequested) return;
       if (this.budgets?.exhausted() !== null) return;
+      const card = cards[source.nextIndex];
+      if (!card) throw new Error('Invalid pending seed cursor');
+      if (this.sessionSeen.has(card.videoId)) {
+        source.nextIndex += 1;
+        continue;
+      }
 
       this.budgets?.recordScan();
       this.seedScans.set(seedKey, (this.seedScans.get(seedKey) ?? 0) + 1);
@@ -706,18 +748,27 @@ export class CrawlerEngine {
           topic.verdict === 'excluded' ? 'topic_excluded' : 'topic_mismatch',
         );
         this.sessionSeen.add(card.videoId);
+        source.nextIndex += 1;
+        await this.persistCheckpoint();
         continue;
       }
 
-      await this.evaluateCard(card, 0, {
-        seedKey,
-        seedVideoId: card.videoId,
-        seedQuery: query,
-        topicMisses: 0,
-        topicScore: topic.score,
-        topicMatches: topic.matchedTerms,
-      });
+      const before = this.budgets?.snapshot.requestsTotal ?? 0;
+      try {
+        await this.evaluateCard(card, 0, {
+          seedKey,
+          seedVideoId: card.videoId,
+          seedQuery: query,
+          topicMisses: 0,
+          topicScore: topic.score,
+          topicMatches: topic.matchedTerms,
+        });
+      } finally {
+        this.recordQueryWork(query, before, 0);
+      }
       this.sessionSeen.add(card.videoId);
+      source.nextIndex += 1;
+      await this.persistCheckpoint();
     }
   }
 
@@ -1513,6 +1564,7 @@ export class CrawlerEngine {
 
     if (this.budgets?.hasChannelBudget() !== true) return { kind: 'budget_exhausted' };
 
+    this.budgets?.recordChannelFetch();
     let snapshot: ChannelSnapshot;
     try {
       snapshot = await this.deps.gateway.fetchChannelSnapshot(channelId, this.abort.signal);
@@ -1535,7 +1587,6 @@ export class CrawlerEngine {
       return { kind: 'rejected', reason: 'channel_unavailable' };
     }
 
-    this.budgets?.recordChannelFetch();
     this.stats?.recordChannelFetch();
 
     const indic = config.excludeIndianContent && isIndicChannel(snapshot);
@@ -1592,8 +1643,8 @@ export class CrawlerEngine {
     }
 
     try {
-      const about = await this.deps.gateway.fetchChannelAbout(channelId, this.abort.signal);
       this.budgets?.recordClassA();
+      const about = await this.deps.gateway.fetchChannelAbout(channelId, this.abort.signal);
       await this.deps.channels.putAbout(channelId, about.country, about.joinedAtMs);
       const missingRequired =
         (required.country && about.country === null) ||

@@ -770,3 +770,14 @@ refetching and lost unprocessed cards. It does not make event persistence and
 checkpointing a single atomic transaction, does not checkpoint individual
 search-result cards, and does not provide exactly-once processing across a
 hard crash between writes. Per-card snapshot overhead requires measurement.
+
+### Audit R2/R3: durable search pages
+
+The crawler checkpoints fetched seed pages, retains their filtered ordering
+and saves the cursor after each evaluated search card. A pending page has
+priority over new search queries and can resume without refetching.
+Channel and about request estimates are charged before the gateway call,
+including failed attempts. These counters are conservative estimates, not
+a complete accounting of every underlying HTTP request; the adapter's
+governor remains the actual transport limiter. Hard-crash atomicity
+between events and checkpoints is still open.
