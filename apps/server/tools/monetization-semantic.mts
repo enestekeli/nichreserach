@@ -4,11 +4,8 @@ import { openTranscriptStore } from '@hype/db';
 import { authorizedCaptionRecords, withAuthorizedCaptions } from '../src/authorized-captions.js';
 import { compareCaseHooks, parseControls } from '../src/case-hook-comparison.js';
 import { planCaseScripts, readCaseCues } from '../src/case-script-research.js';
-import {
-  cachedEmbeddings,
-  createEmbeddingCache,
-  localModelIdentity,
-} from '../src/embedding-cache.js';
+import { cachedEmbeddings, createEmbeddingCache } from '../src/embedding-cache.js';
+import { createLocalEmbeddingClient } from '../src/local-embedding-client.js';
 import { parseCaseEvents } from '../src/monetization-cases.js';
 import {
   monetizationDirectory,
@@ -32,34 +29,20 @@ if (!Number.isInteger(limit) || limit < 1 || limit > 50 || process.argv.length >
   throw new Error('Usage: pnpm monetization:semantic [1-50]');
 }
 
-async function requestEmbeddings(texts: string[]): Promise<unknown> {
-  const response = await fetch('http://127.0.0.1:11434/api/embed', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, input: texts, truncate: false }),
-    signal: AbortSignal.timeout(120_000),
-    redirect: 'error',
-  });
-  if (!response.ok) throw new Error(`Local Ollama HTTP ${response.status}`);
-  const result: unknown = await response.json();
-  if (!result || typeof result !== 'object' || !('embeddings' in result)) {
-    throw new Error('Ollama response missing embeddings');
-  }
-  return result.embeddings;
-}
+const client = createLocalEmbeddingClient();
 
 acquireResearchStage('semantic');
 const cache = createEmbeddingCache(resolve(directory, 'embedding-cache.json'));
 let modelIdentity: string | null = null;
 async function embed(texts: string[]) {
-  const identity = await localModelIdentity();
+  const identity = await client.identity();
   if (modelIdentity !== null && identity !== modelIdentity) {
     throw new Error('Local model changed during analysis');
   }
   modelIdentity = identity;
   return cachedEmbeddings(texts, identity, cache, async (missing) => {
-    const values = await requestEmbeddings(missing);
-    if ((await localModelIdentity()) !== identity) {
+    const values = await client.embed(missing);
+    if ((await client.identity()) !== identity) {
       throw new Error('Local model changed during embedding');
     }
     return values;

@@ -32,6 +32,10 @@ function run(executable: string, args: string[], timeout: number): Buffer {
   return result.stdout;
 }
 
+export function frameEngineIdentity() {
+  return ['ffmpeg', 'ffprobe'].map((name) => run(name, ['-version'], 5000).toString('utf8'));
+}
+
 export function probeVideoDuration(path: string): number {
   const output = run(
     'ffprobe',
@@ -72,6 +76,10 @@ export async function extractVideoFrames(path: string, durationSec: number) {
           'file',
           '-f',
           format,
+          '-threads',
+          '2',
+          '-filter_threads',
+          '1',
           '-ss',
           String(position.requestedSec),
           '-i',
