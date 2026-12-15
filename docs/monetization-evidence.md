@@ -743,3 +743,19 @@ canonical main database path, preserving Drizzle's own transaction.
 WAL size limit is advisory, not a hard bound.
 Dependency advisories and independent concurrent process tests remain
 open. No live collection or database deletion was performed.
+
+### Audit R6/R7: single server and coordinated requests
+
+The local server holds an independent SQLite write lock in
+<database>.server-lock.db for its lifetime. A second cooperating server
+using the same canonical database path is rejected before startup
+recovery. The sidecar is not a stale PID file; do not remove it while
+a server is alive. This is a local filesystem lock, not distributed
+coordination, and does not constrain older versions or maintenance CLIs.
+Tracking, discovery and export enrichment refuse overlapping gateway
+calls. Enrichment falls back to cached export during a cooldown or
+another active operation, carrying its existing warning. Restriction
+signals from tracking and enrichment persist a shared cooldown; failed
+persistence blocks further automatic network work until restart and
+diagnosis. Session readiness reflects lazy session initialization only.
+No external requests are used in these regression tests.

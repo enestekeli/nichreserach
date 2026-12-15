@@ -7,6 +7,7 @@ interface Options {
   now: () => number;
   canRun: () => Promise<boolean>;
   onError: (error: unknown) => void;
+  onRestriction?: (kind: 'throttled_soft' | 'login_required' | 'parse_empty') => Promise<void>;
   autoEnroll: boolean;
 }
 
@@ -41,6 +42,10 @@ export class TrackingWorker {
         this.work = undefined;
       });
     return this.work;
+  }
+
+  get busy(): boolean {
+    return this.work !== undefined;
   }
 
   interrupt(): void {
@@ -92,7 +97,8 @@ export class TrackingWorker {
         );
         const kind = isGatewayError(error) ? error.kind : null;
         if (kind === 'throttled_soft' || kind === 'login_required' || kind === 'parse_empty') {
-          this.retryAfter = now() + 15 * 60_000;
+          this.retryAfter = now() + (kind === 'login_required' ? 45 : 30) * 60_000;
+          await this.options.onRestriction?.(kind);
         }
       }
     } finally {

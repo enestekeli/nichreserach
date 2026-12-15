@@ -1,4 +1,5 @@
 import websocket from '@fastify/websocket';
+import { acquireRadarOwner } from '@hype/db';
 import Fastify, { type FastifyInstance } from 'fastify';
 import {
   hasZodFastifySchemaValidationErrors,
@@ -74,7 +75,14 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
     },
   );
 
-  const ctx = new AppContext({ dbPath: options.dbPath, logger: app.log });
+  const releaseOwner = acquireRadarOwner(options.dbPath);
+  let ctx: AppContext;
+  try {
+    ctx = new AppContext({ dbPath: options.dbPath, logger: app.log });
+  } catch (error) {
+    releaseOwner();
+    throw error;
+  }
 
   /**
    * Doğrulama hataları alan-alan geri döner. Kontrol paneli formunun hangi
@@ -133,7 +141,11 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
   registerWebSocket(app, ctx);
 
   app.addHook('onClose', async () => {
-    await ctx.close();
+    try {
+      await ctx.close();
+    } finally {
+      releaseOwner();
+    }
   });
 
   return { app, ctx };

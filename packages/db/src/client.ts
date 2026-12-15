@@ -1,5 +1,5 @@
-import { mkdirSync, realpathSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, mkdirSync, realpathSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
@@ -80,4 +80,29 @@ export function openExistingDatabase(path: string): DbHandle {
   raw.pragma('busy_timeout = 5000');
   raw.pragma('foreign_keys = ON');
   return { db: drizzle(raw, { schema }), raw, close: () => raw.close() };
+}
+
+/** Local server lifetime lock, independent of the main SQLite writer transaction. */
+export function acquireRadarOwner(path: string): () => void {
+  if (path === ':memory:') return () => undefined;
+  const absolute = resolve(path);
+  mkdirSync(dirname(absolute), { recursive: true });
+  const canonical = existsSync(absolute)
+    ? realpathSync(absolute)
+    : join(realpathSync(dirname(absolute)), basename(absolute));
+  const lock = new Database(`${canonical}.server-lock.db`, { timeout: 0 });
+  try {
+    lock.exec('BEGIN IMMEDIATE');
+  } catch (error) {
+    lock.close();
+    throw new Error('Radar database already has a server owner', { cause: error });
+  }
+  return () => {
+    if (!lock.open) return;
+    try {
+      lock.exec('ROLLBACK');
+    } finally {
+      lock.close();
+    }
+  };
 }

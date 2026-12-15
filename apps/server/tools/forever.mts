@@ -260,11 +260,7 @@ for (;;) {
 
     // The idle state observed before a long pause can be stale.
     const ready = await health();
-    if (
-      !ready.readyForRun ||
-      ready.cooldownUntil !== null ||
-      ready.latestRunStatus === 'failed'
-    ) {
+    if (!ready.readyForRun || ready.cooldownUntil !== null || ready.latestRunStatus === 'failed') {
       backoffSec = BACKOFF_START_SEC;
       continue;
     }

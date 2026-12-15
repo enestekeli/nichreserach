@@ -453,3 +453,31 @@ describe('durable readiness', () => {
     expect(res.json().resumable).toBeNull();
   });
 });
+
+describe('radar ownership', () => {
+  it('rejects a second server before startup recovery can alter live runs', async () => {
+    const config = (await app.inject({ method: 'GET', url: '/api/config/defaults' })).json();
+    ctx.storage.runs.create('live-owner', config, null);
+    await expect(createApp({ dbPath: join(dir, 'api.db'), logger: false })).rejects.toThrow(
+      /server owner/,
+    );
+    expect(ctx.storage.runs.get('live-owner')?.status).toBe('crawling');
+  });
+
+  it('allows cached exports during cooldown without contacting the gateway', async () => {
+    ctx.storage.videos.saveMatch(match());
+    await ctx.storage.kv.set(
+      'cooldown_until',
+      JSON.stringify({ until: Date.now() + 60_000, level: 1, cause: 'http_429' }),
+    );
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/export',
+      headers: commandHeaders,
+      payload: { videoIds: ['vid_hit'], enrich: true },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().items[0].provenance.caveats.join(' ')).toContain('başarısız');
+    expect((await app.inject({ method: 'GET', url: '/api/health' })).json().sessionReady).toBe(false);
+  });
+});
