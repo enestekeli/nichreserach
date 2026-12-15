@@ -3,7 +3,11 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openTranscriptStore } from '@hype/db';
 import { planCaseScripts, readCaseCues } from '../src/case-script-research.js';
-import { cachedEmbeddings, createEmbeddingCache, localModelIdentity } from '../src/embedding-cache.js';
+import {
+  cachedEmbeddings,
+  createEmbeddingCache,
+  localModelIdentity,
+} from '../src/embedding-cache.js';
 import { parseCaseEvents } from '../src/monetization-cases.js';
 import {
   compareSemanticSamples,
@@ -68,7 +72,11 @@ const cases = parseCaseEvents(
   now,
 );
 const plan = planCaseScripts(
-  readArray(resolve(directory, 'case-script-videos.json')),
+  readArray(
+    existsSync(resolve(directory, 'case-script-videos.json'))
+      ? resolve(directory, 'case-script-videos.json')
+      : resolve(root, 'apps/server/data/case-script-videos.seed.json'),
+  ),
   cases.events,
   now,
 );

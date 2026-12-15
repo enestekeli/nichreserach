@@ -428,3 +428,31 @@ Concurrent workers can lose cache entries (last writer wins); run one
 research worker at a time. Hit/miss, eviction and I/O diagnostics are
 included in reports. No live performance benchmark yet. Video-frame
 extraction caching and visual embedding inference remain separate work.
+
+## Initial real-case seed expansion (2026-12-15)
+
+Bible Chronicles Animation (UCwctsAkgR1Z74Dd-Y0aszZg) has a creator-reported
+suspension on Nov 20 and restoration on Nov 26. The creator posts are
+indexed through public mirrors; the exact channel identity is corroborated
+by the indexed YouTube channel page and public channel statistics.
+Nexus Short Films is a secondary report with an unresolved channel ID;
+it cannot enter script comparisons until resolved. EWU remains unresolved
+because reporting mixes the network and individual channel names.
+Direct support-post links that were inaccessible during review remain
+leads, not confirmed decisions.
+
+Two pre-suspension video metadata candidates from Bible Chronicles
+Animation are shipped in apps/server/data/case-script-videos.seed.json.
+YouTube video pages establish title, creator and dates; durations come from
+https://digitalcreators.jp/en/channel/en/UCwctsAkgR1Z74Dd-Y0aszZg/videos/
+(the indexed metadata is not a historical snapshot of the video itself).
+No permission to collect captions has been established. Both rows have
+authorized=false. Script and semantic commands use this seed only if no
+local case-script-videos.json exists; a local manifest replaces the seed
+entirely. Copy only reviewed records into the local manifest and confirm
+rights before enabling collection. No actual captions or post-restoration
+videos are included. The seed is not a representative sample or a benchmark.
+
+The December 14 BuildTuber update reports about 483 public creator cases,
+but does not supply a complete row-level dataset in the article. Do not
+import that aggregate as individual cases or calculate a platform risk rate.

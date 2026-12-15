@@ -64,5 +64,38 @@
     "sourceType": "secondary_report",
     "sourceUrl": "https://buildtuber.com/blog/youtube-demonetization-study-265-channels",
     "reason": "unknown"
+  },
+  {
+    "caseId": "bible-chronicles-animation-2026-11",
+    "channelName": "Bible Chronicles Animation",
+    "channelId": "UCwctsAkgR1Z74Dd-Y0aszZg",
+    "niche": "bible_animation",
+    "event": "suspended",
+    "eventDate": "2026-11-20",
+    "sourceType": "creator_report",
+    "sourceUrl": "https://nitter.gq/BcAnimation__/status/2125264546050851064",
+    "reason": "unsatisfying"
+  },
+  {
+    "caseId": "bible-chronicles-animation-2026-11",
+    "channelName": "Bible Chronicles Animation",
+    "channelId": "UCwctsAkgR1Z74Dd-Y0aszZg",
+    "niche": "bible_animation",
+    "event": "restored",
+    "eventDate": "2026-11-26",
+    "sourceType": "creator_report",
+    "sourceUrl": "https://www.teapawt.org/BcAnimation__/status/2125952797241966790",
+    "reason": "unknown"
+  },
+  {
+    "caseId": "nexus-short-films-2026-11",
+    "channelName": "Nexus Short Films",
+    "channelId": null,
+    "niche": "unknown",
+    "event": "suspended",
+    "eventDate": "2026-11-16",
+    "sourceType": "secondary_report",
+    "sourceUrl": "https://sloptvnews.com/youtube-demonetization-wave-ai-faceless-channels/",
+    "reason": "repetitive"
   }
 ]

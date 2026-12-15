@@ -35,7 +35,13 @@ const parsed = parseCaseEvents(
   ],
   now,
 );
-const plan = planCaseScripts(readArray(manifest), parsed.events, now);
+const plan = planCaseScripts(
+  readArray(
+    existsSync(manifest) ? manifest : resolve(root, 'apps/server/data/case-script-videos.seed.json'),
+  ),
+  parsed.events,
+  now,
+);
 const controls = parseControls(readArray(resolve(directory, 'control-script-videos.json')), now);
 if (
   enqueue &&
