@@ -11,7 +11,9 @@ export function acquireResearchStage(stage: string) {
   if (!token) {
     const active = gate.owner();
     gate.close();
-    throw new Error(`Research worker busy: ${active?.stage ?? 'unknown'} (pid ${active?.pid ?? '?'})`);
+    throw new Error(
+      `Research worker busy: ${active?.stage ?? 'unknown'} (pid ${active?.pid ?? '?'})`,
+    );
   }
   process.once('exit', () => {
     try {
@@ -22,7 +24,8 @@ export function acquireResearchStage(stage: string) {
   });
   return {
     reserve(kind: ResearchBudget) {
-      if (!gate.reserve(token, kind)) throw new Error(`Research admission budget exhausted: ${kind}`);
+      if (!gate.reserve(token, kind))
+        throw new Error(`Research admission budget exhausted: ${kind}`);
     },
   };
 }

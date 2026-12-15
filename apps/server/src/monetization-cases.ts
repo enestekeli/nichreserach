@@ -69,7 +69,9 @@ export function parseCaseEvents(input: unknown, now: number) {
     }
     seen.set(key, event);
   }
-  events.push(...[...seen.values()].filter((event) => !conflictingCases.has(event.caseId)));
+  for (const event of seen.values()) {
+    if (!conflictingCases.has(event.caseId)) events.push(event);
+  }
   return { events, invalidRows, duplicateRows };
 }
 

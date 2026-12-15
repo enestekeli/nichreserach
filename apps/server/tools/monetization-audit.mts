@@ -11,8 +11,8 @@ import {
 import { resolve } from 'node:path';
 import { openReadOnlyDatabase } from '@hype/db';
 import { buildAuditQueue } from '../src/monetization-queue.js';
-import { buildResearchPack } from '../src/research-pack.js';
 import { researchExports, researchRoot } from '../src/research-io.js';
+import { buildResearchPack } from '../src/research-pack.js';
 import { acquireResearchStage } from '../src/research-stage.js';
 import { parseUnslopReports } from '../src/unslop-evidence.js';
 

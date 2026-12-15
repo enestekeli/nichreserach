@@ -6,7 +6,12 @@ const gate = openResearchGate(researchGatePath());
 try {
   if (command === 'status' && token === undefined) {
     console.log(JSON.stringify(gate.owner(), null, 2));
-  } else if (command === 'recover' && token && confirmation === '--worker-stopped' && !extra.length) {
+  } else if (
+    command === 'recover' &&
+    token &&
+    confirmation === '--worker-stopped' &&
+    !extra.length
+  ) {
     if (!gate.release(token)) throw new Error('Recovery rejected: owner token no longer matches');
     console.log('Gate released. Only recover after the original process and its children stop.');
   } else {

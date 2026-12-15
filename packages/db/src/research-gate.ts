@@ -39,9 +39,9 @@ export function openResearchGate(path: string, now = Date.now) {
       on research_admissions(kind, admitted_at);
   `);
   const owner = () =>
-    (db
-      .prepare('select token, stage, pid, acquired_at as acquiredAt from research_owner')
-      .get() as ResearchOwner | undefined) ?? null;
+    (db.prepare('select token, stage, pid, acquired_at as acquiredAt from research_owner').get() as
+      | ResearchOwner
+      | undefined) ?? null;
   return {
     owner,
     acquire(stage: string) {

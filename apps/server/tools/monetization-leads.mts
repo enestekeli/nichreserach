@@ -60,7 +60,10 @@ async function collectLeads(): Promise<void> {
       sort: 'DateDesc',
     }).toString();
     admission.reserve('public_request');
-    const response = await fetch(endpoint, { redirect: 'error', signal: AbortSignal.timeout(30_000) });
+    const response = await fetch(endpoint, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(30_000),
+    });
     if (!response.ok) throw new Error(`GDELT HTTP ${response.status}; no retry this run`);
     const now = Date.now();
     const found = parseGdeltArticles(await response.json(), now);
