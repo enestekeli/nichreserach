@@ -221,3 +221,34 @@ No raw captions are exported by this report. Missing captions and unsupported
 languages remain explicit gaps. Cross-language embeddings, matched control
 cohorts, genuine hook performance tests and semantic classification are future
 work; a historical comparison alone cannot establish causation.
+
+## Local semantic comparison (V7.4)
+
+With a locally installed Ollama service and BGE-M3 model:
+
+```powershell
+pnpm monetization:semantic 20
+```
+
+The command reads the same authorized case-video manifest and transcript
+cache, excludes unresolved and boundary-day samples, and sends caption
+windows only to the fixed loopback Ollama endpoint. It does not download
+captions or invoke a remote LLM. The model must already be installed.
+Default 20 video/language samples, hard cap 50; a run uses at most ten
+windows per sample. The first 30 and 60 seconds are compared independently.
+Eight relative body positions beginning at 120 seconds each sample at most
+60 seconds. Only complete cues and windows with at least 20 lexical tokens
+are embedded. The body mean requires at least three aligned usable windows.
+The report includes exact comparison ranges, caption language tags,
+within-channel/cross-language indicators, missing-caption coverage, and
+provider errors. Same-video language tracks are never counted as distinct
+video pairs.
+
+The output is `exports/monetization/case-semantic.json`. No raw caption
+text or embedding vectors are exported. Embeddings are not persisted yet;
+repeated invocations recompute the selected sample. Caption language tags
+do not prove audio language. Aligned positions sample rather than exhaust
+the narrative and can miss shifted passages. A cosine value is descriptive,
+not a probability of copying, originality, demonetization, or policy
+compliance. Real-language benchmark and comparison cohorts are still
+needed. Synthetic vector tests do not establish model accuracy.
