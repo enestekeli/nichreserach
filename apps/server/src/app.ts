@@ -110,9 +110,9 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
       .send(pack);
   });
   app.get('/api/research/monetization', async (_request, reply) => {
-    return reply.header('Cache-Control', 'no-store').send(
-      buildMonetizationDashboard(options.exportsDir),
-    );
+    return reply
+      .header('Cache-Control', 'no-store')
+      .send(buildMonetizationDashboard(options.exportsDir));
   });
   app.get<{ Params: { id: string } }>(
     '/api/research/monetization/report/:id',

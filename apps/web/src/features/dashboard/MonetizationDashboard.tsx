@@ -49,7 +49,9 @@ export function MonetizationDashboard() {
     const controller = new AbortController();
     const load = async () => {
       try {
-        const response = await fetch('/api/research/monetization', { signal: controller.signal });
+        const response = await fetch(`/api/research/monetization?refresh=${refresh}`, {
+          signal: controller.signal,
+        });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const result = (await response.json()) as ResearchStatus;
         if (!controller.signal.aborted) {
@@ -69,7 +71,9 @@ export function MonetizationDashboard() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="font-semibold text-lg">Monetizasyon araştırması</h1>
-          <p className="text-muted">Vaka arşivi, karşılaştırma kapsamı ve yerel analiz raporları.</p>
+          <p className="text-muted">
+            Vaka arşivi, karşılaştırma kapsamı ve yerel analiz raporları.
+          </p>
         </div>
         <button
           type="button"
