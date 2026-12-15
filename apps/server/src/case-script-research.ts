@@ -135,7 +135,48 @@ export function readCaseCues(record: TranscriptRecord | undefined, durationSec: 
   }
 }
 
-export function hookWindows(cues: readonly TranscriptSegment[]) {
+type HookPattern = { kind: string; pattern: RegExp };
+
+const hookPatterns: Record<string, readonly HookPattern[]> = {
+  en: [
+    { kind: 'curiosity_phrase', pattern: /\b(?:what if|did you know|have you ever wondered)\b/giu },
+    { kind: 'explanation_promise', pattern: /\b(?:we will explain|you will learn|we will explore)\b/giu },
+    { kind: 'sensational_phrase', pattern: /\b(?:shocking truth|they don't want you to know|you won't believe)\b/giu },
+  ],
+  es: [
+    { kind: 'curiosity_phrase', pattern: /(?:qué pasaría si|sabías que|alguna vez te has preguntado)/giu },
+    { kind: 'explanation_promise', pattern: /(?:vamos a explicar|aprenderás|vamos a explorar)/giu },
+    { kind: 'sensational_phrase', pattern: /(?:verdad impactante|no quieren que sepas|no vas a creer)/giu },
+  ],
+  pt: [
+    { kind: 'curiosity_phrase', pattern: /(?:e se |você sabia|já se perguntou)/giu },
+    { kind: 'explanation_promise', pattern: /(?:vamos explicar|você vai aprender|vamos explorar)/giu },
+    { kind: 'sensational_phrase', pattern: /(?:verdade chocante|não querem que você saiba|não vai acreditar)/giu },
+  ],
+  de: [
+    { kind: 'curiosity_phrase', pattern: /(?:was wäre wenn|wusstest du|hast du dich jemals gefragt)/giu },
+    { kind: 'explanation_promise', pattern: /(?:wir erklären|du wirst lernen|wir werden erkunden)/giu },
+    { kind: 'sensational_phrase', pattern: /(?:schockierende wahrheit|das sollst du nicht wissen|du wirst es nicht glauben)/giu },
+  ],
+  tr: [
+    { kind: 'curiosity_phrase', pattern: /(?:hiç merak ettin mi|biliyor muydun|ya şöyle olsaydı)/giu },
+    { kind: 'explanation_promise', pattern: /(?:açıklayacağız|öğreneceksin|inceleyeceğiz)/giu },
+    { kind: 'sensational_phrase', pattern: /(?:şok edici gerçek|bilmeni istemiyorlar|inanamayacaksın)/giu },
+  ],
+};
+
+/** Literal phrase hints only: absence is not evidence of originality or compliance. */
+export function hookPhraseHints(text: string, language: string) {
+  const base = language.toLowerCase().split('-')[0] ?? '';
+  const patterns = hookPatterns[base];
+  if (!patterns) return null;
+  return patterns.map(({ kind, pattern }) => ({
+    kind,
+    count: [...text.matchAll(pattern)].length,
+  }));
+}
+
+export function hookWindows(cues: readonly TranscriptSegment[], language = '') {
   return [15, 30, 60, 120].map((seconds) => {
     const limit = seconds * 1000;
     const complete = cues.filter((cue) => cue.endMs <= limit && cue.startMs < limit);
@@ -151,6 +192,7 @@ export function hookWindows(cues: readonly TranscriptSegment[]) {
       boundaryCuesExcluded: crossing.length,
       wordCount,
       questionMarks,
+      phraseHints: complete.length ? hookPhraseHints(text, language) : null,
       firstCueMs,
       reachesWindow,
       hasOpeningEvidence: firstCueMs !== null && firstCueMs < limit && complete.length > 0,
@@ -180,7 +222,7 @@ export function buildCaseScriptReport(
             : record?.state ?? 'missing',
       captionSource: record?.source ?? null,
       captionObservedAt: record ? new Date(record.updatedAt).toISOString() : null,
-      hookWindows: cues ? hookWindows(cues) : null,
+      hookWindows: cues ? hookWindows(cues, video.language) : null,
     };
   });
   const groups = new Map<string, { phase: string; language: string; videos: number; ready: number }>();
@@ -214,7 +256,7 @@ export function buildCaseScriptReport(
       'Curated links and dates are not independently verified. No name-based identity matching.',
       'Day precision: boundary days are excluded from before/after groups.',
       'Only authorized caption records are read. No raw transcript text in this report.',
-      'Caption punctuation and word counts are descriptive, not policy or retention measurements.',
+      'Caption punctuation, word counts and phrase hints are descriptive, not policy or retention measurements.',
       'Missing or incomplete captions are not evidence of low risk.',
       'Before/after associations are not causal evidence.',
     ],
