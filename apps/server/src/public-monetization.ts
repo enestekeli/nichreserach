@@ -11,7 +11,7 @@ function object(value: unknown): Record<string, unknown> | null {
 
 /** Parse a JSON assignment at the start of a script, never evaluate JavaScript. */
 export function readPageJson(html: string, name: 'ytInitialData' | 'ytInitialPlayerResponse') {
-  const scripts = html.matchAll(/<script\b[^>]*>\s*([^]*?)<\/script\s*>/gi);
+  const scripts = html.matchAll(/<script\b[^>]*>\s*([\s\S]*?)<\/script\s*>/gi);
   for (const match of scripts) {
     const script = match[1] ?? '';
     const prefix = new RegExp(
@@ -108,10 +108,7 @@ export function inspectWatchPage(html: string, channelId: string, videoId: strin
       const field = player?.[key];
       return Array.isArray(field) && field.length > 0;
     }),
-    thanksRendererObserved: hasObjectKey(
-      videoPrimary,
-      new Set(['superThanksButtonRenderer']),
-    ),
+    thanksRendererObserved: hasObjectKey(videoPrimary, new Set(['superThanksButtonRenderer'])),
   };
 }
 
