@@ -18,6 +18,7 @@ import {
   titleRepetitionEvidence,
 } from './monetization-evidence.js';
 import { buildNicheIntelligence } from './niche-intelligence.js';
+import { parsePublicSignals, summarizePublicSignals } from './public-monetization.js';
 import { discoveryEvidence } from './research-discovery.js';
 import { assessResearchFit } from './research-fit.js';
 import { channelQuality, repeatedContentEvidence } from './research-quality.js';
@@ -115,6 +116,20 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
         (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable';
     }
   }
+  let publicInput: unknown = [];
+  let publicFileStatus = 'not_configured';
+  if (exportsDir) {
+    try {
+      publicInput = JSON.parse(
+        readFileSync(resolve(exportsDir, 'monetization', 'public-signals.json'), 'utf8'),
+      );
+      publicFileStatus = 'loaded';
+    } catch (error) {
+      publicFileStatus =
+        (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable';
+    }
+  }
+  const publicSignals = parsePublicSignals(publicInput, now);
   const unslop = parseUnslopReports(unslopInput, now);
   const evidence = parseMonetizationObservations(monetizationInput, now);
   const evidenceByChannel = new Map<string, MonetizationObservation[]>();
@@ -288,6 +303,10 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
         ...summarizeMonetization(evidenceByChannel.get(record.channelId) ?? [], now),
         titleRepetition: titleRepetitionEvidence(uploads),
         externalAudit: unslop.reports.get(record.channelId) ?? null,
+        publicSignals: summarizePublicSignals(
+          publicSignals.reports.get(record.channelId) ?? null,
+          now,
+        ),
         recommendationGate: 'manual_review_required' as const,
       },
       declaredCountry: record.country,
@@ -468,6 +487,13 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
         duplicateRows: seed.duplicateRows + local.duplicateRows + combined.duplicateRows,
       },
       evidenceFileStatus,
+      publicSignals: {
+        fileStatus: publicFileStatus,
+        invalidRows: publicSignals.invalidRows,
+        matchedChannels: channels.filter((c) => c.monetization.publicSignals.observedAt !== null)
+          .length,
+        caveat: 'Public UI and ad metadata do not establish YPP membership or creator revenue.',
+      },
       externalAudit: {
         fileStatus: unslopFileStatus,
         validChannelReports: unslop.reports.size,
