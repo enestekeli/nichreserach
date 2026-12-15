@@ -75,3 +75,35 @@ downgraded to review; external calibration labels are not independently verified
 Even a no-flags observation only describes measured rules. Every recommendation
 still requires manual review. No automatic third-party process or network call
 is made in the research export. This preserves the fast discovery path.
+
+## Candidate audit queue
+
+`pnpm monetization:audit` is a read-only dry run: it lists up to 20 due
+strong or promising research candidates, excludes own channels, invalid IDs
+and duplicates, and skips fresh complete external audits. Priority does not
+imply verified monetization or policy compliance.
+
+For a live audit, first pause the main scanner to avoid competing YouTube
+requests. Install and review the intended Unslop release separately; set
+`HYPE_UNSLOP_CLI` to its local `dist/cli.js`. Then run:
+
+```powershell
+pnpm monetization:audit --run
+```
+
+Each invocation processes at most one channel, with at most 30 videos
+requested from the external CLI, a two-second request pacing setting and
+a ten-minute process timeout. Browser automation is disabled. Actual network
+request counts depend on Unslop. The command does not install dependencies or
+run a scheduler, and does not write to the crawler database. It saves attempted
+channels in `exports/monetization/audit-attempts.json` before invoking Unslop.
+A failed or incomplete attempt is not retried within 24 hours. Reports are
+validated against the exact selected channel ID before being appended to the
+existing report file. Unslop result exit codes 1 and 2 can represent findings,
+not execution errors.
+
+An exclusive directory lock prevents concurrent workers. If a process is
+forcibly terminated and leaves `exports/monetization/audit-worker.lock`,
+verify that no worker is running before manually removing the directory.
+The existing discovery loop is deliberately unchanged; do not schedule the
+worker concurrently with active scans until shared request budgeting is built.
