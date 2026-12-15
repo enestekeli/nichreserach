@@ -478,6 +478,8 @@ describe('radar ownership', () => {
     });
     expect(res.statusCode).toBe(200);
     expect(res.json().items[0].provenance.caveats.join(' ')).toContain('başarısız');
-    expect((await app.inject({ method: 'GET', url: '/api/health' })).json().sessionReady).toBe(false);
+    expect((await app.inject({ method: 'GET', url: '/api/health' })).json().sessionReady).toBe(
+      false,
+    );
   });
 });

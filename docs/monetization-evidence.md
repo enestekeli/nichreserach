@@ -759,3 +759,14 @@ signals from tracking and enrichment persist a shared cooldown; failed
 persistence blocks further automatic network work until restart and
 diagnosis. Session readiness reflects lazy session initialization only.
 No external requests are used in these regression tests.
+
+### Audit R2: pending recommendation page
+
+Successful watch-next responses are checkpointed with their source node,
+normalized cards, cursor and exploration candidates. Completed cards advance
+the cursor and save a checkpoint. Pauses and interruptions retain the pending
+page; resume processes it before choosing another frontier node. This reduces
+refetching and lost unprocessed cards. It does not make event persistence and
+checkpointing a single atomic transaction, does not checkpoint individual
+search-result cards, and does not provide exactly-once processing across a
+hard crash between writes. Per-card snapshot overhead requires measurement.

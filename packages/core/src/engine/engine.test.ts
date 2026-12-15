@@ -1211,3 +1211,23 @@ describe('bizim kanallar', () => {
     expect(gateway.channelCalls).toBe(0);
   });
 });
+
+describe('durable pending expansion', () => {
+  it('resumes remaining cards from a serialized page without refetching that page', async () => {
+    const first = harness(baseScenario());
+    first.bus.subscribe((event) => {
+      if (event.event.type === 'video_matched') first.engine.stop();
+    });
+    await first.engine.start('run1', config());
+    const snapshot = first.engine.snapshot();
+    expect(snapshot?.pendingExpansion?.nextIndex).toBe(1);
+    if (!snapshot) throw new Error('Missing snapshot');
+    const revived = harness(baseScenario(), first.seen);
+    revived.bus.subscribe((event) => {
+      if (event.event.type === 'video_matched') revived.engine.stop();
+    });
+    await revived.engine.resumeFrom(JSON.parse(JSON.stringify(snapshot)));
+    expect(matchesOf(revived.events).map((match) => match.videoId)).toEqual(['vid_hit2']);
+    expect(revived.gateway.watchNextCalls).toBe(0);
+  });
+});
