@@ -60,7 +60,9 @@ try {
   const temp = `${path}.${process.pid}.tmp`;
   writeFileSync(temp, JSON.stringify(report, null, 2), 'utf8');
   renameSync(temp, path);
-  console.log(JSON.stringify({ ...report.scope, invalidCaseRows: parsed.invalidRows, queued }, null, 2));
+  console.log(
+    JSON.stringify({ ...report.scope, invalidCaseRows: parsed.invalidRows, queued }, null, 2),
+  );
   console.log(path);
 } finally {
   store?.close();
