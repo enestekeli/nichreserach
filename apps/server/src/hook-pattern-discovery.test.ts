@@ -55,9 +55,7 @@ describe('exploratory hook pattern discovery', () => {
   });
 
   it('retains contradictory observations and counts unchanged channels', () => {
-    const result = words(
-      Array.from({ length: 10 }, (_, i) => pair(i, i < 6 ? 4 : i < 8 ? -4 : 0)),
-    );
+    const result = words(Array.from({ length: 10 }, (_, i) => pair(i, i < 6 ? 4 : i < 8 ? -4 : 0)));
     expect(result?.status).toBe('mixed_or_small_difference');
     expect(result?.positiveChannels).toBe(3);
     expect(result?.negativeChannels).toBe(1);
