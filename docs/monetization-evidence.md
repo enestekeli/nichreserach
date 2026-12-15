@@ -702,3 +702,16 @@ process persists its claim and gate, exits without cleanup, and the
 supervisor verifies the actual PID is gone before recovering the job.
 This is not a power-loss durability test or a test of orphaned FFmpeg
 children; the recovery path is limited to the four subprocess-free stages.
+
+### Independent audit follow-up (2026-12-15)
+
+Freeze new monetization features until the core collection pipeline is
+reliable. First corrective batch: classify the real youtubei.js HTTP
+error format and reject ambiguous count text rather than guessing.
+Regression tests use the actual library error classes. The count parser
+accepts explicit supported units and English integer grouping; unknown
+formats return null. This does not revalidate already stored counts.
+Other audit findings (frontier/seed retry, persisted cooldown, local API
+origin checks, maintenance isolation, dependency audit and lease
+recovery) remain open. Do not increase request budgets or start live
+collection before the critical fixes are verified.

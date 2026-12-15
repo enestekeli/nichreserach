@@ -1,8 +1,26 @@
 import { GatewayError } from '@hype/core';
 import { describe, expect, it } from 'vitest';
+import { Utils } from 'youtubei.js';
 import { assertNotBotWalled, assertPlayable, classifyError } from './errors.js';
 
 describe('hata sınıflandırması', () => {
+  it.each([
+    [429, 'throttled_soft'],
+    [403, 'login_required'],
+    [401, 'login_required'],
+    [404, 'not_found'],
+    [503, 'network'],
+  ])('classifies real youtubei.js HTTP errors: %i', (status, kind) => {
+    const error = new Utils.InnertubeError(
+      `Request to https://www.youtube.com/youtubei/v1/browse failed with status code ${status}`,
+    );
+    expect(classifyError(error).kind).toBe(kind);
+  });
+
+  it('recognizes an actual youtubei.js parsing error', () => {
+    expect(classifyError(new Utils.ParsingError('unexpected shape')).kind).toBe('parse_empty');
+  });
+
   it('HTTP 429 yumuşak kısıtlamadır', () => {
     expect(classifyError({ status: 429, message: 'Too Many Requests' }).kind).toBe(
       'throttled_soft',

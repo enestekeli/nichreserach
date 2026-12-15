@@ -8,7 +8,19 @@
  * çağıran onu ayrı bir eleme sebebi olarak sayar.
  */
 
-const UNIT_MULTIPLIERS: Record<string, number> = { k: 1e3, m: 1e6, b: 1e9 };
+const UNIT_MULTIPLIERS: Record<string, number> = {
+  k: 1e3,
+  thousand: 1e3,
+  mil: 1e3,
+  bin: 1e3,
+  m: 1e6,
+  million: 1e6,
+  mn: 1e6,
+  milyon: 1e6,
+  b: 1e9,
+  billion: 1e9,
+  万: 1e4,
+};
 
 /** Kısaltılmış birimler. `m` DAKİKA, `mo` AY — YouTube'un kendi ayrımı. */
 const SHORT_AGE_UNIT_DAYS: Record<string, number> = {
@@ -34,26 +46,29 @@ const AGE_UNIT_DAYS: Record<string, number> = {
 /** "1.2M views" → 1200000 · "1,234 views" → 1234 · "No views" → 0 · çöp → null */
 export function parseCompactNumber(text: string | null | undefined): number | null {
   if (typeof text !== 'string') return null;
-  const normalized = text.trim().toLowerCase();
-  if (normalized.length === 0) return null;
-  if (/\bno\s+\w+/.test(normalized)) return 0;
+  const normalized = text.trim().toLowerCase().replace(/[\u00a0\u202f]/g, ' ');
+  if (/^no (?:views?|subscribers?)$/.test(normalized)) return 0;
 
-  const match = /(\d[\d.,]*)\s*([kmb])\b|(\d[\d.,]*)/.exec(normalized);
-  if (match === null) return null;
-
-  const [, withUnit, unit, plain] = match;
-  if (withUnit !== undefined && unit !== undefined) {
-    // Birim varsa nokta ondalık ayracıdır: "1.2M" → 1.2 × 10^6
-    const value = Number.parseFloat(withUnit.replace(/,/g, ''));
-    const multiplier = UNIT_MULTIPLIERS[unit];
-    if (!Number.isFinite(value) || multiplier === undefined) return null;
-    return Math.round(value * multiplier);
+  // Remove only an explicit, known count label, never arbitrary surrounding text.
+  const count = normalized.replace(/\s+(?:views?|subscribers?|likes?|videos?)$/, '');
+  const compact = /^(\d+(?:[.,]\d+)?)\s*(k|thousand|mil|bin|m|million|mn|milyon|b|billion|万)$/.exec(
+    count,
+  );
+  if (compact) {
+    const amount = compact[1] ?? '';
+    // A comma followed by three digits is ambiguous with grouping. Fail closed.
+    if (/^\d+,\d{3}$/.test(amount)) return null;
+    const multiplier = UNIT_MULTIPLIERS[compact[2] ?? ''];
+    if (multiplier === undefined) return null;
+    const value = Math.round(Number(amount.replace(',', '.')) * multiplier);
+    return Number.isSafeInteger(value) ? value : null;
   }
 
-  if (plain === undefined) return null;
-  // Birim yoksa hem nokta hem virgül binlik ayracıdır: "1,234" → 1234
-  const value = Number.parseInt(plain.replace(/[.,]/g, ''), 10);
-  return Number.isFinite(value) ? value : null;
+  // English session: accept integers and consistent comma/space thousands groups.
+  // A bare decimal or malformed group is not a valid count.
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,3}(?: \d{3})+)$/.test(count)) return null;
+  const value = Number(count.replace(/[, ]/g, ''));
+  return Number.isSafeInteger(value) ? value : null;
 }
 
 /**
