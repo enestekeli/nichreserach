@@ -20,6 +20,7 @@ import { buildNicheIntelligence } from './niche-intelligence.js';
 import { discoveryEvidence } from './research-discovery.js';
 import { assessResearchFit } from './research-fit.js';
 import { channelQuality, repeatedContentEvidence } from './research-quality.js';
+import { parseUnslopReports } from './unslop-evidence.js';
 
 interface CapturedChannel {
   channelId: string;
@@ -80,6 +81,20 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
         (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable';
     }
   }
+  let unslopInput: unknown = [];
+  let unslopFileStatus = 'not_configured';
+  if (exportsDir) {
+    try {
+      unslopInput = JSON.parse(
+        readFileSync(resolve(exportsDir, 'monetization', 'unslop-reports.json'), 'utf8'),
+      );
+      unslopFileStatus = 'loaded';
+    } catch (error) {
+      unslopFileStatus =
+        (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable';
+    }
+  }
+  const unslop = parseUnslopReports(unslopInput, now);
   const evidence = parseMonetizationObservations(monetizationInput, now);
   const evidenceByChannel = new Map<string, MonetizationObservation[]>();
   for (const observation of evidence.observations) {
@@ -251,6 +266,7 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       monetization: {
         ...summarizeMonetization(evidenceByChannel.get(record.channelId) ?? [], now),
         titleRepetition: titleRepetitionEvidence(uploads),
+        externalAudit: unslop.reports.get(record.channelId) ?? null,
         recommendationGate: 'manual_review_required' as const,
       },
       declaredCountry: record.country,
@@ -425,6 +441,12 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
     monetizationSummary: {
       policies: MONETIZATION_POLICIES,
       evidenceFileStatus,
+      externalAudit: {
+        fileStatus: unslopFileStatus,
+        validChannelReports: unslop.reports.size,
+        invalidRows: unslop.invalidRows,
+        matchedChannels: channels.filter((c) => c.monetization.externalAudit !== null).length,
+      },
       acceptedObservations: evidence.observations.length,
       invalidRows: evidence.invalidRows,
       reportedActive: channels.filter((c) => c.monetization.status === 'reported_active').length,
