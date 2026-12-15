@@ -1,11 +1,19 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  type VisualFingerprint,
   compareVisualFingerprints,
   fingerprintImage,
   parseVisualManifest,
+  type VisualFingerprint,
 } from '../src/visual-fingerprint.js';
 
 const [manifestPath, ...extra] = process.argv.slice(2);
