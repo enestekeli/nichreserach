@@ -508,7 +508,8 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       unknown: channels.filter((c) => c.monetization.status === 'unknown').length,
       repetitionReview: channels.filter((c) => c.monetization.titleRepetition.reviewRequired)
         .length,
-      caveat: 'Curated reports are not independently verified. Title similarity is not a policy violation or a monetization probability.',
+      caveat:
+        'Curated reports are not independently verified. Title similarity is not a policy violation or a monetization probability.',
     },
     possibleContentRepeats,
     crossLanguageCandidates,
