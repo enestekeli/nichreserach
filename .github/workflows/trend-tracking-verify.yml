@@ -11,9 +11,11 @@ on:
       - fix/market-query-repair
       - feature/llm-research-pack
       - feature/llm-only-research
+      - feature/monetization-evidence
   pull_request:
     branches:
       - kanal-radari-iyilestirmeleri
+      - feature/research-integrated
   workflow_dispatch:
 permissions:
   contents: read
