@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { openTranscriptStore } from '@hype/db';
 import { compareCaseHooks, parseControls } from '../src/case-hook-comparison.js';
 import { buildCaseScriptReport, planCaseScripts } from '../src/case-script-research.js';
+import { discoverHookPatterns } from '../src/hook-pattern-discovery.js';
 import { parseCaseEvents } from '../src/monetization-cases.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -97,6 +98,15 @@ try {
   const comparisonTemp = `${comparisonPath}.${process.pid}.tmp`;
   writeFileSync(comparisonTemp, JSON.stringify(comparisonReport, null, 2), 'utf8');
   renameSync(comparisonTemp, comparisonPath);
+  const patterns = discoverHookPatterns(comparison.pairs);
+  const patternsPath = resolve(directory, 'hook-patterns.json');
+  const patternsTemp = `${patternsPath}.${process.pid}.tmp`;
+  writeFileSync(
+    patternsTemp,
+    JSON.stringify({ ...patterns, createdAt: new Date(now).toISOString() }, null, 2),
+    'utf8',
+  );
+  renameSync(patternsTemp, patternsPath);
   console.log(
     JSON.stringify({ ...report.scope, invalidCaseRows: parsed.invalidRows, queued }, null, 2),
   );
