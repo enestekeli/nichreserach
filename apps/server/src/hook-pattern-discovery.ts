@@ -70,7 +70,10 @@ export function discoverHookPatterns(input: readonly Pair[]) {
       for (const feature of FEATURES) {
         const measured: Observation[] = [];
         for (const pair of group.pairs) {
-          const value = delta(pair.windows.find((w) => w.seconds === seconds), feature);
+          const value = delta(
+            pair.windows.find((w) => w.seconds === seconds),
+            feature,
+          );
           if (value === null || !Number.isFinite(value)) continue;
           measured.push({
             leftChannelId: pair.leftChannelId,
@@ -92,7 +95,11 @@ export function discoverHookPatterns(input: readonly Pair[]) {
         const unchanged = channelMedians.length - positive - negative;
         const rightChannels = new Set(measured.map((row) => row.rightChannelId)).size;
         const direction =
-          positive > negative ? 'higher_on_right' : negative > positive ? 'lower_on_right' : 'mixed';
+          positive > negative
+            ? 'higher_on_right'
+            : negative > positive
+              ? 'lower_on_right'
+              : 'mixed';
         const support = Math.max(positive, negative);
         const coverage = measured.length / group.pairs.length;
         const sufficient =
