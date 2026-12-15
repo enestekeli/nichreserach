@@ -1,18 +1,17 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism, totalmem } from 'node:os';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { fileURLToPath } from 'node:url';
 import { benchmarkMedia } from '../src/media-benchmark.js';
 import { buildMediaReview } from '../src/media-review.js';
+import {
+  monetizationDirectory,
+  readOptionalResearchJson,
+  writeResearchJson,
+} from '../src/research-io.js';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const directory = resolve(root, 'exports', 'monetization');
-function read(name: string, fallback: unknown): unknown {
-  const path = resolve(directory, name);
-  if (!existsSync(path)) return fallback;
-  if (statSync(path).size > 16 * 1024 * 1024) throw new Error('Report exceeds 16 MiB');
-  return JSON.parse(readFileSync(path, 'utf8'));
+const directory = monetizationDirectory();
+function read(name: string, fallback: unknown = null): unknown {
+  return readOptionalResearchJson(resolve(directory, name), fallback);
 }
 const now = Date.now();
 const readStart = performance.now();
@@ -49,9 +48,6 @@ const report = {
     rssBytes: process.memoryUsage().rss,
   },
 };
-mkdirSync(directory, { recursive: true });
 const path = resolve(directory, 'media-benchmark.json');
-const temp = `${path}.${process.pid}.tmp`;
-writeFileSync(temp, JSON.stringify(report, null, 2), { encoding: 'utf8', flag: 'wx' });
-renameSync(temp, path);
+writeResearchJson(path, report);
 console.log(JSON.stringify(report, null, 2));

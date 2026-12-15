@@ -1,9 +1,9 @@
-import { readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { z } from 'zod';
 import { compareCaseHooks, parseControls } from './case-hook-comparison.js';
 import { planCaseScripts } from './case-script-research.js';
 import { parseCaseEvents, summarizeCases } from './monetization-cases.js';
+import { readResearchJson } from './research-io.js';
 
 const REPORTS = [
   ['case-script-research', 'Senaryo kapsamı', 'hype-radar.case-script-research.v1'],
@@ -16,15 +16,10 @@ const REPORTS = [
   ['media-benchmark', 'Doğruluk ve yerel benchmark', 'hype-radar.media-benchmark.v1'],
 ] as const;
 
-function readJson(path: string | URL): unknown {
-  if (statSync(path).size > 16 * 1024 * 1024) throw new Error('File exceeds 16 MiB');
-  return JSON.parse(readFileSync(path, 'utf8'));
-}
-
 function localArray(directory: string | undefined, name: string, fallback: unknown[]) {
   if (!directory) return { rows: fallback, invalid: false };
   try {
-    const rows = readJson(resolve(directory, 'monetization', name));
+    const rows = readResearchJson(resolve(directory, 'monetization', name));
     if (!Array.isArray(rows)) throw new Error('Invalid array');
     return { rows: rows as unknown[], invalid: false };
   } catch (error) {
@@ -34,14 +29,14 @@ function localArray(directory: string | undefined, name: string, fallback: unkno
 }
 
 function seed(name: string): unknown[] {
-  return z.array(z.unknown()).parse(readJson(new URL(`../data/${name}`, import.meta.url)));
+  return z.array(z.unknown()).parse(readResearchJson(new URL(`../data/${name}`, import.meta.url)));
 }
 
 export function readMonetizationReport(directory: string | undefined, id: string, now: number) {
   const descriptor = REPORTS.find((row) => row[0] === id);
   if (!descriptor || !directory) return { state: 'missing' as const, data: null };
   try {
-    const value = readJson(resolve(directory, 'monetization', `${descriptor[0]}.json`));
+    const value = readResearchJson(resolve(directory, 'monetization', `${descriptor[0]}.json`));
     const data = z
       .object({ schema: z.literal(descriptor[2]), createdAt: z.iso.datetime() })
       .passthrough()

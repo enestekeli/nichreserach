@@ -1,7 +1,7 @@
-import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { extractVideoFrames, probeVideoDuration } from '../src/local-frame-extraction.js';
+import { monetizationDirectory, writeResearchJson } from '../src/research-io.js';
 import { compareVideoFrames, MAX_VIDEOS, type VideoFrames } from '../src/video-frame-research.js';
 import { parseVisualManifest } from '../src/visual-fingerprint.js';
 
@@ -48,11 +48,8 @@ for (const row of rows) {
     coverage.push({ videoId: row.videoId, state: 'unavailable_or_invalid' });
   }
 }
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const directory = resolve(root, 'exports', 'monetization');
-mkdirSync(directory, { recursive: true });
+const directory = monetizationDirectory();
 const path = resolve(directory, 'video-frame-research.json');
-const temp = `${path}.${process.pid}.tmp`;
 const report = {
   schema: 'hype-radar.video-frame-research.v1',
   createdAt: new Date(now).toISOString(),
@@ -61,10 +58,5 @@ const report = {
   videos,
   ...compareVideoFrames(videos),
 };
-writeFileSync(temp, JSON.stringify(report, null, 2), { encoding: 'utf8', flag: 'wx' });
-try {
-  renameSync(temp, path);
-} finally {
-  rmSync(temp, { force: true });
-}
+writeResearchJson(path, report);
 console.log(JSON.stringify({ requested: rows.length, analyzed: videos.length, path }));

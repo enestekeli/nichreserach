@@ -1,6 +1,7 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
+import { researchExports } from './research-io.js';
 
 /** Yerel araç: yalnızca loopback'e bağlanır, ağdan erişilemez. */
 const HOST = '127.0.0.1';
@@ -20,7 +21,7 @@ const DB_PATH = process.env.HYPE_DB ?? resolve(REPO_ROOT, 'data/hype.db');
 async function main(): Promise<void> {
   const { app, ctx } = await createApp({
     dbPath: DB_PATH,
-    exportsDir: resolve(REPO_ROOT, 'exports'),
+    exportsDir: researchExports(),
     logger: {
       level: process.env.LOG_LEVEL ?? 'info',
       ...(process.env.NODE_ENV === 'production'

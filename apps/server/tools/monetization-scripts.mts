@@ -1,17 +1,23 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { openTranscriptStore } from '@hype/db';
 import { authorizedCaptionRecords, withAuthorizedCaptions } from '../src/authorized-captions.js';
 import { compareCaseHooks, parseControls } from '../src/case-hook-comparison.js';
 import { buildCaseScriptReport, planCaseScripts } from '../src/case-script-research.js';
 import { discoverHookPatterns } from '../src/hook-pattern-discovery.js';
 import { parseCaseEvents } from '../src/monetization-cases.js';
+import {
+  monetizationDirectory,
+  readResearchArray,
+  researchRoot,
+  researchTranscriptsDb,
+  writeResearchJson,
+} from '../src/research-io.js';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const directory = resolve(root, 'exports', 'monetization');
+const root = researchRoot;
+const directory = monetizationDirectory();
 const manifest = resolve(directory, 'case-script-videos.json');
-const dbPath = resolve(root, 'data/transcripts.db');
+const dbPath = researchTranscriptsDb();
 const args = process.argv.slice(2);
 const enqueue = args.includes('--enqueue');
 if (args.some((arg) => !['--enqueue', '--authorized'].includes(arg))) {
@@ -21,23 +27,16 @@ if (enqueue && !args.includes('--authorized')) {
   throw new Error('Enqueue requires explicit authorization for the selected caption sources.');
 }
 
-function readArray(path: string): unknown[] {
-  if (!existsSync(path)) return [];
-  const value: unknown = JSON.parse(readFileSync(path, 'utf8'));
-  if (!Array.isArray(value)) throw new Error(`Invalid array: ${path}`);
-  return value;
-}
-
 const now = Date.now();
 const parsed = parseCaseEvents(
   [
-    ...readArray(resolve(root, 'apps/server/data/monetization-cases.seed.json')),
-    ...readArray(resolve(directory, 'cases.json')),
+    ...readResearchArray(resolve(root, 'apps/server/data/monetization-cases.seed.json')),
+    ...readResearchArray(resolve(directory, 'cases.json')),
   ],
   now,
 );
 const plan = planCaseScripts(
-  readArray(
+  readResearchArray(
     existsSync(manifest)
       ? manifest
       : resolve(root, 'apps/server/data/case-script-videos.seed.json'),
@@ -45,7 +44,7 @@ const plan = planCaseScripts(
   parsed.events,
   now,
 );
-const controls = parseControls(readArray(resolve(directory, 'control-script-videos.json')), now);
+const controls = parseControls(readResearchArray(resolve(directory, 'control-script-videos.json')), now);
 if (
   enqueue &&
   (parsed.invalidRows ||
@@ -58,7 +57,7 @@ if (
 }
 
 const imported = authorizedCaptionRecords(
-  readArray(resolve(directory, 'authorized-captions.json')),
+  readResearchArray(resolve(directory, 'authorized-captions.json')),
   now,
 );
 const store = enqueue || existsSync(dbPath) ? openTranscriptStore(dbPath) : null;
@@ -98,24 +97,13 @@ try {
     invalidCaseRows: parsed.invalidRows,
     ...comparison,
   };
-  mkdirSync(directory, { recursive: true });
   const path = resolve(directory, 'case-script-research.json');
-  const temp = `${path}.${process.pid}.tmp`;
-  writeFileSync(temp, JSON.stringify(report, null, 2), 'utf8');
-  renameSync(temp, path);
+  writeResearchJson(path, report);
   const comparisonPath = resolve(directory, 'case-hook-comparison.json');
-  const comparisonTemp = `${comparisonPath}.${process.pid}.tmp`;
-  writeFileSync(comparisonTemp, JSON.stringify(comparisonReport, null, 2), 'utf8');
-  renameSync(comparisonTemp, comparisonPath);
+  writeResearchJson(comparisonPath, comparisonReport);
   const patterns = discoverHookPatterns(comparison.pairs);
   const patternsPath = resolve(directory, 'hook-patterns.json');
-  const patternsTemp = `${patternsPath}.${process.pid}.tmp`;
-  writeFileSync(
-    patternsTemp,
-    JSON.stringify({ ...patterns, createdAt: new Date(now).toISOString() }, null, 2),
-    'utf8',
-  );
-  renameSync(patternsTemp, patternsPath);
+  writeResearchJson(patternsPath, { ...patterns, createdAt: new Date(now).toISOString() });
   console.log(
     JSON.stringify({ ...report.scope, invalidCaseRows: parsed.invalidRows, queued }, null, 2),
   );

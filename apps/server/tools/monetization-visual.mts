@@ -1,18 +1,10 @@
 import { createHash } from 'node:crypto';
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { ResearchCache, researchCacheKey } from '../src/research-cache.js';
+import { monetizationDirectory, writeResearchJson } from '../src/research-io.js';
 import {
   compareVisualFingerprints,
   fingerprintImage,
@@ -28,8 +20,7 @@ const manifest = resolve(manifestPath);
 const now = Date.now();
 if (statSync(manifest).size > 1024 * 1024) throw new Error('Manifest exceeds 1 MiB');
 const rows = parseVisualManifest(JSON.parse(readFileSync(manifest, 'utf8')), now);
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const directory = resolve(root, 'exports', 'monetization');
+const directory = monetizationDirectory();
 const fingerprintSchema = z.object({
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
   differenceHash: z.string().regex(/^[a-f0-9]{16}$/),
@@ -72,9 +63,7 @@ for (const row of rows) {
   }
 }
 cache.flush();
-mkdirSync(directory, { recursive: true });
 const path = resolve(directory, 'visual-fingerprints.json');
-const temp = `${path}.${process.pid}.tmp`;
 const report = {
   schema: 'hype-radar.visual-fingerprints.v1',
   createdAt: new Date(now).toISOString(),
@@ -88,11 +77,5 @@ const report = {
   fingerprints,
   ...compareVisualFingerprints(fingerprints),
 };
-try {
-  if (existsSync(temp)) throw new Error('Temporary file already exists');
-  writeFileSync(temp, JSON.stringify(report, null, 2), { encoding: 'utf8', flag: 'wx' });
-  renameSync(temp, path);
-} finally {
-  rmSync(temp, { force: true });
-}
+writeResearchJson(path, report);
 console.log(JSON.stringify({ ...report.scope, candidatePairs: report.candidatePairs, path }));

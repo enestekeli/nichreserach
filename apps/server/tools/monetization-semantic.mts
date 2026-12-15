@@ -1,6 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { openTranscriptStore } from '@hype/db';
 import { authorizedCaptionRecords, withAuthorizedCaptions } from '../src/authorized-captions.js';
 import { compareCaseHooks, parseControls } from '../src/case-hook-comparison.js';
@@ -12,24 +11,24 @@ import {
 } from '../src/embedding-cache.js';
 import { parseCaseEvents } from '../src/monetization-cases.js';
 import {
+  monetizationDirectory,
+  readResearchArray,
+  researchRoot,
+  researchTranscriptsDb,
+  writeResearchJson,
+} from '../src/research-io.js';
+import {
   compareSemanticSamples,
   type EmbeddedSample,
   embedSample,
 } from '../src/script-semantic.js';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const directory = resolve(root, 'exports', 'monetization');
+const root = researchRoot;
+const directory = monetizationDirectory();
 const model = 'bge-m3';
 const limit = Number(process.argv[2] ?? 20);
 if (!Number.isInteger(limit) || limit < 1 || limit > 50 || process.argv.length > 3) {
   throw new Error('Usage: pnpm monetization:semantic [1-50]');
-}
-
-function readArray(path: string): unknown[] {
-  if (!existsSync(path)) return [];
-  const value: unknown = JSON.parse(readFileSync(path, 'utf8'));
-  if (!Array.isArray(value)) throw new Error(`Invalid array: ${path}`);
-  return value;
 }
 
 async function requestEmbeddings(texts: string[]): Promise<unknown> {
@@ -68,13 +67,13 @@ async function embed(texts: string[]) {
 const now = Date.now();
 const cases = parseCaseEvents(
   [
-    ...readArray(resolve(root, 'apps/server/data/monetization-cases.seed.json')),
-    ...readArray(resolve(directory, 'cases.json')),
+    ...readResearchArray(resolve(root, 'apps/server/data/monetization-cases.seed.json')),
+    ...readResearchArray(resolve(directory, 'cases.json')),
   ],
   now,
 );
 const plan = planCaseScripts(
-  readArray(
+  readResearchArray(
     existsSync(resolve(directory, 'case-script-videos.json'))
       ? resolve(directory, 'case-script-videos.json')
       : resolve(root, 'apps/server/data/case-script-videos.seed.json'),
@@ -85,7 +84,7 @@ const plan = planCaseScripts(
 if (cases.invalidRows || plan.invalidRows || plan.conflictingRows) {
   throw new Error('Repair invalid or conflicting case records before semantic analysis.');
 }
-const controls = parseControls(readArray(resolve(directory, 'control-script-videos.json')), now);
+const controls = parseControls(readResearchArray(resolve(directory, 'control-script-videos.json')), now);
 if (controls.invalidRows || controls.conflictingRows) throw new Error('Invalid control manifest');
 const matched = compareCaseHooks(plan.videos, controls.videos, cases.events, () => []);
 const controlKeys = new Set(
@@ -98,10 +97,10 @@ const candidates = [
   ...controls.videos.filter((v) => controlKeys.has(JSON.stringify([v.videoId, v.language]))),
 ];
 const imported = authorizedCaptionRecords(
-  readArray(resolve(directory, 'authorized-captions.json')),
+  readResearchArray(resolve(directory, 'authorized-captions.json')),
   now,
 );
-const dbPath = resolve(root, 'data/transcripts.db');
+const dbPath = researchTranscriptsDb();
 const store = existsSync(dbPath) ? openTranscriptStore(dbPath) : null;
 const records = withAuthorizedCaptions(imported, (id) => store?.records(id) ?? []);
 const embedded: EmbeddedSample[] = [];
@@ -150,11 +149,8 @@ const report = {
   },
   ...compareSemanticSamples(embedded),
 };
-mkdirSync(directory, { recursive: true });
 const path = resolve(directory, 'case-semantic.json');
-const temp = `${path}.${process.pid}.tmp`;
-writeFileSync(temp, JSON.stringify(report, null, 2), 'utf8');
-renameSync(temp, path);
+writeResearchJson(path, report);
 console.log(
   JSON.stringify({ ...report.scope, comparedPairs: report.comparedPairs, path }, null, 2),
 );
