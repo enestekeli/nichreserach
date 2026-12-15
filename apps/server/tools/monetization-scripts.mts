@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openTranscriptStore } from '@hype/db';
+import { compareCaseHooks, parseControls } from '../src/case-hook-comparison.js';
 import { buildCaseScriptReport, planCaseScripts } from '../src/case-script-research.js';
 import { parseCaseEvents } from '../src/monetization-cases.js';
 
@@ -34,7 +35,15 @@ const parsed = parseCaseEvents(
   now,
 );
 const plan = planCaseScripts(readArray(manifest), parsed.events, now);
-if (enqueue && (parsed.invalidRows || plan.invalidRows || plan.conflictingRows)) {
+const controls = parseControls(readArray(resolve(directory, 'control-script-videos.json')), now);
+if (
+  enqueue &&
+  (parsed.invalidRows ||
+    plan.invalidRows ||
+    plan.conflictingRows ||
+    controls.invalidRows ||
+    controls.conflictingRows)
+) {
   throw new Error('Repair invalid or conflicting case/video records before enqueueing.');
 }
 
@@ -43,10 +52,16 @@ try {
   let queued = 0;
   if (enqueue && store) {
     const jobs = new Set<string>();
-    for (const video of plan.videos) {
-      if (!video.authorized || video.phase === 'unknown' || video.phase === 'boundary_day') {
-        continue;
-      }
+    const comparison = compareCaseHooks(plan.videos, controls.videos, parsed.events, () => []);
+    const matchedControlIds = new Set(
+      comparison.pairs.filter((p) => p.kind === 'matched_control').map((p) => p.rightVideoId),
+    );
+    const candidates = [
+      ...plan.videos.filter((v) => v.phase !== 'unknown' && v.phase !== 'boundary_day'),
+      ...controls.videos.filter((v) => matchedControlIds.has(v.videoId)),
+    ];
+    for (const video of candidates) {
+      if (!video.authorized) continue;
       const key = JSON.stringify([video.videoId, video.language]);
       if (jobs.has(key)) continue;
       jobs.add(key);
@@ -55,11 +70,29 @@ try {
     }
   }
   const report = buildCaseScriptReport(plan, (id) => store?.records(id) ?? [], now);
+  const comparison = compareCaseHooks(
+    plan.videos,
+    controls.videos,
+    parsed.events,
+    (id) => store?.records(id) ?? [],
+  );
+  const comparisonReport = {
+    schema: 'hype-radar.case-hook-comparison.v1',
+    createdAt: new Date(now).toISOString(),
+    invalidControlRows: controls.invalidRows,
+    conflictingControlRows: controls.conflictingRows,
+    invalidCaseRows: parsed.invalidRows,
+    ...comparison,
+  };
   mkdirSync(directory, { recursive: true });
   const path = resolve(directory, 'case-script-research.json');
   const temp = `${path}.${process.pid}.tmp`;
   writeFileSync(temp, JSON.stringify(report, null, 2), 'utf8');
   renameSync(temp, path);
+  const comparisonPath = resolve(directory, 'case-hook-comparison.json');
+  const comparisonTemp = `${comparisonPath}.${process.pid}.tmp`;
+  writeFileSync(comparisonTemp, JSON.stringify(comparisonReport, null, 2), 'utf8');
+  renameSync(comparisonTemp, comparisonPath);
   console.log(
     JSON.stringify({ ...report.scope, invalidCaseRows: parsed.invalidRows, queued }, null, 2),
   );
