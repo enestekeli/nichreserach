@@ -63,7 +63,7 @@ export async function fingerprintImage(bytes: Buffer): Promise<ImageFingerprint>
     .rotate()
     .resize(9, 8, { fit: 'fill' })
     .flatten({ background: '#ffffff' })
-    .greyscale()
+    .toColourspace('b-w')
     .raw()
     .toBuffer({ resolveWithObject: true });
   if (info.channels !== 1) throw new Error('Expected grayscale image');
