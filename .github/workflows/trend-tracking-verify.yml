@@ -41,3 +41,9 @@ jobs:
       - name: Tests
         if: ${{ !cancelled() }}
         run: pnpm test
+      - name: Offline monetization integration smoke
+        if: ${{ !cancelled() }}
+        run: pnpm monetization:smoke
+      - name: Web production build
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @hype/web build

@@ -501,3 +501,25 @@ This is not FFmpeg, network collection or GPU inference throughput.
 Do not treat synthetic tests as real-world accuracy. Hold out independent
 channels and manually reviewed pairs when choosing thresholds. No real
 benchmark labels or owner-confirmed active controls are bundled.
+
+## Infrastructure verification before data collection
+
+Run pnpm monetization:smoke to verify the offline pipeline in a disposable
+temporary workspace. It executes actual CLI entrypoints with empty manifests,
+synthetic image fixtures, a repeated cache run, two manually constructed
+synthetic benchmark labels, and an isolated Fastify API/database instance.
+It checks report downloads and denies access to raw caption imports.
+The smoke test does not access real media, call Ollama, run FFmpeg or
+perform network collection. Synthetic benchmark success is not evidence
+of accuracy on real videos. The temporary workspace is removed afterward.
+
+Seven analysis commands and the dashboard now share bounded JSON I/O and
+a common exports directory. HYPE_RESEARCH_EXPORTS_DIR overrides the exports
+root, and HYPE_RESEARCH_TRANSCRIPTS_DB overrides the case script/semantic
+transcript database. These overrides are intended for isolated testing;
+the transcript collector and public lead/audit tools still use their
+existing default paths. Missing files may use explicit fallbacks; malformed
+files fail instead of silently becoming empty inputs. Individual report
+writes are atomic, limited to 16 MiB, and clean up temporary files. Multi-file
+runs are not transactional yet. CI runs the smoke suite and web build in
+addition to lint, TypeScript and unit tests.
