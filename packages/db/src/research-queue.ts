@@ -105,9 +105,9 @@ export function openResearchQueue(path: string, now = Date.now) {
       );
     },
     runningClaim() {
-      const job = db
-        .prepare(`select ${columns} from research_jobs where state='running'`)
-        .get() as ResearchJob | undefined;
+      const job = db.prepare(`select ${columns} from research_jobs where state='running'`).get() as
+        | ResearchJob
+        | undefined;
       if (!job?.token) return null;
       const worker = db
         .prepare('select pid, host from research_claim_workers where job_id=? and token=?')
