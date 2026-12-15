@@ -390,3 +390,21 @@ footage alignment. Static shots, stock imagery and recurring layouts may
 cause false matches, and shifts/crops may hide matches. No ownership,
 policy or monetization verdict. Actual FFmpeg compatibility, real-media
 accuracy, caching and visual embedding remain to be validated.
+
+## Combined visual and script review (V8.5–V8.6)
+
+Run `pnpm monetization:media-review` after generating local thumbnail,
+video-frame and semantic reports. Missing reports are explicit nulls;
+malformed inputs are rejected. No network requests or model calls.
+The command recomputes visual comparisons from the supplied fingerprints,
+joins script tracks by exact video IDs (including reversed pairs), and
+excludes video IDs with conflicting channel ownership across reports.
+Report timestamps are preserved, not treated as media publication dates.
+Cross-language evidence refers only to caption track tags. The output
+`exports/monetization/media-review.json` reports visual candidates with
+available aligned caption similarities and within-channel matched-thumbnail
+shares. Truncated thumbnail pairs make these shares lower bounds.
+No candidate is labeled a copied video, and no upload direction, policy
+verdict or monetization status is inferred. Script-only pairs are not
+included in this visual-led review. The upstream semantic dataset is
+still limited to curated case videos. Real-data validation remains needed.
