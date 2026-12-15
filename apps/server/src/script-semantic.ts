@@ -19,7 +19,11 @@ const MIN_WORDS = 20;
 
 /** Fixed opening windows and eight relative body windows; no guessed word timestamps. */
 export function semanticWindows(sample: SemanticSample): SemanticWindow[] {
-  if (!Number.isFinite(sample.durationSec) || sample.durationSec < 480 || sample.durationSec > 3600) {
+  if (
+    !Number.isFinite(sample.durationSec) ||
+    sample.durationSec < 480 ||
+    sample.durationSec > 3600
+  ) {
     return [];
   }
   const ranges = [
@@ -110,7 +114,13 @@ export async function embedSample(
 
 function cosine(a: readonly number[], b: readonly number[]) {
   if (a.length !== b.length) throw new Error('Embedding dimensions differ');
-  return Math.max(-1, Math.min(1, a.reduce((sum, x, i) => sum + x * (b[i] ?? 0), 0)));
+  return Math.max(
+    -1,
+    Math.min(
+      1,
+      a.reduce((sum, x, i) => sum + x * (b[i] ?? 0), 0),
+    ),
+  );
 }
 
 /** Similarity is descriptive; neither copying nor policy risk is inferred. */
@@ -157,6 +167,7 @@ export function compareSemanticSamples(samples: readonly EmbeddedSample[]) {
     comparedPairs: pairs.length,
     pairs,
     calibrated: false as const,
-    caveat: 'Aligned sampled windows only; cosine similarity is not copying or demonetization evidence.',
+    caveat:
+      'Aligned sampled windows only; cosine similarity is not copying or demonetization evidence.'
   };
 }
