@@ -40,7 +40,6 @@ describe('research backup', () => {
     }
   });
 
-
   it('backs up a WAL database and restores into an isolated workspace', async () => {
     const root = mkdtempSync(resolve(tmpdir(), 'research-backup-'));
     const directory = resolve(root, 'live');
