@@ -135,6 +135,8 @@ interface WalkContext {
   topicMatches: string[];
 }
 
+export type CardDecision = Extract<DomainEvent, { type: 'video_matched' | 'video_skipped' }>;
+
 export interface EngineDeps {
   gateway: YouTubeGateway;
   channels: ChannelCacheRepo;
@@ -153,6 +155,7 @@ export interface EngineDeps {
   persistSnapshot?: (snapshot: EngineSnapshot) => void | Promise<void>;
   snapshotEveryNExpansions?: number;
   transportAccounting?: boolean;
+  commitCard?: (snapshot: EngineSnapshot, decisions: readonly CardDecision[]) => void;
 }
 
 interface Deferred {
@@ -185,6 +188,7 @@ export class CrawlerEngine {
   private stats: StatsCollector | null = null;
   private detector: ThrottleDetector;
   private sessionSeen = new Set<string>();
+  private cardDecisions: CardDecision[] = [];
   private pendingExpansion: PendingExpansion | null = null;
   private pendingSeed: PendingSeed | null = null;
   private abort = new AbortController();
@@ -287,6 +291,7 @@ export class CrawlerEngine {
     this.abort = new AbortController();
     this.pauseRequested = false;
     this.stopRequested = null;
+    this.cardDecisions = [];
     this.seedAttempts = 0;
     this.consecutiveLoopErrors = 0;
     this.suspendedCooldown = null;
@@ -764,7 +769,7 @@ export class CrawlerEngine {
         );
         this.sessionSeen.add(card.videoId);
         source.nextIndex += 1;
-        await this.persistCheckpoint();
+        await this.persistCardCheckpoint();
         continue;
       }
 
@@ -783,7 +788,7 @@ export class CrawlerEngine {
       }
       this.sessionSeen.add(card.videoId);
       source.nextIndex += 1;
-      await this.persistCheckpoint();
+      await this.persistCardCheckpoint();
     }
   }
 
@@ -955,7 +960,7 @@ export class CrawlerEngine {
           explorable.push({ card, topicMisses: misses });
         }
         pending.nextIndex += 1;
-        await this.persistCheckpoint();
+        await this.persistCardCheckpoint();
         continue;
       }
 
@@ -988,7 +993,7 @@ export class CrawlerEngine {
         explorable.push({ card, topicMisses: 0 });
       }
       pending.nextIndex += 1;
-      await this.persistCheckpoint();
+      await this.persistCardCheckpoint();
     }
 
     // Sıradan videolardan da birkaçına dallan ki graf gezilebilir kalsın.
@@ -1117,7 +1122,7 @@ export class CrawlerEngine {
       );
       this.stats?.recordMatch();
       this.emit({ type: 'video_matched', match });
-      await this.deps.seen.add(card.videoId, this.runId ?? '');
+      if (!this.deps.commitCard) await this.deps.seen.add(card.videoId, this.runId ?? '');
       return 'enqueue';
     }
 
@@ -1381,7 +1386,7 @@ export class CrawlerEngine {
     });
     this.stats?.recordMatch();
     this.emit({ type: 'video_matched', match });
-    await this.deps.seen.add(representative.videoId, this.runId ?? '');
+    if (!this.deps.commitCard) await this.deps.seen.add(representative.videoId, this.runId ?? '');
     return 'enqueue';
   }
 
@@ -1680,6 +1685,30 @@ export class CrawlerEngine {
 
   // ------------------------------------------------------------- yardımcılar
 
+  private async persistCardCheckpoint(): Promise<void> {
+    const commit = this.deps.commitCard;
+    if (!commit) {
+      await this.persistCheckpoint();
+      return;
+    }
+    const snapshot = this.snapshot();
+    if (!snapshot) throw new Error('Missing card checkpoint');
+    const decisions = this.cardDecisions;
+    try {
+      commit(snapshot, decisions);
+    } catch (error) {
+      this.stop('fatal_error');
+      throw error;
+    }
+    this.cardDecisions = [];
+    for (const decision of decisions) {
+      if (decision.type === 'video_matched') {
+        await this.deps.seen.add(decision.match.videoId, snapshot.runId);
+      }
+      this.deps.bus.publishCommitted(snapshot.runId, decision);
+    }
+  }
+
   private async persistCheckpoint(): Promise<void> {
     const snapshot = this.snapshot();
     if (snapshot !== null) await this.deps.persistSnapshot?.(snapshot);
@@ -1715,6 +1744,10 @@ export class CrawlerEngine {
   }
 
   private emit(event: DomainEvent): void {
+    if (this.deps.commitCard && (event.type === 'video_matched' || event.type === 'video_skipped')) {
+      this.cardDecisions.push(event);
+      return;
+    }
     this.deps.bus.emit(this.runId, event);
   }
 

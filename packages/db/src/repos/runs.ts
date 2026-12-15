@@ -59,12 +59,12 @@ export class SqliteRunRepo {
       .run();
   }
 
-  saveSnapshot(snapshot: EngineSnapshot): void {
-    this.db
+  saveSnapshot(snapshot: EngineSnapshot): number {
+    return this.db
       .update(runs)
       .set({ frontierSnapshotJson: JSON.stringify(snapshot) })
       .where(eq(runs.runId, snapshot.runId))
-      .run();
+      .run().changes;
   }
 
   loadSnapshot(runId: string): EngineSnapshot | null {

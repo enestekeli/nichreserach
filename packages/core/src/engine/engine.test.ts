@@ -1293,3 +1293,39 @@ describe('transport accounting', () => {
     });
   });
 });
+
+describe('atomic card decision boundary', () => {
+  it('publishes terminal decisions only after the cursor commit', async () => {
+    const clock = new FakeClock();
+    const bus = new TypedEventBus(clock);
+    const gateway = new FakeYouTubeGateway(baseScenario());
+    const committed = new Set<string>();
+    const observed: string[] = [];
+    const engine = new CrawlerEngine({
+      gateway,
+      channels: new MemoryChannelCache(),
+      seen: new MemorySeenRepo(),
+      clock,
+      sleeper: clock,
+      rng: seededRng(1234),
+      bus,
+      commitCard: (snapshot, decisions) => {
+        for (const decision of decisions) {
+          if (decision.type === 'video_matched') {
+            expect(snapshot.sessionSeen).toContain(decision.match.videoId);
+            committed.add(decision.match.videoId);
+          }
+        }
+      },
+    });
+    bus.subscribe(({ event }) => {
+      if (event.type === 'video_matched') {
+        observed.push(event.match.videoId);
+        engine.stop();
+      }
+    });
+    await engine.start('atomic', config());
+    expect(observed).toEqual(['vid_hit']);
+    expect(committed.has('vid_hit')).toBe(true);
+  });
+});

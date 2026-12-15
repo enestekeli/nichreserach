@@ -812,3 +812,14 @@ follow match persistence. Observation buffers survive failed flushes and
 are flushed before checkpoint advancement. Match, observation and
 checkpoint writes are still separate transactions: full atomic replay
 and hard-power-loss guarantees remain open.
+
+### Audit R2/R5: atomic terminal card decisions
+
+The production crawler defers terminal match/skip decisions until the
+card cursor is advanced. Match row, observation row and snapshot are
+written in a single immediate SQLite transaction, then cache and UI
+notifications are updated. Failed commits roll back and block subsequent
+checkpoints until restart. Transport reservations and reusable channel
+cache writes remain independent, and no SQLite transaction spans network
+awaits. Older non-production callers retain the original event path.
+Power-loss durability depends on SQLite settings and filesystem behavior.

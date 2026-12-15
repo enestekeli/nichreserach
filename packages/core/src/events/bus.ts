@@ -51,6 +51,16 @@ export class TypedEventBus {
       event,
     };
     for (const listener of this.criticalListeners) listener(envelope);
+    this.publish(envelope);
+    return envelope;
+  }
+
+  /** The caller has already committed the durable event in a transaction. */
+  publishCommitted(runId: string, event: DomainEvent): void {
+    this.publish({ seq: ++this.seq, ts: this.clock.now(), runId, event });
+  }
+
+  private publish(envelope: EventEnvelope): void {
     for (const listener of this.listeners) {
       try {
         listener(envelope);
@@ -58,6 +68,5 @@ export class TypedEventBus {
         this.onListenerError?.(error);
       }
     }
-    return envelope;
   }
 }

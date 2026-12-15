@@ -53,6 +53,24 @@ export class SqliteObservationRepo {
     if (this.buffer.length >= this.flushThreshold) this.flush();
   }
 
+  /** Caller owns the encompassing transaction; never touch the buffered batch. */
+  recordImmediate(input: ObservationInput): void {
+    this.db
+      .insert(observations)
+      .values({
+        runId: input.runId,
+        videoId: input.videoId,
+        channelId: input.channelId ?? null,
+        depth: input.depth,
+        stage: input.stage,
+        verdict: input.verdict,
+        detailsJson: input.details === undefined ? null : JSON.stringify(input.details),
+        createdAt: this.now(),
+      })
+      .onConflictDoNothing()
+      .run();
+  }
+
   flush(): void {
     if (this.buffer.length === 0) return;
     const batch = this.buffer;

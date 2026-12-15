@@ -9,6 +9,7 @@ import {
   TypedEventBus,
 } from '@hype/core';
 import {
+  createCardCheckpointPersister,
   createPersistenceSubscriber,
   createSnapshotPersister,
   createStorage,
@@ -143,6 +144,7 @@ export class AppContext {
     );
 
     const persistSnapshot = createSnapshotPersister(this.storage);
+    const commitCard = createCardCheckpointPersister(this.storage);
     this.engine = new CrawlerEngine({
       gateway: this.adapter.gateway,
       channels: this.storage.channels,
@@ -156,6 +158,16 @@ export class AppContext {
         if (this.persistenceFault) throw new Error('Persistence fault; checkpoint withheld');
         try {
           persistSnapshot(snapshot);
+        } catch (error) {
+          this.persistenceFault = true;
+          this.networkFault = true;
+          throw error;
+        }
+      },
+      commitCard: (snapshot, decisions) => {
+        if (this.persistenceFault) throw new Error('Persistence fault; card withheld');
+        try {
+          commitCard(snapshot, decisions);
         } catch (error) {
           this.persistenceFault = true;
           this.networkFault = true;
