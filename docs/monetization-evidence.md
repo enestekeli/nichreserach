@@ -107,3 +107,27 @@ forcibly terminated and leaves `exports/monetization/audit-worker.lock`,
 verify that no worker is running before manually removing the directory.
 The existing discovery loop is deliberately unchanged; do not schedule the
 worker concurrently with active scans until shared request budgeting is built.
+
+## Historical case registry
+
+The bundled seed file is `apps/server/data/monetization-cases.seed.json`.
+Additional curated observations can be placed in
+`exports/monetization/cases.json` as an array with the same schema. Each
+record describes an event, not a channel's current state. Required fields:
+`caseId`, `channelName`, `channelId` (exact UC ID or null),
+`niche`, `event`, `eventDate` (YYYY-MM-DD), `sourceType`,
+`sourceUrl` (HTTPS), and `reason` (use unknown if not reported).
+
+Reuse a case ID for events in the same documented episode. A new episode
+requires a distinct case ID. Source reports are retained separately and
+exact duplicate source events are counted once. Unresolved channel IDs
+must remain null: a display name is not a verified channel identity.
+Same-day contradictory decisions and conflicting channel IDs produce an
+unknown outcome. Appeal submission alone proves no outcome.
+
+The initial three public case episodes are secondary-source reports,
+not independently verified current monetization labels. Niche counts
+describe only these collected cases; they are not population risk rates,
+training labels, or grounds to suppress a niche. No control cohort is
+available yet. Live collection, direct-source verification and channel
+identity resolution are follow-up work.
