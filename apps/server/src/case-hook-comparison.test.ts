@@ -1,6 +1,6 @@
 import type { TranscriptRecord } from '@hype/db';
 import { describe, expect, it } from 'vitest';
-import { compareCaseHooks, type ControlVideo, parseControls } from './case-hook-comparison.js';
+import { type ControlVideo, compareCaseHooks, parseControls } from './case-hook-comparison.js';
 import { planCaseScripts } from './case-script-research.js';
 import type { CaseEvent } from './monetization-cases.js';
 
@@ -112,11 +112,7 @@ describe('matched hook comparison', () => {
   });
 
   it('does not reuse a control video or turn missing captions into zero differences', () => {
-    const plan = planCaseScripts(
-      [video, { ...video, videoId: 'abcdefghij4' }],
-      [event],
-      now,
-    );
+    const plan = planCaseScripts([video, { ...video, videoId: 'abcdefghij4' }], [event], now);
     const report = compareCaseHooks(plan.videos, [control], [event], () => []);
     expect(report.pairs).toHaveLength(1);
     expect(report.unmatchedControl).toBe(1);
