@@ -29,6 +29,7 @@
     "monetization:scripts": "tsx apps/server/tools/monetization-scripts.mts",
     "monetization:semantic": "tsx apps/server/tools/monetization-semantic.mts",
     "monetization:preflight": "tsx apps/server/tools/monetization-preflight.mts",
+    "monetization:visual": "tsx apps/server/tools/monetization-visual.mts",
     "script:transcripts": "tsx apps/server/tools/transcripts.mts",
     "script:sample": "tsx apps/server/tools/script-sample.mts",
     "script:export": "tsx apps/server/tools/script-export.mts",
