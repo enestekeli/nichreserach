@@ -336,3 +336,31 @@ no network or model requests. Every report requires manual review;
 exploratory historical hook differences are not converted to prohibitions.
 Semantic draft-to-archive comparison and human-reviewed policy evaluation
 remain follow-up work.
+
+## Thumbnail fingerprint research (V8.1–V8.2)
+
+Run `pnpm monetization:visual local-manifest.json` with an array of at
+most 200 local image records. Each record has channelId (UC ID), videoId,
+file (path relative to the manifest or absolute local path), authorized
+(boolean), capturedAt (ISO timestamp), and language (tag or null).
+Only use authorized media. The manifest is curator-supplied; channel
+ownership and capture times are not independently authenticated. No
+network requests or media downloads are performed.
+
+Static JPEG, PNG and WebP images up to 8 MiB and 16 million pixels are
+processed with the existing Sharp dependency. EXIF orientation is applied
+before grayscale 9x8 resampling. SHA-256 detects byte identity; a 64-bit
+difference hash measures local horizontal luminance order. Hamming
+distance at most six is an exploratory review threshold, not an
+empirically calibrated duplicate classifier. Flat images and common
+layouts can collide; cropping, text changes and transformations can
+hide matches. The report retains exact IDs and capture dates, separates
+within-channel and cross-channel pairs, and reports missing or rejected
+inputs. At most 500 candidate pairs are exported, with truncation noted.
+
+Output: exports/monetization/visual-fingerprints.json. No image bytes or
+local file paths are exported. Hashes are recomputed per invocation;
+persistent caching and large-scale candidate indexing remain follow-up
+work. Video frames, scene sequencing, color-sensitive features and
+visual embeddings are not yet implemented. Similarity alone does not
+establish copying, ownership, or monetization compliance.
