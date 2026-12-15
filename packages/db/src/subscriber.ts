@@ -130,5 +130,8 @@ export function createPersistenceSubscriber(
 
 /** Motorun düzenli anlık görüntülerini kalıcı hâle getirir (çökme sonrası devam). */
 export function createSnapshotPersister(storage: Storage): (snapshot: EngineSnapshot) => void {
-  return (snapshot) => storage.runs.saveSnapshot(snapshot);
+  return (snapshot) => {
+    storage.observations.flush();
+    storage.runs.saveSnapshot(snapshot);
+  };
 }

@@ -133,3 +133,62 @@ describe('hız yöneticisi', () => {
     expect(governor.stats.lastHourClassB).toBe(2);
   });
 });
+
+describe('durable hourly reservations', () => {
+  it('retains both hourly caps after governor recreation', async () => {
+    const clock = new FakeClock();
+    let stored: string | null = null;
+    const options = {
+      clock,
+      sleeper: clock,
+      rng: seededRng(99),
+      hourlyTotalCap: 3,
+      hourlyClassBCap: 2,
+      history: {
+        load: () => stored,
+        save: (value: string) => {
+          stored = value;
+        },
+      },
+    };
+    const first = new RequestGovernor(options);
+    await first.acquire('B');
+    await first.acquire('B');
+    await first.acquire('A');
+    const restarted = new RequestGovernor(options);
+    expect(restarted.stats).toMatchObject({ lastHourTotal: 3, lastHourClassB: 2 });
+    const before = clock.now();
+    await restarted.acquire('B');
+    expect(clock.now() - before).toBeGreaterThanOrEqual(3_600_000);
+    expect(restarted.stats.lastHourTotal).toBe(1);
+  });
+
+  it('fails closed on corrupt history', async () => {
+    const clock = new FakeClock();
+    const governor = new RequestGovernor({
+      clock,
+      sleeper: clock,
+      rng: seededRng(99),
+      history: { load: () => '[{"ts":-1,"cls":"B"}]', save: () => undefined },
+    });
+    await expect(governor.acquire('A')).rejects.toThrow('Invalid governor reservation');
+    await expect(governor.acquire('B')).rejects.toThrow('Governor history unavailable');
+  });
+
+  it('does not admit subsequent requests after a durable write fails', async () => {
+    const clock = new FakeClock();
+    const governor = new RequestGovernor({
+      clock,
+      sleeper: clock,
+      rng: seededRng(99),
+      history: {
+        load: () => null,
+        save: () => {
+          throw new Error('disk full');
+        },
+      },
+    });
+    await expect(governor.acquire('A')).rejects.toThrow('disk full');
+    await expect(governor.acquire('A')).rejects.toThrow('Governor history unavailable');
+  });
+});

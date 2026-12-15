@@ -13,6 +13,7 @@ export type EventListener = (envelope: EventEnvelope) => void;
  */
 export class TypedEventBus {
   private listeners = new Set<EventListener>();
+  private criticalListeners = new Set<EventListener>();
   private seq = 0;
   private onListenerError?: (error: unknown) => void;
 
@@ -34,6 +35,14 @@ export class TypedEventBus {
     };
   }
 
+  /** Durable writes must complete before best-effort UI or log subscribers. */
+  subscribeCritical(listener: EventListener): () => void {
+    this.criticalListeners.add(listener);
+    return () => {
+      this.criticalListeners.delete(listener);
+    };
+  }
+
   emit(runId: string | null, event: DomainEvent): EventEnvelope {
     const envelope: EventEnvelope = {
       seq: ++this.seq,
@@ -41,6 +50,7 @@ export class TypedEventBus {
       runId,
       event,
     };
+    for (const listener of this.criticalListeners) listener(envelope);
     for (const listener of this.listeners) {
       try {
         listener(envelope);

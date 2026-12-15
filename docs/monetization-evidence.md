@@ -795,3 +795,20 @@ an unsent attempt; redirects and internal network retries inside fetch
 are not separately observed. Old resumed checkpoints retain previously
 estimated totals. The rolling hourly governor state is not yet durable
 across server restarts. No request caps were raised.
+
+### Audit R3/R5: durable hourly reservations and critical persistence
+
+The shared transport governor stores its rolling reservation history in
+SQLite before admission; a reopened governor restores both hourly caps.
+Corrupt history or a failed write blocks admission rather than resetting
+the budget. Reservations may include a request canceled before dispatch.
+History is bounded to 100,000 entries; old entries expire after one hour.
+No rate caps were increased. This is a single-owner local ledger, not a
+distributed limiter, and does not reconstruct usage before this upgrade.
+Critical database event listeners now execute before best-effort UI
+listeners and propagate failures; the server stops discovery and refuses
+later checkpoints after a critical persistence fault. Seen-cache updates
+follow match persistence. Observation buffers survive failed flushes and
+are flushed before checkpoint advancement. Match, observation and
+checkpoint writes are still separate transactions: full atomic replay
+and hard-power-loss guarantees remain open.

@@ -1116,8 +1116,8 @@ export class CrawlerEngine {
         context,
       );
       this.stats?.recordMatch();
-      await this.deps.seen.add(card.videoId, this.runId ?? '');
       this.emit({ type: 'video_matched', match });
+      await this.deps.seen.add(card.videoId, this.runId ?? '');
       return 'enqueue';
     }
 
@@ -1380,8 +1380,8 @@ export class CrawlerEngine {
       walk: context,
     });
     this.stats?.recordMatch();
-    await this.deps.seen.add(representative.videoId, this.runId ?? '');
     this.emit({ type: 'video_matched', match });
+    await this.deps.seen.add(representative.videoId, this.runId ?? '');
     return 'enqueue';
   }
 

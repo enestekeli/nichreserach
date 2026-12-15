@@ -7,6 +7,8 @@ import type { Clock, Rng, Sleeper } from '@hype/core';
 export type RequestClass = 'A' | 'B';
 
 const HOUR_MS = 3_600_000;
+const MAX_HISTORY = 100_000;
+export const GOVERNOR_HISTORY_KEY = 'governor_dispatches_v1';
 
 export interface GovernorOptions {
   clock: Clock;
@@ -19,6 +21,7 @@ export interface GovernorOptions {
   burstCapacity?: number;
   hourlyTotalCap?: number;
   hourlyClassBCap?: number;
+  history?: { load(): string | null; save(value: string): void };
 }
 
 interface Dispatch {
@@ -47,6 +50,8 @@ export class RequestGovernor {
   private tokens: number;
   private nextTokenAt: number;
   private dispatches: Dispatch[] = [];
+  private historyLoaded = false;
+  private historyFault = false;
   /** Eşzamanlılık 1: istekler tek sıra hâlinde ilerler. */
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -61,6 +66,7 @@ export class RequestGovernor {
   }
 
   get stats(): { lastHourTotal: number; lastHourClassB: number; tokens: number } {
+    this.loadHistory();
     const cutoff = this.options.clock.now() - HOUR_MS;
     const recent = this.dispatches.filter((d) => d.ts > cutoff);
     return {
@@ -79,6 +85,7 @@ export class RequestGovernor {
   }
 
   private async doAcquire(cls: RequestClass, signal?: AbortSignal): Promise<void> {
+    this.loadHistory();
     for (;;) {
       if (signal?.aborted === true) return;
       const now = this.options.clock.now();
@@ -98,7 +105,55 @@ export class RequestGovernor {
 
       this.consume(now);
       this.dispatches.push({ ts: now, cls });
+      // Clock rollback may place a new timestamp before existing reservations.
+      this.dispatches.sort((a, b) => a.ts - b.ts);
+      try {
+        if (this.dispatches.length > MAX_HISTORY) throw new Error('Governor history limit');
+        this.options.history?.save(JSON.stringify(this.dispatches));
+      } catch (error) {
+        this.historyFault = true;
+        throw error;
+      }
       return;
+    }
+  }
+
+  private loadHistory(): void {
+    if (this.historyFault) throw new Error('Governor history unavailable');
+    if (this.historyLoaded) return;
+    try {
+      const raw = this.options.history?.load();
+      if (raw != null) {
+        if (raw.length > 8_000_000) throw new Error('Governor history too large');
+        const parsed: unknown = JSON.parse(raw);
+        if (!Array.isArray(parsed) || parsed.length > MAX_HISTORY) {
+          throw new Error('Invalid governor history');
+        }
+        const restored: Dispatch[] = [];
+        for (const item of parsed) {
+          if (
+            !item ||
+            typeof item !== 'object' ||
+            !Number.isSafeInteger(item.ts) ||
+            item.ts < 0 ||
+            (item.cls !== 'A' && item.cls !== 'B')
+          ) {
+            throw new Error('Invalid governor reservation');
+          }
+          restored.push({ ts: item.ts, cls: item.cls });
+        }
+        this.dispatches = restored.sort((a, b) => a.ts - b.ts);
+        const now = this.options.clock.now();
+        this.prune(now);
+        if (this.dispatches.length > 0) {
+          this.tokens = 0;
+          this.nextTokenAt = now + this.minIntervalMs;
+        }
+      }
+      this.historyLoaded = true;
+    } catch (error) {
+      this.historyFault = true;
+      throw error;
     }
   }
 

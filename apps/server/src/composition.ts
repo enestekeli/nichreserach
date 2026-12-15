@@ -17,6 +17,7 @@ import {
 import {
   createInnertubeAdapter,
   createParserWarningLimiter,
+  GOVERNOR_HISTORY_KEY,
   installParserTelemetry,
 } from '@hype/innertube';
 import type {
@@ -79,6 +80,7 @@ export class AppContext {
   private cooldownUntil: number | null = null;
   private exportBusy = false;
   private networkFault = false;
+  private persistenceFault = false;
   private restrictionUntil = 0;
   /**
    * Son istatistik anlık görüntüsü bellekte tutulur. Veritabanına 25 tikte bir
@@ -118,6 +120,10 @@ export class AppContext {
        * mola olayları. İlki görüldüğü an gerçek tavan bulunmuş demektir.
        */
       governor: {
+        history: {
+          load: () => this.storage.kv.getSync(GOVERNOR_HISTORY_KEY),
+          save: (value) => this.storage.kv.setSync(GOVERNOR_HISTORY_KEY, value),
+        },
         hourlyTotalCap: envInt('HYPE_HOURLY_CAP', 700),
         hourlyClassBCap: envInt('HYPE_HOURLY_CLASS_B_CAP', 200),
       },
@@ -136,6 +142,7 @@ export class AppContext {
       }),
     );
 
+    const persistSnapshot = createSnapshotPersister(this.storage);
     this.engine = new CrawlerEngine({
       gateway: this.adapter.gateway,
       channels: this.storage.channels,
@@ -145,7 +152,16 @@ export class AppContext {
       sleeper: systemSleeper,
       rng: systemRng,
       bus: this.bus,
-      persistSnapshot: createSnapshotPersister(this.storage),
+      persistSnapshot: (snapshot) => {
+        if (this.persistenceFault) throw new Error('Persistence fault; checkpoint withheld');
+        try {
+          persistSnapshot(snapshot);
+        } catch (error) {
+          this.persistenceFault = true;
+          this.networkFault = true;
+          throw error;
+        }
+      },
       transportAccounting: true,
     });
 
@@ -172,7 +188,18 @@ export class AppContext {
     });
     if (process.env.HYPE_TRACKING_ENABLED === '1') this.trackingWorker.start();
 
-    this.bus.subscribe(createPersistenceSubscriber(this.storage));
+    const persistEvent = createPersistenceSubscriber(this.storage);
+    this.bus.subscribeCritical((envelope) => {
+      if (this.persistenceFault) throw new Error('Persistence fault');
+      try {
+        persistEvent(envelope);
+      } catch (error) {
+        this.persistenceFault = true;
+        this.networkFault = true;
+        this.engine.stop('fatal_error');
+        throw error;
+      }
+    });
     this.bus.subscribe((envelope) => this.stream.handle(envelope));
     this.bus.subscribe((envelope) => this.trackLiveState(envelope.event));
   }

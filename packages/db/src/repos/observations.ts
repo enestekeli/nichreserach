@@ -56,7 +56,6 @@ export class SqliteObservationRepo {
   flush(): void {
     if (this.buffer.length === 0) return;
     const batch = this.buffer;
-    this.buffer = [];
     const createdAt = this.now();
 
     const rows = batch.map((o) => ({
@@ -77,6 +76,7 @@ export class SqliteObservationRepo {
         tx.insert(observations).values(row).onConflictDoNothing().run();
       }
     });
+    this.buffer = [];
   }
 
   /**

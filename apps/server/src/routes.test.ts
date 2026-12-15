@@ -483,3 +483,19 @@ describe('radar ownership', () => {
     );
   });
 });
+
+describe('durable governor status', () => {
+  it('loads the previous server reservations from SQLite', async () => {
+    await ctx.storage.kv.set(
+      'governor_dispatches_v1',
+      JSON.stringify([{ ts: Date.now(), cls: 'B' }]),
+    );
+    await app.close();
+    const reopened = await createApp({ dbPath: join(dir, 'api.db'), logger: false });
+    app = reopened.app;
+    ctx = reopened.ctx;
+    const response = await app.inject({ method: 'GET', url: '/api/health' });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().governor).toMatchObject({ lastHourTotal: 1, lastHourClassB: 1 });
+  });
+});
