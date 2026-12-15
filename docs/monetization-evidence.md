@@ -131,3 +131,26 @@ describe only these collected cases; they are not population risk rates,
 training labels, or grounds to suppress a niche. No control cohort is
 available yet. Live collection, direct-source verification and channel
 identity resolution are follow-up work.
+
+## Source discovery and review queue
+
+`pnpm monetization:leads` lists pending source links without network requests.
+`pnpm monetization:leads --collect` requests at most 100 news results over
+the previous 30 days from the GDELT DOC API, once per invocation.
+Reference: https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/
+
+The collector preserves a deduplicated local source inbox at
+`exports/monetization/case-leads.json`. The six curated seed links are
+date-stamped at day precision (midnight UTC), not exact discovery times.
+GDELT index dates are not event dates. A source is not a case, nor does a
+headline establish monetization status. No case is created automatically.
+After fully reviewing a source, record supported events in `cases.json`
+and add its URL to the JSON array `reviewed-lead-urls.json`.
+Reviewers must also explicitly close irrelevant or unsubstantiated sources.
+A partially reviewed article remains open, since it can contain many cases.
+
+The collector is independent from the YouTube scanner, uses no API key,
+has a 30-second request timeout, and does not retry an unsuccessful request.
+It requires live validation; news coverage is incomplete and misses many
+creator-only social posts. No scheduler or automatic article classifier
+is included yet.
