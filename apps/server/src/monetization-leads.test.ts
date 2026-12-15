@@ -60,10 +60,7 @@ describe('monetization source discovery', () => {
   });
 
   it('excludes only explicitly reviewed URLs and bounds the queue', () => {
-    const result = parseCaseLeads(
-      [lead, { ...lead, url: 'https://example.org/report' }],
-      now,
-    );
+    const result = parseCaseLeads([lead, { ...lead, url: 'https://example.org/report' }], now);
     const pending = pendingCaseLeads(
       result.leads,
       new Set(['https://example.com/report?utm_source=test']),
