@@ -154,3 +154,36 @@ has a 30-second request timeout, and does not retry an unsuccessful request.
 It requires live validation; news coverage is incomplete and misses many
 creator-only social posts. No scheduler or automatic article classifier
 is included yet.
+
+## Public monetization signals
+
+The separate manual command accepts an exact UC channel ID and zero to three
+explicit video IDs, not arbitrary URLs:
+
+```powershell
+pnpm monetization:signals UC_CHANNEL_ID VIDEO_ID_1 VIDEO_ID_2
+```
+
+Pause discovery and other YouTube collectors before running. The command
+requests only the public channel page and up to three watch pages, with
+a three-second pause between requests, no login cookies, no redirect following,
+a 20-second request timeout and an 8 MiB page limit. It stops on the first
+failed or unrecognized page and does not retry. Partial observations preserve
+requested versus inspected video counts. Identity mismatches and unplayable
+videos are never counted as observations. The command does not save raw HTML
+or execute page scripts.
+
+Output: `exports/monetization/public-signals.json`. Each dated observation
+records recognized membership and Super Thanks renderers and nonempty player
+ad metadata. These renderer names are provisional and may change or be
+missing due to region, consent or UI differences. A false observation means
+only that the specified structure was not detected; it never proves a feature
+is disabled. Ad metadata is not evidence that an ad played or that the creator
+was paid. Public-signal observations are stale after seven days. Current
+monetization and ad revenue remain unknown in this module. Live validation
+against real pages and owner-authorized ground truth is still required.
+
+Reference for the historical extension approach:
+https://github.com/fromhgbwithluv/is-youtube-channel-monetized-extension
+The implementation is independent and does not copy the extension's binary
+monetization heuristic. Official policy: https://support.google.com/youtube/answer/2475463
