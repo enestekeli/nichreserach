@@ -78,11 +78,7 @@ describe('case-linked script research', () => {
     );
     expect(conflict.conflictingRows).toBe(1);
     expect(conflict.videos).toEqual([]);
-    const uncertain = planCaseScripts(
-      [video],
-      [event, { ...event, eventDate: '2026-12-06' }],
-      now,
-    );
+    const uncertain = planCaseScripts([video], [event, { ...event, eventDate: '2026-12-06' }], now);
     expect(uncertain.videos[0]?.phase).toBe('unknown');
   });
 
