@@ -48,6 +48,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm --filter @hype/web build
       - name: Install FFmpeg if missing
+        if: ${{ !cancelled() }}
         run: command -v ffmpeg && command -v ffprobe || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - name: Real FFmpeg extraction smoke
+        if: ${{ !cancelled() }}
         run: pnpm monetization:ffmpeg-smoke

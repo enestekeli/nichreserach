@@ -60,7 +60,7 @@ export function createLocalEmbeddingClient(fetcher: typeof fetch = fetch) {
       ) {
         throw new Error('Embedding input outside local batch limits');
       }
-      const response = await fetcher(ENDPOINT + '/api/embed', {
+      const response = await fetcher(`${ENDPOINT}/api/embed`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -12,10 +12,20 @@ describe('local embedding transport', () => {
     request
       .mockResolvedValueOnce(json({ models: [{ name: 'bge-m3:latest', digest }] }))
       .mockResolvedValueOnce(json({ version: '1.0.0' }))
-      .mockResolvedValueOnce(json({ embeddings: [[1, 2], [3, 4]] }));
+      .mockResolvedValueOnce(
+        json({
+          embeddings: [
+            [1, 2],
+            [3, 4],
+          ],
+        }),
+      );
     const client = createLocalEmbeddingClient(request);
     expect(await client.identity()).toContain(digest);
-    expect(await client.embed(['first', 'second'])).toEqual([[1, 2], [3, 4]]);
+    expect(await client.embed(['first', 'second'])).toEqual([
+      [1, 2],
+      [3, 4],
+    ]);
     expect(request.mock.calls[2]?.[0]).toBe('http://127.0.0.1:11434/api/embed');
     expect(JSON.parse(String(request.mock.calls[2]?.[1]?.body))).toMatchObject({
       truncate: false,

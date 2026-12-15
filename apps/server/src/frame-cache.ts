@@ -15,7 +15,11 @@ const entry = z.object({
   frames: z
     .array(
       z.object({
-        slot: z.number().int().min(0).max(FRAME_SAMPLES - 1),
+        slot: z
+          .number()
+          .int()
+          .min(0)
+          .max(FRAME_SAMPLES - 1),
         requestedSec: z.number(),
         sha256: z.string().regex(/^[a-f0-9]{64}$/),
         differenceHash: z.string().regex(/^[a-f0-9]{16}$/),
@@ -29,7 +33,9 @@ export function createFrameCache(path: string) {
     const data = entry.parse(value);
     const positions = frameSchedule(data.durationSec);
     if (
-      data.frames.some((frame, i) => frame.slot !== i || frame.requestedSec !== positions[i]?.requestedSec)
+      data.frames.some(
+        (frame, i) => frame.slot !== i || frame.requestedSec !== positions[i]?.requestedSec,
+      )
     ) {
       return null;
     }
@@ -80,6 +86,7 @@ export async function cachedVideoFrames(
   const durationSec = probeVideoDuration(path);
   const result = await extractVideoFrames(path, durationSec);
   if ((await fileDigest(path)) !== digest) throw new Error('Video changed during extraction');
-  if (result.frames.length === FRAME_SAMPLES) cache.set(key, { durationSec, frames: result.frames });
+  if (result.frames.length === FRAME_SAMPLES)
+    cache.set(key, { durationSec, frames: result.frames });
   return { durationSec, ...result, cacheHit: false };
 }
