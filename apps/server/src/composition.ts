@@ -102,6 +102,9 @@ export class AppContext {
       clock: systemClock,
       sleeper: systemSleeper,
       rng: systemRng,
+      beforeDispatch: async (cls) => {
+        if (this.activeRun !== null) await this.engine.admitTransportAttempt(cls);
+      },
       /*
        * Saatlik tavanlar ENV'den ayarlanabilir, varsayılan DEĞİŞMEDİ.
        *
@@ -143,6 +146,7 @@ export class AppContext {
       rng: systemRng,
       bus: this.bus,
       persistSnapshot: createSnapshotPersister(this.storage),
+      transportAccounting: true,
     });
 
     this.trackingWorker = new TrackingWorker({

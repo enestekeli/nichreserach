@@ -1262,3 +1262,34 @@ describe('durable pending expansion', () => {
     expect(revived.gateway.watchNextCalls).toBe(0);
   });
 });
+
+describe('transport accounting', () => {
+  it('charges actual attempts and stops a multi-request operation at its budget', async () => {
+    const clock = new FakeClock();
+    const gateway = new FakeYouTubeGateway(baseScenario());
+    const bus = new TypedEventBus(clock);
+    const engine = new CrawlerEngine({
+      gateway,
+      channels: new MemoryChannelCache(),
+      seen: new MemorySeenRepo(),
+      clock,
+      sleeper: clock,
+      rng: seededRng(1234),
+      bus,
+      transportAccounting: true,
+    });
+    gateway.fetchHomeFeed = async () => {
+      await engine.admitTransportAttempt('A');
+      await engine.admitTransportAttempt('B');
+      await engine.admitTransportAttempt('A');
+      throw new Error('The third dispatch should be refused');
+    };
+    const reason = await engine.start('transport', config({ requestBudget: 2 }));
+    expect(reason).toBe('budget_exhausted');
+    expect(engine.snapshot()?.budgets).toMatchObject({
+      requestsTotal: 2,
+      requestsClassA: 1,
+      requestsClassB: 1,
+    });
+  });
+});

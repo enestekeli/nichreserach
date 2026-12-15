@@ -781,3 +781,17 @@ including failed attempts. These counters are conservative estimates, not
 a complete accounting of every underlying HTTP request; the adapter's
 governor remains the actual transport limiter. Hard-crash atomicity
 between events and checkpoints is still open.
+
+### Audit R3: transport-level run accounting
+
+Production discovery now uses the adapter's before-dispatch callback
+instead of estimated gateway costs for request totals. The checkpoint is
+written before fetch, including failed network attempts, and no new
+dispatch is admitted beyond the run budget. Channel operation attempts
+remain a separate budget. Simulated gateways may retain estimated mode.
+The governor still enforces its independent hourly limits. A crash or
+cancellation after reservation but before fetch may conservatively charge
+an unsent attempt; redirects and internal network retries inside fetch
+are not separately observed. Old resumed checkpoints retain previously
+estimated totals. The rolling hourly governor state is not yet durable
+across server restarts. No request caps were raised.

@@ -152,6 +152,7 @@ export interface EngineDeps {
   /** Çökme sonrası devam edebilmek için düzenli aralıklarla çağrılır. */
   persistSnapshot?: (snapshot: EngineSnapshot) => void | Promise<void>;
   snapshotEveryNExpansions?: number;
+  transportAccounting?: boolean;
 }
 
 interface Deferred {
@@ -212,6 +213,23 @@ export class CrawlerEngine {
     this.detector = new ThrottleDetector(deps.clock);
   }
 
+  /** Called only for this engine's active transport, before the network dispatch. */
+  async admitTransportAttempt(cls: 'A' | 'B'): Promise<void> {
+    if (this.abort.signal.aborted || this.stopRequested !== null) {
+      throw new Error('Run is stopping');
+    }
+    if (!this.budgets?.admitTransportAttempt(cls)) {
+      this.stop('budget_exhausted');
+      throw new Error('Request budget exhausted');
+    }
+    try {
+      await this.persistCheckpoint();
+    } catch (error) {
+      this.stop('fatal_error');
+      throw error;
+    }
+  }
+
   get phase(): EnginePhase {
     return this.state.phase;
   }
@@ -225,7 +243,7 @@ export class CrawlerEngine {
     this.assertStartable();
     this.runId = runId;
     this.config = config;
-    this.budgets = new Budgets(config);
+    this.budgets = new Budgets(config, this.deps.transportAccounting);
     this.stats = new StatsCollector(config, this.deps.clock.now());
     this.frontier.clear();
     this.pendingExpansion = null;
@@ -332,7 +350,7 @@ export class CrawlerEngine {
   restore(snapshot: EngineSnapshot): void {
     this.runId = snapshot.runId;
     this.config = snapshot.config;
-    this.budgets = new Budgets(snapshot.config);
+    this.budgets = new Budgets(snapshot.config, this.deps.transportAccounting);
     this.budgets.restore(snapshot.budgets);
     this.stats = new StatsCollector(snapshot.config, this.deps.clock.now());
     this.frontier.restore(snapshot.frontier);
@@ -592,10 +610,7 @@ export class CrawlerEngine {
     });
   }
 
-  private async consumeSeedCards(
-    config: CrawlConfig,
-    source: PendingSeed,
-  ): Promise<void> {
+  private async consumeSeedCards(config: CrawlConfig, source: PendingSeed): Promise<void> {
     const cards = source.cards;
 
     const usable: RawVideoCard[] = source.ordered ?? [];
@@ -886,6 +901,7 @@ export class CrawlerEngine {
 
     while (pending.nextIndex < pending.cards.length) {
       if (this.stopRequested !== null || this.pauseRequested) return;
+      if (this.budgets?.exhausted() !== null) return;
       const card = pending.cards[pending.nextIndex];
       if (!card) throw new Error('Invalid pending expansion cursor');
       if (this.sessionSeen.has(card.videoId)) {
@@ -1569,6 +1585,8 @@ export class CrawlerEngine {
     try {
       snapshot = await this.deps.gateway.fetchChannelSnapshot(channelId, this.abort.signal);
     } catch (error) {
+      // Never consume a pending card when a request was stopped by the run budget.
+      if (this.stopRequested !== null) throw error;
       // Kısıtlama sinyali kimliğin sorunudur: döngüye kadar yükselir.
       if (isGatewayError(error) && isThrottleSignal(error.kind)) throw error;
       /*
@@ -1652,6 +1670,7 @@ export class CrawlerEngine {
       if (missingRequired) this.aboutFailedChannels.add(channelId);
       return about;
     } catch (error) {
+      if (this.stopRequested !== null) throw error;
       if (isGatewayError(error) && isThrottleSignal(error.kind)) throw error;
       // Öğrenilemedi: bilinmiyor say, kanalı bu yüzden kaybetme.
       this.aboutFailedChannels.add(channelId);
