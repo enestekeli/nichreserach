@@ -4,7 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { openTranscriptStore } from '@hype/db';
 import { planCaseScripts, readCaseCues } from '../src/case-script-research.js';
 import { parseCaseEvents } from '../src/monetization-cases.js';
-import { compareSemanticSamples, embedSample, type EmbeddedSample } from '../src/script-semantic.js';
+import {
+  compareSemanticSamples,
+  type EmbeddedSample,
+  embedSample,
+} from '../src/script-semantic.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const directory = resolve(root, 'exports', 'monetization');
@@ -103,4 +107,6 @@ const path = resolve(directory, 'case-semantic.json');
 const temp = `${path}.${process.pid}.tmp`;
 writeFileSync(temp, JSON.stringify(report, null, 2), 'utf8');
 renameSync(temp, path);
-console.log(JSON.stringify({ ...report.scope, comparedPairs: report.comparedPairs, path }, null, 2));
+console.log(
+  JSON.stringify({ ...report.scope, comparedPairs: report.comparedPairs, path }, null, 2),
+);
