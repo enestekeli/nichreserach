@@ -54,6 +54,11 @@ export function reviewDraft(input: unknown, archiveInput: unknown) {
   const grams = shingles(words);
   const eligible = words.length >= 100;
   const opening = words.slice(0, 100);
+  const rawTokens = [...draft.script.matchAll(/[\p{L}\p{N}]+/gu)];
+  const lastOpeningToken = rawTokens[99];
+  const openingText = lastOpeningToken
+    ? draft.script.slice(0, lastOpeningToken.index + lastOpeningToken[0].length)
+    : draft.script;
   const titleTerms = new Set(tokens(draft.title).filter((word) => word.length >= 4));
   const openingTerms = new Set(opening);
   const titleMatches = overlap(titleTerms, openingTerms);
@@ -105,7 +110,7 @@ export function reviewDraft(input: unknown, archiveInput: unknown) {
       titleTerms: titleTerms.size,
       matchedTitleTerms: titleMatches,
       titleTermOverlap: titleTerms.size ? titleMatches / titleTerms.size : null,
-      phraseHints: hookPhraseHints(opening.join(' '), draft.language),
+      phraseHints: hookPhraseHints(openingText, draft.language),
       timingMeasured: false as const,
     },
     sources: {
