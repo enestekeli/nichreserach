@@ -29,7 +29,8 @@ export type CaseEvent = z.infer<typeof schema>;
 
 export function parseCaseEvents(input: unknown, now: number) {
   const events: CaseEvent[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, CaseEvent>();
+  const conflictingCases = new Set<string>();
   let invalidRows = 0;
   let duplicateRows = 0;
   if (!Array.isArray(input)) return { events, invalidRows: 1, duplicateRows };
@@ -50,13 +51,25 @@ export function parseCaseEvents(input: unknown, now: number) {
       continue;
     }
     const key = JSON.stringify([event.caseId, event.event, event.eventDate, event.sourceUrl]);
-    if (seen.has(key)) {
+    const previous = seen.get(key);
+    if (previous) {
       duplicateRows += 1;
+      const oldMetadata = JSON.stringify({ ...previous, channelId: null });
+      const newMetadata = JSON.stringify({ ...event, channelId: null });
+      if (
+        oldMetadata !== newMetadata ||
+        (previous.channelId && event.channelId && previous.channelId !== event.channelId)
+      ) {
+        conflictingCases.add(event.caseId);
+        invalidRows += 1;
+      } else if (previous.channelId === null && event.channelId !== null) {
+        seen.set(key, event);
+      }
       continue;
     }
-    seen.add(key);
-    events.push(event);
+    seen.set(key, event);
   }
+  events.push(...[...seen.values()].filter((event) => !conflictingCases.has(event.caseId)));
   return { events, invalidRows, duplicateRows };
 }
 

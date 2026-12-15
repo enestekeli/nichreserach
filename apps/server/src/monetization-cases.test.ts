@@ -54,6 +54,20 @@ describe('historical monetization cases', () => {
     expect(summarizeCases(result.events).caseCount).toBe(1);
   });
 
+  it('allows null identity enrichment but rejects conflicting duplicate identities', () => {
+    const first = event();
+    const linked = event({ channelId: 'UCabcdefghijklmnopqrstuv' });
+    const enriched = parseCaseEvents([first, linked], now);
+    expect(enriched.events).toEqual([linked]);
+    expect(enriched.invalidRows).toBe(0);
+    const conflicting = parseCaseEvents(
+      [linked, event({ channelId: 'UC1234567890123456789012' })],
+      now,
+    );
+    expect(conflicting.events).toEqual([]);
+    expect(conflicting.invalidRows).toBe(1);
+  });
+
   it('does not resolve contradictory same-day decisions or conflicting channel IDs', () => {
     const result = summarizeCases([
       event(),

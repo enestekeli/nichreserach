@@ -17,12 +17,12 @@ import {
   researchTranscriptsDb,
   writeResearchJson,
 } from '../src/research-io.js';
+import { acquireResearchStage } from '../src/research-stage.js';
 import {
   compareSemanticSamples,
   type EmbeddedSample,
   embedSample,
 } from '../src/script-semantic.js';
-import { acquireResearchStage } from '../src/research-stage.js';
 
 const root = researchRoot;
 const directory = monetizationDirectory();

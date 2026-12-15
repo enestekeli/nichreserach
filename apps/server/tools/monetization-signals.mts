@@ -1,13 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { monetizationDirectory } from '../src/research-io.js';
+import { acquireResearchStage } from '../src/research-stage.js';
 import {
   inspectChannelPage,
   inspectWatchPage,
   type PublicChannelSignal,
   parsePublicSignals,
 } from '../src/public-monetization.js';
-import { monetizationDirectory } from '../src/research-io.js';
-import { acquireResearchStage } from '../src/research-stage.js';
 
 const directory = monetizationDirectory();
 const output = resolve(directory, 'public-signals.json');

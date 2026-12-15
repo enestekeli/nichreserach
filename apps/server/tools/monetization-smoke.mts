@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { openResearchQueue } from '@hype/db';
+import { openResearchGate, openResearchQueue } from '@hype/db';
 import sharp from 'sharp';
 import { createApp } from '../src/app.js';
 import { readResearchJson, researchRoot, writeResearchJson } from '../src/research-io.js';
@@ -40,6 +40,15 @@ try {
   writeResearchJson(emptyManifest, []);
   writeResearchJson(resolve(directory, 'control-script-videos.json'), []);
   writeResearchJson(resolve(directory, 'authorized-captions.json'), []);
+  const gate = openResearchGate(resolve(directory, 'research-gate.db'));
+  try {
+    const token = gate.acquire('smoke');
+    assert.ok(token);
+    assert.throws(() => run('scripts'), /Research worker busy/);
+    assert.equal(gate.release(token), true);
+  } finally {
+    gate.close();
+  }
   run('scripts');
   run('semantic');
   run('frames', [emptyManifest]);

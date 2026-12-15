@@ -2,9 +2,9 @@ import { readFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { extractVideoFrames, probeVideoDuration } from '../src/local-frame-extraction.js';
 import { monetizationDirectory, writeResearchJson } from '../src/research-io.js';
+import { acquireResearchStage } from '../src/research-stage.js';
 import { compareVideoFrames, MAX_VIDEOS, type VideoFrames } from '../src/video-frame-research.js';
 import { parseVisualManifest } from '../src/visual-fingerprint.js';
-import { acquireResearchStage } from '../src/research-stage.js';
 
 const [manifestPath, ...extra] = process.argv.slice(2);
 if (!manifestPath || extra.length) {

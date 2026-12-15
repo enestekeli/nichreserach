@@ -545,3 +545,33 @@ The watch command is opt-in and does not install an OS service.
 Queue success means the command exited successfully, not that sufficient
 data exists or research results are verified. Network scheduling and
 automatic crash fencing are separate follow-up work.
+
+## Shared research gate and integrity
+
+The local research-gate.db serializes the analysis CLI stages, public
+signals, GDELT collection, external audit and transcript mutations
+within one exports workspace, even when called outside the job queue.
+It reserves up to 40 direct public requests per rolling hour with
+three-second spacing, and six external audit/caption jobs per rolling
+hour with ten-second spacing. These are conservative application budgets,
+not provider quotas. External jobs can perform multiple internal HTTP
+requests, so job admission is not a count of their requests. The main
+radar crawler retains its own governor; pause it before network research.
+The gate is not shared across separate exports workspaces. Do not use
+different workspace paths to bypass a limit. Collection is opt-in.
+
+Use pnpm monetization:gate status to inspect the active owner.
+A normal CLI exit releases its token; a killed process can leave a
+persistent owner record. Confirm the process and any child have stopped
+before pnpm monetization:gate recover <token> --worker-stopped.
+If a crashed older collector leaves its own legacy lock directory,
+inspect that separately. The queue's interrupted state also requires
+its own recovery command. There is no unsafe automatic time-based lock
+stealing or guarantee of exactly-once execution.
+
+Manifest validation now excludes videos with conflicting publication
+dates, duration or ownership across case records or caption languages,
+and conflicting authorization for the same video/language track.
+Control metadata is likewise consistent across tracks. Exact duplicate
+case events can enrich a missing channel identity, but incompatible
+duplicate records invalidate that case. No new external data was collected.

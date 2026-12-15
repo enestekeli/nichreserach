@@ -5,13 +5,13 @@ import sharp from 'sharp';
 import { z } from 'zod';
 import { ResearchCache, researchCacheKey } from '../src/research-cache.js';
 import { monetizationDirectory, writeResearchJson } from '../src/research-io.js';
+import { acquireResearchStage } from '../src/research-stage.js';
 import {
   compareVisualFingerprints,
   fingerprintImage,
   parseVisualManifest,
   type VisualFingerprint,
 } from '../src/visual-fingerprint.js';
-import { acquireResearchStage } from '../src/research-stage.js';
 
 const [manifestPath, ...extra] = process.argv.slice(2);
 if (!manifestPath || extra.length) {

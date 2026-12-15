@@ -82,6 +82,29 @@ describe('case-linked script research', () => {
     expect(uncertain.videos[0]?.phase).toBe('unknown');
   });
 
+  it('rejects inconsistent metadata or permission across separate case records', () => {
+    const other = { ...event, caseId: 'example-2' };
+    const plan = planCaseScripts(
+      [video, { ...video, caseId: other.caseId, authorized: false }],
+      [event, other],
+      now,
+    );
+    expect(plan.videos).toEqual([]);
+    expect(plan.conflictingRows).toBe(2);
+    const differentDate = planCaseScripts(
+      [video, { ...video, language: 'es', publishedDate: '2026-12-02' }],
+      [event],
+      now,
+    );
+    expect(differentDate.videos).toEqual([]);
+    const separateLanguage = planCaseScripts(
+      [video, { ...video, language: 'es', authorized: false }],
+      [event],
+      now,
+    );
+    expect(separateLanguage.videos).toHaveLength(2);
+  });
+
   it('uses actual timed cues at 15/30/60/120 seconds without counting crossing cues', () => {
     const result = hookWindows([
       { startMs: 0, endMs: 5000, text: 'Why now?' },

@@ -31,6 +31,9 @@ export function planCaseScripts(input: unknown, events: readonly CaseEvent[], no
   }
   const unique = new Map<string, CaseScriptVideo>();
   const conflicts = new Set<string>();
+  const metadataByVideo = new Map<string, string>();
+  const permissionByTrack = new Map<string, boolean>();
+  const conflictingVideos = new Set<string>();
   let invalidRows = 0;
   let unmatchedRows = 0;
   let duplicateRows = 0;
@@ -52,6 +55,18 @@ export function planCaseScripts(input: unknown, events: readonly CaseEvent[], no
       unmatchedRows += 1;
       continue;
     }
+    const metadata = JSON.stringify([video.channelId, video.publishedDate, video.durationSec]);
+    const previousMetadata = metadataByVideo.get(video.videoId);
+    if (previousMetadata !== undefined && previousMetadata !== metadata) {
+      conflictingVideos.add(video.videoId);
+    }
+    metadataByVideo.set(video.videoId, metadata);
+    const track = JSON.stringify([video.videoId, video.language]);
+    const previousPermission = permissionByTrack.get(track);
+    if (previousPermission !== undefined && previousPermission !== video.authorized) {
+      conflictingVideos.add(video.videoId);
+    }
+    permissionByTrack.set(track, video.authorized);
     const key = JSON.stringify([video.caseId, video.videoId, video.language]);
     const existing = unique.get(key);
     if (existing) {
@@ -76,7 +91,12 @@ export function planCaseScripts(input: unknown, events: readonly CaseEvent[], no
     videoOwners.set(video.videoId, owners);
   }
   const accepted = [...unique.entries()]
-    .filter(([key, video]) => !conflicts.has(key) && videoOwners.get(video.videoId)?.size === 1)
+    .filter(
+      ([key, video]) =>
+        !conflicts.has(key) &&
+        !conflictingVideos.has(video.videoId) &&
+        videoOwners.get(video.videoId)?.size === 1,
+    )
     .map(([, video]) => {
       const history = byCase.get(video.caseId) ?? [];
       const suspensions = [

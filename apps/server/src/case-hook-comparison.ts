@@ -34,6 +34,7 @@ export function parseControls(input: unknown, now: number) {
   const rows = z.array(z.unknown()).parse(input);
   const seen = new Map<string, ControlVideo>();
   const conflicts = new Set<string>();
+  const metadata = new Map<string, string>();
   let invalidRows = 0;
   for (const row of rows) {
     const parsed = controlSchema.safeParse(row);
@@ -51,6 +52,15 @@ export function parseControls(input: unknown, now: number) {
       invalidRows += 1;
       continue;
     }
+    const identity = JSON.stringify([
+      video.channelId,
+      video.publishedDate,
+      video.durationSec,
+      video.niche,
+    ]);
+    const previous = metadata.get(video.videoId);
+    if (previous !== undefined && previous !== identity) conflicts.add(video.videoId);
+    metadata.set(video.videoId, identity);
     const key = JSON.stringify([video.videoId, video.language]);
     const old = seen.get(key);
     if (old && JSON.stringify(old) !== JSON.stringify(video)) conflicts.add(video.videoId);
