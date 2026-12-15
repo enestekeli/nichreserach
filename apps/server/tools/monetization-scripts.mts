@@ -54,11 +54,13 @@ try {
     const jobs = new Set<string>();
     const comparison = compareCaseHooks(plan.videos, controls.videos, parsed.events, () => []);
     const matchedControlIds = new Set(
-      comparison.pairs.filter((p) => p.kind === 'matched_control').map((p) => p.rightVideoId),
+      comparison.pairs
+        .filter((p) => p.kind === 'matched_control')
+        .map((p) => JSON.stringify([p.rightVideoId, p.language])),
     );
     const candidates = [
       ...plan.videos.filter((v) => v.phase !== 'unknown' && v.phase !== 'boundary_day'),
-      ...controls.videos.filter((v) => matchedControlIds.has(v.videoId)),
+      ...controls.videos.filter((v) => matchedControlIds.has(JSON.stringify([v.videoId, v.language]))),
     ];
     for (const video of candidates) {
       if (!video.authorized) continue;
