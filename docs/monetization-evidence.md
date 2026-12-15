@@ -308,3 +308,31 @@ Counterexamples are retained with video IDs and observed deltas. No raw
 caption text is included and no policy verdict or production recommendation
 is inferred. A representative dataset and held-out validation are required
 before using findings as screening criteria.
+
+## Prepublication draft review (V7.8)
+
+Run the offline draft checker with an author-provided JSON file:
+
+```powershell
+pnpm monetization:preflight draft.json own-archive.json
+```
+
+The draft object requires id, title, language (en/es/pt/de/tr), script,
+and sources (array of claim and HTTPS url objects, possibly empty).
+The optional archive is an array of up to 50 authorized prior scripts,
+each containing id, language and script. Each script is capped at 120,000
+characters. Use a different ID for each work and do not supply unauthorized
+third-party scripts.
+
+Output: exports/monetization/draft-reviews/<id>.json. The report measures
+exact normalized long-paragraph repetition, repeated five-token sequences,
+same-language archive overlap, and lexical title overlap with the first
+100 tokens. The first 100 tokens are not a timed hook. The opening phrase
+dictionary is descriptive. The initial 30% draft containment trigger
+requires review, not a policy finding. Source ledger entries are not
+fact-checked, and semantic title payoff is not evaluated by this module.
+No script text or claim text is included in the report. The command performs
+no network or model requests. Every report requires manual review;
+exploratory historical hook differences are not converted to prohibitions.
+Semantic draft-to-archive comparison and human-reviewed policy evaluation
+remain follow-up work.
