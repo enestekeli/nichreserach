@@ -176,8 +176,16 @@ describe('havuz uç noktaları', () => {
   });
 
   it('geri alma videoyu havuza döndürür', async () => {
-    await app.inject({ method: 'POST', url: '/api/videos/vid_hit/discard', headers: commandHeaders });
-    await app.inject({ method: 'POST', url: '/api/videos/vid_hit/restore', headers: commandHeaders });
+    await app.inject({
+      method: 'POST',
+      url: '/api/videos/vid_hit/discard',
+      headers: commandHeaders,
+    });
+    await app.inject({
+      method: 'POST',
+      url: '/api/videos/vid_hit/restore',
+      headers: commandHeaders,
+    });
     const pooled = (await app.inject({ method: 'GET', url: '/api/videos' })).json();
     expect(pooled.items.map((i: { videoId: string }) => i.videoId)).toContain('vid_hit');
   });

@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
@@ -19,8 +19,8 @@ const MIGRATIONS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'migr
 /**
  * Veritabanını açar, pragmaları kurar ve migration'ları uygular.
  *
- * SQLite yazıcıları süreçler arasında sıraya alır; migration okuma ve yazma
- * adımları aynı immediate transaction altında çalışır. WAL, eşzamanlı
+ * Ayrı SQLite kilidi migration çağrılarını süreçler arasında sıraya alır.
+ * Drizzle kendi transaction'ını yönetir. WAL, eşzamanlı
  * okumalara izin verir, ancak yazıcı çakışmalarını ortadan kaldırmaz.
  */
 export function openDatabase(path: string): DbHandle {
@@ -35,7 +35,19 @@ export function openDatabase(path: string): DbHandle {
 
   const db = drizzle(raw, { schema });
   try {
-    raw.transaction(() => migrate(db, { migrationsFolder: MIGRATIONS_DIR })).immediate();
+    if (path === ':memory:') {
+      migrate(db, { migrationsFolder: MIGRATIONS_DIR });
+    } else {
+      // Drizzle issues BEGIN itself; use a separate SQLite database for the mutex.
+      // The OS releases its lock when the process exits, even on a crash.
+      const mutex = new Database(`${realpathSync(path)}.migration-lock.db`);
+      try {
+        mutex.pragma('busy_timeout = 30000');
+        mutex.transaction(() => migrate(db, { migrationsFolder: MIGRATIONS_DIR })).immediate();
+      } finally {
+        mutex.close();
+      }
+    }
   } catch (error) {
     raw.close();
     throw error;
