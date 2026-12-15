@@ -168,6 +168,6 @@ export function compareSemanticSamples(samples: readonly EmbeddedSample[]) {
     pairs,
     calibrated: false as const,
     caveat:
-      'Aligned sampled windows only; cosine similarity is not copying or demonetization evidence.'
+      'Aligned sampled windows only; cosine similarity is not copying or demonetization evidence.',
   };
 }
