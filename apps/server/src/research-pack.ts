@@ -9,6 +9,13 @@ import {
   RawVideoCardSchema,
 } from '@hype/shared';
 import { crossLanguageEvidence } from './cross-language-evidence.js';
+import {
+  MONETIZATION_POLICIES,
+  type MonetizationObservation,
+  parseMonetizationObservations,
+  summarizeMonetization,
+  titleRepetitionEvidence,
+} from './monetization-evidence.js';
 import { buildNicheIntelligence } from './niche-intelligence.js';
 import { discoveryEvidence } from './research-discovery.js';
 import { assessResearchFit } from './research-fit.js';
@@ -60,6 +67,26 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
 
 function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
   const now = Date.now();
+  let monetizationInput: unknown = [];
+  let evidenceFileStatus = 'not_configured';
+  if (exportsDir) {
+    try {
+      monetizationInput = JSON.parse(
+        readFileSync(resolve(exportsDir, 'monetization', 'evidence.json'), 'utf8'),
+      );
+      evidenceFileStatus = 'loaded';
+    } catch (error) {
+      evidenceFileStatus =
+        (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable';
+    }
+  }
+  const evidence = parseMonetizationObservations(monetizationInput, now);
+  const evidenceByChannel = new Map<string, MonetizationObservation[]>();
+  for (const observation of evidence.observations) {
+    const items = evidenceByChannel.get(observation.channelId) ?? [];
+    items.push(observation);
+    evidenceByChannel.set(observation.channelId, items);
+  }
   const records = raw
     .prepare(
       `select v.channel_id as channelId, v.channel_name as channelName,
@@ -221,6 +248,11 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       titleLanguages: counts,
       quality,
       researchFit,
+      monetization: {
+        ...summarizeMonetization(evidenceByChannel.get(record.channelId) ?? [], now),
+        titleRepetition: titleRepetitionEvidence(uploads),
+        recommendationGate: 'manual_review_required' as const,
+      },
       declaredCountry: record.country,
       subscribersAtCapture: record.subsApprox,
       subscribersAtSnapshot: record.snapshotAt === null ? null : record.snapshotSubs,
@@ -316,6 +348,7 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
         'Nişleri güncel performans, bağımsız rakip kanıtı, içerik sürekliliği, üretilebilirlik ve farklılaşma bakımından karşılaştır.',
         'Yeni format örneklerini ve hangi sorguların sonraki keşifte denenmesi gerektiğini belirt. Niş sıralaması yalnız istenirse yap.',
         'Veri kalitesi, büyüme kanıtı, arama kör noktaları ve sonraki veri toplama önceliklerini belirt.',
+        'Monetizasyon durumunu reklam veya başlık benzerliğinden çıkarma. Adayları öneri öncesi manuel politika incelemesine al.',
         'Kanal açma veya yayın planı ancak kullanıcı açıkça isterse öner.',
         'Kanıt yetersizse bekle kararı ver ve hangi verinin kararı değiştireceğini açıkla. Web erişimin yoksa bunu belirt, yalnız dosya temelli ön karar ver.',
         'Ölçülmeyen RPM, gelir, CTR, retention veya izleyici ülkesi uydurma. Tahmin varsa varsayımı ve belirsizliği açıkça yaz.',
@@ -388,6 +421,19 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       ).length,
       repeatedOffFormat: channels.filter((c) => c.quality.format.repeatedOffFormat).length,
       possibleRepeatPairs: possibleContentRepeats.length,
+    },
+    monetizationSummary: {
+      policies: MONETIZATION_POLICIES,
+      evidenceFileStatus,
+      acceptedObservations: evidence.observations.length,
+      invalidRows: evidence.invalidRows,
+      reportedActive: channels.filter((c) => c.monetization.status === 'reported_active').length,
+      reportedSuspended: channels.filter((c) => c.monetization.status === 'reported_suspended')
+        .length,
+      unknown: channels.filter((c) => c.monetization.status === 'unknown').length,
+      repetitionReview: channels.filter((c) => c.monetization.titleRepetition.reviewRequired)
+        .length,
+      caveat: 'Curated reports are not independently verified. Title similarity is not a policy violation or a monetization probability.',
     },
     possibleContentRepeats,
     crossLanguageCandidates,
