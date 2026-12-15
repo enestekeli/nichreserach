@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 import {
   inspectChannelPage,
   inspectWatchPage,
-  parsePublicSignals,
   type PublicChannelSignal,
+  parsePublicSignals,
 } from '../src/public-monetization.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
