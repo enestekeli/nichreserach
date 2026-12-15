@@ -1,11 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  parseCaseLeads,
-  parseGdeltArticles,
-  pendingCaseLeads,
-} from '../src/monetization-leads.js';
+import { parseCaseLeads, parseGdeltArticles, pendingCaseLeads } from '../src/monetization-leads.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const directory = resolve(root, 'exports', 'monetization');
@@ -27,7 +23,8 @@ function readArray(file: string): unknown[] {
 
 function loadLeads(now: number) {
   const result = parseCaseLeads([...readArray(seed), ...readArray(path)], now);
-  if (result.invalidRows) throw new Error('Invalid existing lead records; repair before collecting.');
+  if (result.invalidRows)
+    throw new Error('Invalid existing lead records; repair before collecting.');
   return result.leads;
 }
 
