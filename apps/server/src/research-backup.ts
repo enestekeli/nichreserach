@@ -1,9 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
+  closeSync,
   copyFileSync,
   existsSync,
   mkdirSync,
-  readFileSync,
+  fstatSync,
+  openSync,
+  readSync,
   renameSync,
   rmSync,
   statSync,
@@ -33,8 +36,10 @@ const names = [
   'media-benchmark-labels.json',
   'media-benchmark.json',
   'transcripts.db',
+  'hype.db',
 ] as const;
-const maxBytes = 512 * 1024 * 1024;
+const maxBytes = 8 * 1024 ** 3;
+const isDatabase = (name: string) => name === 'transcripts.db' || name === 'hype.db';
 const entry = z.object({
   name: z.enum(names),
   bytes: z.number().int().nonnegative().max(maxBytes),
@@ -48,17 +53,40 @@ const manifestSchema = z.object({
 
 function inspect(directory: string, name: (typeof names)[number]) {
   const path = resolve(directory, name);
-  const stat = statSync(path);
-  if (!stat.isFile() || stat.size > maxBytes) throw new Error('Invalid backup file');
-  const bytes = readFileSync(path);
-  if (bytes.length !== stat.size) throw new Error('File changed during backup');
-  return { name, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
+  const fd = openSync(path, 'r');
+  try {
+    const before = fstatSync(fd);
+    if (!before.isFile() || before.size > maxBytes) throw new Error('Invalid backup file');
+    const hash = createHash('sha256');
+    const buffer = Buffer.allocUnsafe(1024 * 1024);
+    let bytes = 0;
+    for (;;) {
+      const count = readSync(fd, buffer, 0, buffer.length, null);
+      if (!count) break;
+      bytes += count;
+      if (bytes > before.size) throw new Error('File grew during backup');
+      hash.update(buffer.subarray(0, count));
+    }
+    const after = fstatSync(fd);
+    if (
+      bytes !== before.size ||
+      before.size !== after.size ||
+      before.mtimeMs !== after.mtimeMs ||
+      before.ctimeMs !== after.ctimeMs
+    ) {
+      throw new Error('File changed during backup');
+    }
+    return { name, bytes, sha256: hash.digest('hex') };
+  } finally {
+    closeSync(fd);
+  }
 }
 
 export async function createResearchBackup(
   directory: string,
   transcripts: string,
   parent: string,
+  radar?: string,
 ) {
   mkdirSync(parent, { recursive: true });
   const id = randomUUID();
@@ -68,7 +96,7 @@ export async function createResearchBackup(
   try {
     const files: z.infer<typeof entry>[] = [];
     for (const name of names) {
-      if (name === 'transcripts.db') continue;
+      if (isDatabase(name)) continue;
       const source = resolve(directory, name);
       if (!existsSync(source)) continue;
       readResearchJson(source);
@@ -79,6 +107,12 @@ export async function createResearchBackup(
       if (statSync(transcripts).size > maxBytes) throw new Error('Transcript database too large');
       await backupResearchDatabase(transcripts, resolve(temporary, 'transcripts.db'));
       files.push(inspect(temporary, 'transcripts.db'));
+    }
+    if (radar !== undefined) {
+      const source = statSync(radar);
+      if (!source.isFile() || source.size > maxBytes) throw new Error('Invalid radar database');
+      await backupResearchDatabase(radar, resolve(temporary, 'hype.db'));
+      files.push(inspect(temporary, 'hype.db'));
     }
     writeResearchJson(resolve(temporary, 'manifest.json'), {
       schema: 'hype-radar.research-backup.v1',
@@ -103,7 +137,7 @@ export function verifyResearchBackup(directory: string) {
     if (actual.bytes !== expected.bytes || actual.sha256 !== expected.sha256) {
       throw new Error(`Backup checksum mismatch: ${expected.name}`);
     }
-    if (expected.name === 'transcripts.db') {
+    if (isDatabase(expected.name)) {
       verifyResearchDatabase(resolve(directory, expected.name));
     } else {
       readResearchJson(resolve(directory, expected.name));
@@ -121,14 +155,20 @@ export function restoreResearchBackup(source: string, destination: string) {
     const directory = resolve(exportsDir, 'monetization');
     mkdirSync(directory, { recursive: true });
     for (const file of manifest.files) {
-      const target = file.name === 'transcripts.db' ? destination : directory;
+      const target = isDatabase(file.name) ? destination : directory;
       copyFileSync(resolve(source, file.name), resolve(target, file.name));
       const copied = inspect(target, file.name);
       if (copied.sha256 !== file.sha256 || copied.bytes !== file.bytes) {
         throw new Error('Restored file checksum mismatch');
       }
     }
-    return { exportsDir, transcriptsDb: resolve(destination, 'transcripts.db') };
+    return {
+      exportsDir,
+      transcriptsDb: resolve(destination, 'transcripts.db'),
+      radarDb: manifest.files.some((file) => file.name === 'hype.db')
+        ? resolve(destination, 'hype.db')
+        : null,
+    };
   } catch (error) {
     rmSync(destination, { recursive: true, force: true });
     throw error;

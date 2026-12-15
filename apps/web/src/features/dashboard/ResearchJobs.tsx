@@ -85,7 +85,8 @@ export function ResearchJobs() {
     }
   }
 
-  const buttonClass = 'rounded border border-line px-3 py-1.5 hover:text-accent disabled:opacity-50';
+  const buttonClass =
+    'rounded border border-line px-3 py-1.5 hover:text-accent disabled:opacity-50';
   return (
     <section className="rounded border border-line bg-surface p-4">
       <h2 className="mb-2 font-semibold">Araştırma görevleri</h2>
@@ -123,7 +124,10 @@ export function ResearchJobs() {
           </p>
           <div className="space-y-2">
             {data.jobs.map((job) => (
-              <div key={job.id} className="flex flex-wrap items-center gap-2 border-line border-t py-2">
+              <div
+                key={job.id}
+                className="flex flex-wrap items-center gap-2 border-line border-t py-2"
+              >
                 <span className="flex-1">
                   {stages[job.kind]} · {states[job.state]} · {job.attempts}/3
                   {job.error && <span className="block text-muted text-xs">{job.error}</span>}

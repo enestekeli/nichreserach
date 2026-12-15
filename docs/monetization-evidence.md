@@ -626,3 +626,14 @@ The current backup is bounded to 512 MiB per file, not intended for
 large media archives. Windows CI runs install, lint, types, unit tests,
 offline integration and web build on the monetization branch; no
 Windows GPU or FFmpeg verification is claimed.
+
+### Main database snapshot and bounded verification
+
+The optional command pnpm monetization:backup create --include-radar also
+includes the main radar SQLite database (HYPE_DB or data/hype.db) using
+SQLite online backup. The returned restore paths include radarDb when
+present. Database snapshots are individually consistent; stop the main
+radar and other writers if a coordinated snapshot is required.
+The per-file backup limit is now 8 GiB; checksums use a 1 MiB buffer
+instead of loading whole databases into RAM. JSON files remain limited
+by the research JSON reader. Existing backups remain readable.
