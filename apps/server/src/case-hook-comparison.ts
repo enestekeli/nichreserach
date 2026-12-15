@@ -1,0 +1,212 @@
+import type { TranscriptRecord } from '@hype/db';
+import { z } from 'zod';
+import { hookWindows, type planCaseScripts, readCaseCues } from './case-script-research.js';
+import type { CaseEvent } from './monetization-cases.js';
+
+const DAY = 86_400_000;
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const channelId = z.string().regex(/^UC[A-Za-z0-9_-]{22}$/);
+const controlSchema = z.object({
+  channelId,
+  videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
+  language: z.string().regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$/),
+  niche: z.string().trim().min(1).max(160),
+  publishedDate: date,
+  durationSec: z.number().int().min(480).max(3600),
+  authorized: z.boolean(),
+  sourceUrl: z.url().refine((value) => new URL(value).protocol === 'https:'),
+  activeEvidence: z.object({
+    kind: z.enum(['owner_studio', 'platform_statement']),
+    observedDate: date,
+    sourceUrl: z.url().refine((value) => new URL(value).protocol === 'https:'),
+  }),
+});
+
+export type ControlVideo = z.infer<typeof controlSchema>;
+type CaseVideo = ReturnType<typeof planCaseScripts>['videos'][number];
+
+function validDate(value: string, now: number) {
+  const at = Date.parse(value);
+  return (
+    Number.isFinite(at) && at <= now && new Date(at).toISOString().slice(0, 10) === value
+  );
+}
+
+export function parseControls(input: unknown, now: number) {
+  const rows = z.array(z.unknown()).parse(input);
+  const seen = new Map<string, ControlVideo>();
+  const conflicts = new Set<string>();
+  let invalidRows = 0;
+  for (const row of rows) {
+    const parsed = controlSchema.safeParse(row);
+    if (!parsed.success) {
+      invalidRows += 1;
+      continue;
+    }
+    const video = parsed.data;
+    if (
+      !validDate(video.publishedDate, now) ||
+      !validDate(video.activeEvidence.observedDate, now) ||
+      video.activeEvidence.observedDate < video.publishedDate ||
+      Date.parse(video.activeEvidence.observedDate) - Date.parse(video.publishedDate) > 30 * DAY
+    ) {
+      invalidRows += 1;
+      continue;
+    }
+    const key = JSON.stringify([video.videoId, video.language]);
+    const old = seen.get(key);
+    if (old && JSON.stringify(old) !== JSON.stringify(video)) conflicts.add(video.videoId);
+    else seen.set(key, video);
+  }
+  const owners = new Map<string, Set<string>>();
+  for (const video of seen.values()) {
+    const ids = owners.get(video.videoId) ?? new Set<string>();
+    ids.add(video.channelId);
+    owners.set(video.videoId, ids);
+  }
+  const videos = [...seen.values()].filter(
+    (v) => !conflicts.has(v.videoId) && owners.get(v.videoId)?.size === 1,
+  );
+  return { videos, invalidRows, conflictingRows: seen.size - videos.length };
+}
+
+function comparable(a: CaseVideo, b: CaseVideo | ControlVideo) {
+  const gap = Math.abs(Date.parse(a.publishedDate) - Date.parse(b.publishedDate)) / DAY;
+  const ratio = b.durationSec / a.durationSec;
+  return a.language === b.language && gap <= 30 && ratio >= 0.8 && ratio <= 1.25;
+}
+
+function distance(a: CaseVideo, b: CaseVideo | ControlVideo) {
+  return (
+    Math.abs(Date.parse(a.publishedDate) - Date.parse(b.publishedDate)) / (30 * DAY) +
+    Math.abs(Math.log(b.durationSec / a.durationSec))
+  );
+}
+
+function nearest<T extends CaseVideo | ControlVideo>(a: CaseVideo, options: T[]) {
+  return options.sort(
+    (x, y) => distance(a, x) - distance(a, y) || x.videoId.localeCompare(y.videoId),
+  )[0];
+}
+
+/** Matched descriptive comparisons, not a causal study or verified risk classifier. */
+export function compareCaseHooks(
+  caseVideos: readonly CaseVideo[],
+  controls: readonly ControlVideo[],
+  events: readonly CaseEvent[],
+  records: (videoId: string) => TranscriptRecord[],
+) {
+  const caseChannels = new Set(events.flatMap((e) => (e.channelId ? [e.channelId] : [])));
+  const nicheByCase = new Map<string, Set<string>>();
+  for (const event of events) {
+    const niches = nicheByCase.get(event.caseId) ?? new Set<string>();
+    niches.add(event.niche);
+    nicheByCase.set(event.caseId, niches);
+  }
+  const before = caseVideos
+    .filter((v) => v.authorized && v.phase === 'before_suspension')
+    .sort((a, b) => a.caseId.localeCompare(b.caseId) || a.videoId.localeCompare(b.videoId));
+  const usedBefore = new Set<string>();
+  const usedControls = new Set<string>();
+  const usedAfter = new Set<string>();
+  const pairs = [];
+  const counts = { eligibleBefore: 0, unmatchedControl: 0, unmatchedAfter: 0 };
+  const read = (video: CaseVideo | ControlVideo) => {
+    const record = records(video.videoId).find(
+      (r) => r.videoId === video.videoId && r.language === video.language,
+    );
+    const cues = readCaseCues(record, video.durationSec);
+    return cues ? hookWindows(cues, video.language) : null;
+  };
+  function pair(a: CaseVideo, b: CaseVideo | ControlVideo, kind: string) {
+    const left = read(a);
+    const right = read(b);
+    const windows = [15, 30, 60, 120].map((seconds) => {
+      const l = left?.find((w) => w.seconds === seconds);
+      const r = right?.find((w) => w.seconds === seconds);
+      const usable = (w: typeof l) =>
+        w && w.reachesWindow && w.completeCues >= 2 && (w.firstCueMs ?? Infinity) <= 5000;
+      const measured = usable(l) && usable(r) && l && r;
+      return {
+        seconds,
+        measured: Boolean(measured),
+        wordCountDelta: measured ? r.wordCount - l.wordCount : null,
+        questionMarkDelta: measured ? r.questionMarks - l.questionMarks : null,
+        phraseDeltas:
+          measured && l.phraseHints && r.phraseHints
+            ? l.phraseHints.map((hint) => ({
+                kind: hint.kind,
+                delta: (r.phraseHints?.find((h) => h.kind === hint.kind)?.count ?? 0) - hint.count,
+              }))
+            : null,
+      };
+    });
+    return {
+      kind,
+      caseId: a.caseId,
+      leftVideoId: a.videoId,
+      rightVideoId: b.videoId,
+      rightChannelId: b.channelId,
+      language: a.language,
+      publicationGapDays: Math.abs(Date.parse(a.publishedDate) - Date.parse(b.publishedDate)) / DAY,
+      durationRatio: b.durationSec / a.durationSec,
+      activeEvidence: 'activeEvidence' in b ? b.activeEvidence : null,
+      windows,
+    };
+  }
+  for (const a of before) {
+    if (usedBefore.has(a.videoId)) continue;
+    usedBefore.add(a.videoId);
+    counts.eligibleBefore += 1;
+    const niches = nicheByCase.get(a.caseId);
+    const niche = niches?.size === 1 ? [...niches][0] : null;
+    const control = nearest(
+      a,
+      controls.filter(
+        (b) =>
+          b.authorized &&
+          niche !== null &&
+          niche !== 'unknown' &&
+          b.niche === niche &&
+          !caseChannels.has(b.channelId) &&
+          !usedControls.has(b.videoId) &&
+          !caseVideos.some((v) => v.videoId === b.videoId) &&
+          comparable(a, b) &&
+          a.suspensionDate !== null &&
+          Math.abs(Date.parse(b.activeEvidence.observedDate) - Date.parse(a.suspensionDate)) <=
+            30 * DAY,
+      ),
+    );
+    if (control) {
+      usedControls.add(control.videoId);
+      pairs.push(pair(a, control, 'matched_control'));
+    } else counts.unmatchedControl += 1;
+    const after = nearest(
+      a,
+      caseVideos.filter(
+        (b) =>
+          b.authorized &&
+          b.caseId === a.caseId &&
+          b.channelId === a.channelId &&
+          b.phase === 'after_restoration' &&
+          b.videoId !== a.videoId &&
+          !usedAfter.has(b.videoId) &&
+          comparable(a, b),
+      ),
+    );
+    if (after) {
+      usedAfter.add(after.videoId);
+      pairs.push(pair(a, after, 'before_after_restoration'));
+    } else counts.unmatchedAfter += 1;
+  }
+  return {
+    ...counts,
+    pairs,
+    pairsWithMeasuredHook30: pairs.filter((p) => p.windows.some((w) => w.seconds === 30 && w.measured))
+      .length,
+    calibrated: false as const,
+    independentlyVerified: false as const,
+    caveat:
+      'Curated evidence only. Matching is exploratory; caption deltas do not establish causality or retention.',
+  };
+}
