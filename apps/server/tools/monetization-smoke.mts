@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
+import { openResearchQueue } from '@hype/db';
 import sharp from 'sharp';
 import { createApp } from '../src/app.js';
 import { readResearchJson, researchRoot, writeResearchJson } from '../src/research-io.js';
@@ -112,6 +113,19 @@ try {
     sources: [],
   });
   run('preflight', [draft]);
+
+  // Verify a persisted pipeline through independent worker processes.
+  run('queue', ['pipeline']);
+  run('queue', ['run', '1']);
+  run('queue', ['run', '2']);
+  const queue = openResearchQueue(resolve(directory, 'research-jobs.db'));
+  try {
+    const jobs = queue.list();
+    assert.equal(jobs.length, 3);
+    assert.ok(jobs.every((job) => job.state === 'succeeded' && job.attempts === 1));
+  } finally {
+    queue.close();
+  }
 
   // Test the actual HTTP integration with a disposable database.
   const previousTracking = process.env.HYPE_TRACKING_ENABLED;
