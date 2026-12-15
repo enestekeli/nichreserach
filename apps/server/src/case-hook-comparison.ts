@@ -27,9 +27,7 @@ type CaseVideo = ReturnType<typeof planCaseScripts>['videos'][number];
 
 function validDate(value: string, now: number) {
   const at = Date.parse(value);
-  return (
-    Number.isFinite(at) && at <= now && new Date(at).toISOString().slice(0, 10) === value
-  );
+  return Number.isFinite(at) && at <= now && new Date(at).toISOString().slice(0, 10) === value;
 }
 
 export function parseControls(input: unknown, now: number) {
@@ -121,11 +119,12 @@ export function compareCaseHooks(
   function pair(a: CaseVideo, b: CaseVideo | ControlVideo, kind: string) {
     const left = read(a);
     const right = read(b);
+    const niches = nicheByCase.get(a.caseId);
     const windows = [15, 30, 60, 120].map((seconds) => {
       const l = left?.find((w) => w.seconds === seconds);
       const r = right?.find((w) => w.seconds === seconds);
       const usable = (w: typeof l) =>
-        w && w.reachesWindow && w.completeCues >= 2 && (w.firstCueMs ?? Infinity) <= 5000;
+        w?.reachesWindow && w.completeCues >= 2 && (w.firstCueMs ?? Infinity) <= 5000;
       const measured = usable(l) && usable(r) && l && r;
       return {
         seconds,
@@ -145,9 +144,11 @@ export function compareCaseHooks(
       kind,
       caseId: a.caseId,
       leftVideoId: a.videoId,
+      leftChannelId: a.channelId,
       rightVideoId: b.videoId,
       rightChannelId: b.channelId,
       language: a.language,
+      niche: niches?.size === 1 ? ([...niches][0] ?? 'unknown') : 'unknown',
       publicationGapDays: Math.abs(Date.parse(a.publishedDate) - Date.parse(b.publishedDate)) / DAY,
       durationRatio: b.durationSec / a.durationSec,
       activeEvidence: 'activeEvidence' in b ? b.activeEvidence : null,
@@ -202,8 +203,9 @@ export function compareCaseHooks(
   return {
     ...counts,
     pairs,
-    pairsWithMeasuredHook30: pairs.filter((p) => p.windows.some((w) => w.seconds === 30 && w.measured))
-      .length,
+    pairsWithMeasuredHook30: pairs.filter((p) =>
+      p.windows.some((w) => w.seconds === 30 && w.measured),
+    ).length,
     calibrated: false as const,
     independentlyVerified: false as const,
     caveat:
