@@ -39,3 +39,39 @@ Sources require manual authentication. Direct reports older than 30 days or conf
 Each channel includes monetization status, recent observations, and title repetition evidence. Similar title pairs use token-set Jaccard similarity of at least 0.8 on the newest 15 distinct long-form uploads (8+ minutes). At least four sampled uploads, three matched uploads and a matched share of at least 50% trigger a review flag. These are uncalibrated screening thresholds, not violations or probabilities.
 
 No automated channel deletion or discovery suppression occurs. Recommendations require manual review of actual content, originality, rights, claims, disclosure and dated monetization evidence. Transcript, image, scene, policy-update monitoring and case-dataset collection are future work.
+
+## Optional Unslop channel audits
+
+Reference: https://github.com/udify-hq/unslop-channel (Apache-2.0).
+The adapter is independently implemented; no upstream source is vendored.
+See its `ROADMAP.md`, `src/checks/production.ts`, and `src/types.ts` for the
+external calibration limitations, upload timestamp checks and report format.
+Its reported calibration did not establish that a composite risk score predicts
+demonetization. Upload bursts were more discriminating than several other signals.
+
+Run the external CLI locally (review and pin the desired release before executing):
+
+```powershell
+npx unslop-channel check @yourchannel --format json --out audit.json
+```
+
+Place an array of wrappers in the configured exports directory at
+`monetization/unslop-reports.json`. Each wrapper holds the original channel-check
+report and the actual observation time in ISO 8601 format, for example:
+
+```powershell
+$report = Get-Content -Raw audit.json | ConvertFrom-Json
+$record = @{ observedAt = [DateTimeOffset]::UtcNow.ToString("o"); report = $report }
+ConvertTo-Json -InputObject @($record) -Depth 100 |
+  Set-Content -Encoding utf8NoBOM exports/monetization/unslop-reports.json
+```
+
+The example replaces the audit file; preserve previous wrappers when adding
+multiple channels. Run the export from the existing project workflow.
+Reports match only exact UC channel IDs, and the newest dated report is used.
+After 14 days an audit is stale. Missing transcripts, skipped checks and partial
+reads cannot become a clean result. Uncalibrated high-severity findings are
+downgraded to review; external calibration labels are not independently verified.
+Even a no-flags observation only describes measured rules. Every recommendation
+still requires manual review. No automatic third-party process or network call
+is made in the research export. This preserves the fast discovery path.
