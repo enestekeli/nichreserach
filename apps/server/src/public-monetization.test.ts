@@ -35,7 +35,9 @@ describe('public monetization signals', () => {
   it('parses JSON without executing code or breaking on braces in strings', () => {
     const value = { title: 'a } { "quoted" title' };
     expect(readPageJson(script('ytInitialData', value), 'ytInitialData')).toEqual(value);
-    expect(readPageJson('<script>var ytInitialData = runCode();</script>', 'ytInitialData')).toBeNull();
+    expect(
+      readPageJson('<script>var ytInitialData = runCode();</script>', 'ytInitialData'),
+    ).toBeNull();
   });
 
   it('accepts only matching channel identity and structural membership evidence', () => {
@@ -55,7 +57,9 @@ describe('public monetization signals', () => {
 
   it('rejects wrong channel, wrong video, and unplayable pages', () => {
     expect(inspectWatchPage(watchPage(videoId, otherId, [{}]), channelId, videoId)).toBeNull();
-    expect(inspectWatchPage(watchPage('12345678901', channelId, [{}]), channelId, videoId)).toBeNull();
+    expect(
+      inspectWatchPage(watchPage('12345678901', channelId, [{}]), channelId, videoId),
+    ).toBeNull();
     expect(
       inspectWatchPage(watchPage(videoId, channelId, [{}], 'LOGIN_REQUIRED'), channelId, videoId),
     ).toBeNull();
