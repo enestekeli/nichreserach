@@ -71,7 +71,7 @@ function parseReport(input: unknown, now: number) {
   const at = Date.parse(wrapper.observedAt);
   if (!Number.isFinite(at) || at > now) return null;
   const report = object(wrapper.report);
-  if (!report || report.tool !== 'unslop-channel' || report.type !== 'channel-check') {
+  if (report?.tool !== 'unslop-channel' || report.type !== 'channel-check') {
     return null;
   }
   const channel = object(report.channel);
