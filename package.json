@@ -26,6 +26,7 @@
     "monetization:audit": "tsx apps/server/tools/monetization-audit.mts",
     "monetization:leads": "tsx apps/server/tools/monetization-leads.mts",
     "monetization:signals": "tsx apps/server/tools/monetization-signals.mts",
+    "monetization:scripts": "tsx apps/server/tools/monetization-scripts.mts",
     "script:transcripts": "tsx apps/server/tools/transcripts.mts",
     "script:sample": "tsx apps/server/tools/script-sample.mts",
     "script:export": "tsx apps/server/tools/script-export.mts",
