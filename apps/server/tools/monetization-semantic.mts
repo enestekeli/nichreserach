@@ -84,7 +84,10 @@ const plan = planCaseScripts(
 if (cases.invalidRows || plan.invalidRows || plan.conflictingRows) {
   throw new Error('Repair invalid or conflicting case records before semantic analysis.');
 }
-const controls = parseControls(readResearchArray(resolve(directory, 'control-script-videos.json')), now);
+const controls = parseControls(
+  readResearchArray(resolve(directory, 'control-script-videos.json')),
+  now,
+);
 if (controls.invalidRows || controls.conflictingRows) throw new Error('Invalid control manifest');
 const matched = compareCaseHooks(plan.videos, controls.videos, cases.events, () => []);
 const controlKeys = new Set(

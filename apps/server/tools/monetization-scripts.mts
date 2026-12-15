@@ -44,7 +44,10 @@ const plan = planCaseScripts(
   parsed.events,
   now,
 );
-const controls = parseControls(readResearchArray(resolve(directory, 'control-script-videos.json')), now);
+const controls = parseControls(
+  readResearchArray(resolve(directory, 'control-script-videos.json')),
+  now,
+);
 if (
   enqueue &&
   (parsed.invalidRows ||
