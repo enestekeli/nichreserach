@@ -47,3 +47,7 @@ jobs:
       - name: Web production build
         if: ${{ !cancelled() }}
         run: pnpm --filter @hype/web build
+      - name: Install FFmpeg if missing
+        run: command -v ffmpeg && command -v ffprobe || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - name: Real FFmpeg extraction smoke
+        run: pnpm monetization:ffmpeg-smoke

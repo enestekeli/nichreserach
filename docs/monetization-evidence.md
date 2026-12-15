@@ -575,3 +575,29 @@ and conflicting authorization for the same video/language track.
 Control metadata is likewise consistent across tracks. Exact duplicate
 case events can enrich a missing channel identity, but incompatible
 duplicate records invalidate that case. No new external data was collected.
+
+## Local execution and frame caching
+
+The local Ollama client validates model identity and bounds responses to
+4 MiB, batches to ten texts, and text length to 12000 characters. It
+requests four CPU threads and a two-minute model keep-alive (Ollama
+may handle hardware placement itself). No external endpoint, implicit
+model download or automatic retry is used. Transport tests use synthetic
+responses, not a running GPU model.
+
+Complete 16-frame extractions are cached by full streaming SHA-256 of
+the input file, FFmpeg and ffprobe version output, Sharp/libvips versions
+and extraction algorithm version. Partial results are not cached. File
+hashing uses 1 MiB chunks and checks file metadata for changes, and a
+cache miss rehashes after extraction. Inputs must remain immutable during
+analysis; this is not a filesystem snapshot. Cache hits still read the
+whole file once, so speedup depends on storage and decoding cost.
+FFmpeg limits decoder threads to two, filter threads to one and PNG
+encoder threads to one. The existing sequential stage gate remains.
+
+Run pnpm monetization:ffmpeg-smoke with FFmpeg/ffprobe on PATH. It creates
+a tiny synthetic eight-minute video, extracts all sixteen frames, then
+reopens the cache and checks the second extraction is a hit. It logs
+cold and warm elapsed time, without asserting a hardware-dependent
+speedup. CI installs FFmpeg if missing and runs this check. This does
+not measure production video throughput or Ollama GPU performance.
