@@ -12,10 +12,9 @@ const draft = {
 
 describe('prepublication script review', () => {
   it('reports duplicate long paragraphs and literal overlap without claiming infringement', () => {
-    const result = reviewDraft(
-      { ...draft, script: `${passage}\n\n${passage}` },
-      [{ id: 'old', language: 'en', script: passage }],
-    );
+    const result = reviewDraft({ ...draft, script: `${passage}\n\n${passage}` }, [
+      { id: 'old', language: 'en', script: passage },
+    ]);
     expect(result.repeatedParagraphLocations).toEqual([[1, 2]]);
     expect(result.withinScriptRepeatedFiveGramShare).toBeGreaterThan(0.4);
     expect(result.archive.comparisons[0]?.archiveContainment).toBe(1);
@@ -71,10 +70,7 @@ describe('prepublication script review', () => {
   it('rejects invalid IDs, non-HTTPS sources and duplicate archive entries', () => {
     expect(() => reviewDraft({ ...draft, id: '../invalid' }, [])).toThrow();
     expect(() =>
-      reviewDraft(
-        { ...draft, sources: [{ claim: 'Test', url: 'http://example.com' }] },
-        [],
-      ),
+      reviewDraft({ ...draft, sources: [{ claim: 'Test', url: 'http://example.com' }] }, []),
     ).toThrow();
     const row = { id: 'duplicate', language: 'en', script: passage };
     expect(() => reviewDraft(draft, [row, row])).toThrow();
