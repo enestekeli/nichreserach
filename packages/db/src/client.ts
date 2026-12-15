@@ -19,9 +19,9 @@ const MIGRATIONS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'migr
 /**
  * Veritabanını açar, pragmaları kurar ve migration'ları uygular.
  *
- * `better-sqlite3` senkron olduğu için yazıcı sayısı YAPISAL olarak birdir —
- * eşzamanlı yazma çakışması diye bir sınıf hata bu mimaride mümkün değil.
- * WAL, tarama yazarken arayüzün okumasını engellemez.
+ * SQLite yazıcıları süreçler arasında sıraya alır; migration okuma ve yazma
+ * adımları aynı immediate transaction altında çalışır. WAL, eşzamanlı
+ * okumalara izin verir, ancak yazıcı çakışmalarını ortadan kaldırmaz.
  */
 export function openDatabase(path: string): DbHandle {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });

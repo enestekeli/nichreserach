@@ -126,13 +126,21 @@ describe('tarama başlatma doğrulaması', () => {
   });
 
   it('çalışan tarama yokken durdurma isteği çakışma döner', async () => {
-    const res = await app.inject({ method: 'POST', url: '/api/runs/current/stop', headers: commandHeaders });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/runs/current/stop',
+      headers: commandHeaders,
+    });
     expect(res.statusCode).toBe(409);
     expect(res.json().error).toBe('no_active_run');
   });
 
   it('devam noktası olmayan tarama için 404', async () => {
-    const res = await app.inject({ method: 'POST', url: '/api/runs/olmayan/resume', headers: commandHeaders });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/runs/olmayan/resume',
+      headers: commandHeaders,
+    });
     expect(res.statusCode).toBe(404);
   });
 });
@@ -154,7 +162,11 @@ describe('havuz uç noktaları', () => {
   });
 
   it('çöpe atma videoyu listeden çıkarır ama kaydı korur', async () => {
-    const res = await app.inject({ method: 'POST', url: '/api/videos/vid_hit/discard', headers: commandHeaders });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/videos/vid_hit/discard',
+      headers: commandHeaders,
+    });
     expect(res.statusCode).toBe(200);
 
     const pooled = (await app.inject({ method: 'GET', url: '/api/videos' })).json();
@@ -171,12 +183,20 @@ describe('havuz uç noktaları', () => {
   });
 
   it('olmayan video için 404', async () => {
-    const res = await app.inject({ method: 'POST', url: '/api/videos/yok/discard', headers: commandHeaders });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/videos/yok/discard',
+      headers: commandHeaders,
+    });
     expect(res.statusCode).toBe(404);
   });
 
   it('yeniden tohumlama kuyruğa alınır', async () => {
-    const res = await app.inject({ method: 'POST', url: '/api/videos/vid_hit/reseed', headers: commandHeaders });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/videos/vid_hit/reseed',
+      headers: commandHeaders,
+    });
     expect(res.statusCode).toBe(200);
     // Çalışan tarama yokken bile kabul edilir; sıradaki taramanın ilk tohumu olur.
     expect(res.json().queued).toBe(false);
@@ -311,15 +331,22 @@ describe('presetler', () => {
     });
     expect(updated.json().name).toBe('Kendi ayarım');
 
-    expect((await app.inject({ method: 'DELETE', url: `/api/presets/${id}` })).statusCode).toBe(
-      200,
-    );
+    const deleted = await app.inject({
+      method: 'DELETE',
+      url: `/api/presets/${id}`,
+      headers: commandHeaders,
+    });
+    expect(deleted.statusCode).toBe(200);
   });
 
   it('yerleşik preset silinemez', async () => {
     const presets = (await app.inject({ method: 'GET', url: '/api/presets' })).json().presets;
     const builtin = presets[0];
-    const res = await app.inject({ method: 'DELETE', url: `/api/presets/${builtin.id}` });
+    const res = await app.inject({
+      method: 'DELETE',
+      url: `/api/presets/${builtin.id}`,
+      headers: commandHeaders,
+    });
     expect(res.statusCode).toBe(409);
   });
 });
