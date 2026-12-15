@@ -2,7 +2,6 @@ import type { TranscriptRecord, TranscriptSegment } from '@hype/db';
 import { z } from 'zod';
 import type { CaseEvent } from './monetization-cases.js';
 
-const DAY = 86_400_000;
 const manifestRow = z.object({
   caseId: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,119}$/),
   channelId: z.string().regex(/^UC[A-Za-z0-9_-]{22}$/),
@@ -80,13 +79,20 @@ export function planCaseScripts(input: unknown, events: readonly CaseEvent[], no
     .filter(([key, video]) => !conflicts.has(key) && videoOwners.get(video.videoId)?.size === 1)
     .map(([, video]) => {
       const history = byCase.get(video.caseId) ?? [];
-      const suspension = history.filter((e) => e.event === 'suspended').sort(byDate)[0];
-      const restoration = history.filter((e) => e.event === 'restored').sort(byDate)[0];
+      const suspensions = [
+        ...new Set(history.filter((e) => e.event === 'suspended').map((e) => e.eventDate)),
+      ].sort();
+      const restorations = [
+        ...new Set(history.filter((e) => e.event === 'restored').map((e) => e.eventDate)),
+      ].sort();
+      const suspension = suspensions[0];
+      const restoration = restorations[0];
       const at = Date.parse(video.publishedDate);
-      const suspendedAt = suspension ? Date.parse(suspension.eventDate) : null;
-      const restoredAt = restoration ? Date.parse(restoration.eventDate) : null;
+      const suspendedAt = suspension ? Date.parse(suspension) : null;
+      const restoredAt = restoration ? Date.parse(restoration) : null;
+      const ambiguous = suspensions.length !== 1 || restorations.length > 1;
       const phase =
-        suspendedAt === null || (restoredAt !== null && restoredAt <= suspendedAt)
+        ambiguous || suspendedAt === null || (restoredAt !== null && restoredAt <= suspendedAt)
           ? 'unknown'
           : at === suspendedAt || at === restoredAt
             ? 'boundary_day'
@@ -95,7 +101,7 @@ export function planCaseScripts(input: unknown, events: readonly CaseEvent[], no
               : restoredAt !== null && at > restoredAt
                 ? 'after_restoration'
                 : 'after_suspension';
-      return { ...video, phase, suspensionDate: suspension?.eventDate ?? null };
+      return { ...video, phase, suspensionDate: suspension ?? null };
     });
   return {
     videos: accepted,
@@ -107,10 +113,6 @@ export function planCaseScripts(input: unknown, events: readonly CaseEvent[], no
       return new Set(list.flatMap((e) => (e.channelId ? [e.channelId] : []))).size !== 1;
     }).length,
   };
-}
-
-function byDate(a: CaseEvent, b: CaseEvent) {
-  return a.eventDate.localeCompare(b.eventDate);
 }
 
 const cuesSchema = z.array(
@@ -198,7 +200,11 @@ export function buildCaseScriptReport(
     schema: 'hype-radar.case-script-research.v1',
     createdAt: new Date(now).toISOString(),
     scope: {
-      ...plan,
+      invalidRows: plan.invalidRows,
+      unmatchedRows: plan.unmatchedRows,
+      duplicateRows: plan.duplicateRows,
+      conflictingRows: plan.conflictingRows,
+      unresolvedCases: plan.unresolvedCases,
       videos: videos.length,
       ready: videos.filter((v) => v.captionState === 'ready').length,
       byPhaseLanguage: [...groups.values()],
@@ -215,5 +221,3 @@ export function buildCaseScriptReport(
   };
 }
 
-export const CASE_SCRIPT_LOOKBACK_DAYS = 90;
-export const CASE_SCRIPT_LOOKBACK_MS = CASE_SCRIPT_LOOKBACK_DAYS * DAY;
