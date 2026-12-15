@@ -9,7 +9,7 @@ import {
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { APP_VERSION, type AppContext, RunConflictError } from './composition.js';
+import { type AppContext, RunConflictError } from './composition.js';
 import { buildExportEnvelope } from './export-builder.js';
 
 const VideoParams = z.object({ videoId: z.string().min(1) });
@@ -299,16 +299,14 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
 
   // ---------------------------------------------------------------- sağlık
 
-  r.get('/api/health', async () => ({
-    ok: true,
-    dbOk: true,
-    sessionReady: true,
-    enginePhase: ctx.phase,
-    activeRunId: ctx.activeRunId,
-    version: APP_VERSION,
-    governor: ctx.governorStats,
-    resumable: ctx.storage.runs.findResumable()?.runId ?? null,
-  }));
+  r.get('/api/health', async (_request, reply) => {
+    try {
+      return await ctx.healthStatus();
+    } catch (error) {
+      reply.log.error({ err: error }, 'health probe failed');
+      return reply.code(503).send({ ok: false, readyForRun: false });
+    }
+  });
 
   /** Varsayılan yapılandırma — arayüz formunu doldurmak için. */
   r.get('/api/config/defaults', async () => CHANNEL_RADAR_DEFAULT_CONFIG);

@@ -253,9 +253,11 @@ export class CrawlerEngine {
     this.emit({ type: 'run_started', runId, config });
     this.transition({ phase: 'seeding', attempt: 0 });
     if (this.frontier.size > 0) this.transition({ phase: 'crawling' });
+    await this.persistCheckpoint();
     await this.resumePersistedCooldown();
 
     const reason = await this.runLoop();
+    await this.persistCheckpoint();
     this.emit({ type: 'run_finished', runId, reason, stats: this.statsSnapshot() });
     return reason;
   }
@@ -350,8 +352,12 @@ export class CrawlerEngine {
       }
 
       try {
-        if (this.frontier.size === 0 || this.shouldRefreshSeed()) await this.seed();
-        else await this.expandNext();
+        if (this.frontier.size === 0 || this.shouldRefreshSeed()) {
+          await this.seed();
+          await this.persistCheckpoint();
+        } else {
+          await this.expandNext();
+        }
         this.consecutiveLoopErrors = 0;
       } catch (error) {
         await this.handleLoopError(error);
@@ -1584,6 +1590,10 @@ export class CrawlerEngine {
     const every = this.deps.snapshotEveryNExpansions ?? 25;
     this.expansionsSinceSnapshot += 1;
     if (this.expansionsSinceSnapshot < every) return;
+    await this.persistCheckpoint();
+  }
+
+  private async persistCheckpoint(): Promise<void> {
     this.expansionsSinceSnapshot = 0;
     const snapshot = this.snapshot();
     if (snapshot !== null) await this.deps.persistSnapshot?.(snapshot);

@@ -64,6 +64,10 @@ interface Health {
   ok: boolean;
   enginePhase: string;
   activeRunId: string | null;
+  resumable: string | null;
+  latestRunStatus: string | null;
+  cooldownUntil: number | null;
+  readyForRun: boolean;
   governor: { lastHourTotal: number; lastHourClassB: number; tokens: number };
 }
 
@@ -80,7 +84,18 @@ function log(message: string): void {
 async function health(): Promise<Health> {
   const response = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(10_000) });
   if (!response.ok) throw new Error(`sağlık isteği ${response.status}`);
-  return (await response.json()) as Health;
+  const state = (await response.json()) as Health;
+  if (state.ok !== true) throw new Error('Sunucu sağlıklı değil');
+  return state;
+}
+
+async function resumeInterrupted(runId: string): Promise<void> {
+  const response = await fetch(`${BASE}/api/runs/${encodeURIComponent(runId)}/resume`, {
+    method: 'POST',
+    headers: { 'x-hype-local-command': '1' },
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) throw new Error(`Tarama devam edemedi: ${response.status}`);
 }
 
 async function startRun(): Promise<string> {
@@ -222,6 +237,16 @@ for (;;) {
       lastAuditedRunId = lastRunId;
     }
 
+    if (!state.readyForRun || state.cooldownUntil !== null) {
+      await sleep(POLL_SEC * 1000);
+      continue;
+    }
+    if (state.latestRunStatus === 'failed') {
+      log('Son tarama hata ile bitti; otomatik yeni tarama durduruldu. Elle kontrol gerekli.');
+      await sleep(300_000);
+      continue;
+    }
+
     // Bakım MOLA ANINDA: tarama sürerken yazmak kilitlenme riski.
     if (COMPACT_EVERY_RUNS > 0 && started > lastCompactedAt && started % COMPACT_EVERY_RUNS === 0) {
       compact();
@@ -236,11 +261,20 @@ for (;;) {
     // The idle state observed before a long pause can be stale.
     const ready = await health();
     if (
-      ready.activeRunId !== null ||
-      ready.enginePhase === 'cooldown' ||
-      ready.enginePhase === 'stopping'
+      !ready.readyForRun ||
+      ready.cooldownUntil !== null ||
+      ready.latestRunStatus === 'failed'
     ) {
       backoffSec = BACKOFF_START_SEC;
+      continue;
+    }
+
+    if (ready.resumable && process.env.HYPE_AUTO_RESUME !== '0') {
+      await resumeInterrupted(ready.resumable);
+      backoffSec = BACKOFF_START_SEC;
+      lastRunId = ready.resumable;
+      log(`kesilen tarama devam ettirildi: ${lastRunId}`);
+      await sleep(POLL_SEC * 1000);
       continue;
     }
 

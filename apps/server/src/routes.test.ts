@@ -425,3 +425,31 @@ describe('local API access', () => {
     expect(allowed.statusCode).toBe(409);
   });
 });
+
+describe('durable readiness', () => {
+  it('reports a persisted cooldown rather than readiness', async () => {
+    const until = Date.now() + 60_000;
+    await ctx.storage.kv.set(
+      'cooldown_until',
+      JSON.stringify({ until, level: 1, cause: 'login_required' }),
+    );
+    const res = await app.inject({ method: 'GET', url: '/api/health' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ dbOk: true, readyForRun: false, cooldownUntil: until });
+  });
+
+  it('fails closed when the persisted cooldown is corrupt', async () => {
+    await ctx.storage.kv.set('cooldown_until', 'broken');
+    const res = await app.inject({ method: 'GET', url: '/api/health' });
+    expect(res.statusCode).toBe(503);
+    expect(res.json().readyForRun).toBe(false);
+  });
+
+  it('does not advertise an interrupted run without a checkpoint', async () => {
+    const config = (await app.inject({ method: 'GET', url: '/api/config/defaults' })).json();
+    ctx.storage.runs.create('without-checkpoint', config, null);
+    ctx.storage.runs.setStatus('without-checkpoint', 'interrupted');
+    const res = await app.inject({ method: 'GET', url: '/api/health' });
+    expect(res.json().resumable).toBeNull();
+  });
+});

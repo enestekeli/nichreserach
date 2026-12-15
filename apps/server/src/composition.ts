@@ -180,6 +180,24 @@ export class AppContext {
     return this.adapter.governor.stats;
   }
 
+  async healthStatus() {
+    this.storage.handle.raw.prepare('select 1').get();
+    const cooldown = await readPersistedCooldown(this.storage.kv);
+    const cooldownUntil = Math.max(this.cooldownUntil ?? 0, cooldown?.until ?? 0);
+    return {
+      ok: true,
+      dbOk: true,
+      enginePhase: this.phase,
+      activeRunId: this.activeRunId,
+      version: APP_VERSION,
+      governor: this.governorStats,
+      resumable: this.storage.runs.findResumeCandidate(),
+      latestRunStatus: this.storage.runs.latestStatus(),
+      cooldownUntil: cooldownUntil > systemClock.now() ? cooldownUntil : null,
+      readyForRun: !this.isBusy && this.running === null && cooldownUntil <= systemClock.now(),
+    };
+  }
+
   startRun(config: CrawlConfig, presetId: number | null): string {
     if (this.isBusy || this.running !== null) throw new RunConflictError();
     this.trackingWorker.interrupt();
@@ -197,7 +215,7 @@ export class AppContext {
   resumeRun(runId: string): boolean {
     if (this.isBusy || this.running !== null) throw new RunConflictError();
     this.trackingWorker.interrupt();
-    const snapshot = this.storage.runs.loadSnapshot(runId);
+    const snapshot = this.storage.runs.loadInterruptedSnapshot(runId);
     if (snapshot === null) return false;
     this.activeRun = runId;
     this.storage.runs.setStatus(runId, 'running');

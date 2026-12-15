@@ -6,7 +6,7 @@ import {
   FunnelStatsSchema,
   type RunDetail,
 } from '@hype/shared';
-import { desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { runs } from '../schema.js';
 
@@ -75,6 +75,44 @@ export class SqliteRunRepo {
     } catch {
       return null;
     }
+  }
+
+  loadInterruptedSnapshot(runId: string): EngineSnapshot | null {
+    const row = this.db.select().from(runs).where(eq(runs.runId, runId)).get();
+    if (row?.status !== 'interrupted') return null;
+    const snapshot = this.loadSnapshot(runId);
+    if (
+      !snapshot ||
+      snapshot.runId !== runId ||
+      !CrawlConfigSchema.safeParse(snapshot.config).success ||
+      !Array.isArray(snapshot.frontier) ||
+      !Array.isArray(snapshot.sessionSeen) ||
+      !snapshot.budgets
+    ) {
+      return null;
+    }
+    return snapshot;
+  }
+
+  findResumeCandidate(): string | null {
+    const rows = this.db
+      .select({ runId: runs.runId })
+      .from(runs)
+      .where(and(eq(runs.status, 'interrupted'), isNotNull(runs.frontierSnapshotJson)))
+      .orderBy(desc(runs.startedAt))
+      .limit(20)
+      .all();
+    return rows.find((row) => this.loadInterruptedSnapshot(row.runId) !== null)?.runId ?? null;
+  }
+
+  latestStatus(): RunStatus | null {
+    const row = this.db
+      .select({ status: runs.status })
+      .from(runs)
+      .orderBy(desc(runs.startedAt))
+      .limit(1)
+      .get();
+    return (row?.status as RunStatus | undefined) ?? null;
   }
 
   finish(runId: string, status: RunStatus, stopReason: string, stats: FunnelStats | null): void {
