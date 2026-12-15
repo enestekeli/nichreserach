@@ -89,12 +89,7 @@ try {
     }
   }
   const report = buildCaseScriptReport(plan, records, now);
-  const comparison = compareCaseHooks(
-    plan.videos,
-    controls.videos,
-    parsed.events,
-    records,
-  );
+  const comparison = compareCaseHooks(plan.videos, controls.videos, parsed.events, records);
   const comparisonReport = {
     schema: 'hype-radar.case-hook-comparison.v1',
     createdAt: new Date(now).toISOString(),
