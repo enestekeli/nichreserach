@@ -456,3 +456,17 @@ videos are included. The seed is not a representative sample or a benchmark.
 The December 14 BuildTuber update reports about 483 public creator cases,
 but does not supply a complete row-level dataset in the article. Do not
 import that aggregate as individual cases or calculate a platform risk rate.
+
+## Additional public case research (2026-12-15)
+
+The Nexus Short Films channel identity was corroborated from its public
+YouTube profile and the creator's November 16 suspension account. This
+is a public-profile match, not independent authentication of the YPP
+decision or proof of ownership. The new identity evidence seed records
+the source and channel URLs. Four more named cases were added from
+indexed YouTube Help community posts; the original forum bodies were
+not accessible during review, so these remain creator-reported records
+with unresolved channel IDs. Onca and MONUMENTAL remain leads because
+exact suspension dates were not established. The possible Science
+Documents Mysteries profile is not automatically assigned to its case.
+No creator claims are interpreted as verified platform decisions.

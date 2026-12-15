@@ -37,7 +37,9 @@ const parsed = parseCaseEvents(
 );
 const plan = planCaseScripts(
   readArray(
-    existsSync(manifest) ? manifest : resolve(root, 'apps/server/data/case-script-videos.seed.json'),
+    existsSync(manifest)
+      ? manifest
+      : resolve(root, 'apps/server/data/case-script-videos.seed.json'),
   ),
   parsed.events,
   now,
