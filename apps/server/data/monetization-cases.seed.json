@@ -1,0 +1,68 @@
+[
+  {
+    "caseId": "ewu-2026-10",
+    "channelName": "Explore With Us (EWU)",
+    "channelId": null,
+    "niche": "true_crime",
+    "event": "suspended",
+    "eventDate": "2026-10-29",
+    "sourceType": "secondary_report",
+    "sourceUrl": "https://www.creatorhandbook.net/true-crime-channel-ewu-regains-youtube-monetization-in-2-days/",
+    "reason": "repetitive"
+  },
+  {
+    "caseId": "ewu-2026-10",
+    "channelName": "Explore With Us (EWU)",
+    "channelId": null,
+    "niche": "true_crime",
+    "event": "restored",
+    "eventDate": "2026-10-31",
+    "sourceType": "secondary_report",
+    "sourceUrl": "https://www.creatorhandbook.net/true-crime-channel-ewu-regains-youtube-monetization-in-2-days/",
+    "reason": "unknown"
+  },
+  {
+    "caseId": "trek-world-2026-12",
+    "channelName": "Trek World",
+    "channelId": null,
+    "niche": "science_fiction_fandom",
+    "event": "appeal_rejected",
+    "eventDate": "2026-12-04",
+    "sourceType": "secondary_report",
+    "sourceUrl": "https://buildtuber.com/blog/youtube-demonetization-study-265-channels",
+    "reason": "repetitive"
+  },
+  {
+    "caseId": "trek-world-2026-12",
+    "channelName": "Trek World",
+    "channelId": null,
+    "niche": "science_fiction_fandom",
+    "event": "restored",
+    "eventDate": "2026-12-08",
+    "sourceType": "secondary_report",
+    "sourceUrl": "https://buildtuber.com/blog/youtube-demonetization-study-265-channels",
+    "reason": "unknown"
+  },
+  {
+    "caseId": "kadflix-2026-11",
+    "channelName": "KADFLIX",
+    "channelId": null,
+    "niche": "unknown",
+    "event": "suspended",
+    "eventDate": "2026-11-20",
+    "sourceType": "secondary_report",
+    "sourceUrl": "https://buildtuber.com/blog/youtube-demonetization-study-265-channels",
+    "reason": "unknown"
+  },
+  {
+    "caseId": "kadflix-2026-11",
+    "channelName": "KADFLIX",
+    "channelId": null,
+    "niche": "unknown",
+    "event": "restored",
+    "eventDate": "2026-11-23",
+    "sourceType": "secondary_report",
+    "sourceUrl": "https://buildtuber.com/blog/youtube-demonetization-study-265-channels",
+    "reason": "unknown"
+  }
+]
