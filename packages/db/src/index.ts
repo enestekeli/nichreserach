@@ -23,6 +23,7 @@ export * from './repos/runs.js';
 export * from './repos/seen.js';
 export * from './repos/tracking-queue.js';
 export * from './repos/videos.js';
+export * from './research-backup.js';
 export * from './research-gate.js';
 export * from './research-queue.js';
 export * from './schema.js';

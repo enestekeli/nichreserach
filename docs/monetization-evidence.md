@@ -601,3 +601,28 @@ reopens the cache and checks the second extraction is a hit. It logs
 cold and warm elapsed time, without asserting a hardware-dependent
 speedup. CI installs FFmpeg if missing and runs this check. This does
 not measure production video throughput or Ollama GPU performance.
+
+## Queue dashboard, backups and Windows verification
+
+The Monetizasyon panel can enqueue the offline pipeline or an allowlisted
+stage, cancel pending jobs and retry failed jobs. It polls status every
+five seconds. Start the worker explicitly with pnpm monetization:queue watch.
+The local API does not expose claim tokens or recovery commands.
+
+Use pnpm monetization:backup create to create a checksum-verified backup
+under exports/monetization-backups. It covers allowlisted JSON manifests,
+reports and the transcript database using SQLite's online backup API.
+Raw video files, image files, caches, live gate/queue state and the main
+radar database are excluded. Stop other writers before a backup for
+cross-file consistency. Backups can contain authorized private captions;
+keep them local and protect them. No automatic deletion.
+Use pnpm monetization:backup verify <backup> to check the manifest,
+checksums and database integrity. Restore with
+pnpm monetization:backup restore <backup> <new-dir>; the destination
+must not exist. The command returns isolated exports and transcript
+paths suitable for HYPE_RESEARCH_EXPORTS_DIR and
+HYPE_RESEARCH_TRANSCRIPTS_DB. It never overwrites production data.
+The current backup is bounded to 512 MiB per file, not intended for
+large media archives. Windows CI runs install, lint, types, unit tests,
+offline integration and web build on the monetization branch; no
+Windows GPU or FFmpeg verification is claimed.

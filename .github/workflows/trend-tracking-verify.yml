@@ -53,3 +53,26 @@ jobs:
       - name: Real FFmpeg extraction smoke
         if: ${{ !cancelled() }}
         run: pnpm monetization:ffmpeg-smoke
+  verify-windows:
+    if: github.head_ref == 'feature/monetization-evidence' || github.ref_name == 'feature/monetization-evidence'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '11.20.0'
+          run_install: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - if: ${{ !cancelled() }}
+        run: pnpm typecheck
+      - if: ${{ !cancelled() }}
+        run: pnpm test
+      - if: ${{ !cancelled() }}
+        run: pnpm monetization:smoke
+      - if: ${{ !cancelled() }}
+        run: pnpm --filter @hype/web build

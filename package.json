@@ -37,6 +37,7 @@
     "monetization:ffmpeg-smoke": "tsx apps/server/tools/monetization-ffmpeg-smoke.mts",
     "monetization:queue": "tsx apps/server/tools/monetization-queue.mts",
     "monetization:gate": "tsx apps/server/tools/monetization-gate.mts",
+    "monetization:backup": "tsx apps/server/tools/monetization-backup.mts",
     "script:transcripts": "tsx apps/server/tools/transcripts.mts",
     "script:sample": "tsx apps/server/tools/script-sample.mts",
     "script:export": "tsx apps/server/tools/script-export.mts",
