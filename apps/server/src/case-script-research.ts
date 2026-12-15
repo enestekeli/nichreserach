@@ -168,6 +168,7 @@ const hookPatterns: Record<string, readonly HookPattern[]> = {
 /** Literal phrase hints only: absence is not evidence of originality or compliance. */
 export function hookPhraseHints(text: string, language: string) {
   const base = language.toLowerCase().split('-')[0] ?? '';
+  if (!Object.hasOwn(hookPatterns, base)) return null;
   const patterns = hookPatterns[base];
   if (!patterns) return null;
   return patterns.map(({ kind, pattern }) => ({
@@ -262,4 +263,3 @@ export function buildCaseScriptReport(
     ],
   };
 }
-
