@@ -32,4 +32,6 @@ try {
 } finally {
   rmSync(temporary, { force: true });
 }
-console.log(JSON.stringify({ draftId: report.draftId, findings: report.findings, output }, null, 2));
+console.log(
+  JSON.stringify({ draftId: report.draftId, findings: report.findings, output }, null, 2),
+);
