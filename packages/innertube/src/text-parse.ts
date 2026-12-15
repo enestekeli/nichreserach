@@ -46,14 +46,16 @@ const AGE_UNIT_DAYS: Record<string, number> = {
 /** "1.2M views" → 1200000 · "1,234 views" → 1234 · "No views" → 0 · çöp → null */
 export function parseCompactNumber(text: string | null | undefined): number | null {
   if (typeof text !== 'string') return null;
-  const normalized = text.trim().toLowerCase().replace(/[\u00a0\u202f]/g, ' ');
+  const normalized = text
+    .trim()
+    .toLowerCase()
+    .replace(/[\u00a0\u202f]/g, ' ');
   if (/^no (?:views?|subscribers?)$/.test(normalized)) return 0;
 
   // Remove only an explicit, known count label, never arbitrary surrounding text.
   const count = normalized.replace(/\s+(?:views?|subscribers?|likes?|videos?)$/, '');
-  const compact = /^(\d+(?:[.,]\d+)?)\s*(k|thousand|mil|bin|m|million|mn|milyon|b|billion|万)$/.exec(
-    count,
-  );
+  const compact =
+    /^(\d+(?:[.,]\d+)?)\s*(k|thousand|mil|bin|m|million|mn|milyon|b|billion|万)$/.exec(count);
   if (compact) {
     const amount = compact[1] ?? '';
     // A comma followed by three digits is ambiguous with grouping. Fail closed.

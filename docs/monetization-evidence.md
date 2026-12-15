@@ -715,3 +715,14 @@ Other audit findings (frontier/seed retry, persisted cooldown, local API
 origin checks, maintenance isolation, dependency audit and lease
 recovery) remain open. Do not increase request budgets or start live
 collection before the critical fixes are verified.
+
+Audit follow-up R2/R3: keep a frontier node until its watch-next fetch
+succeeds (except definitive not-found), mark a search query consumed
+only after a successful fetch, count those attempts before fetching,
+and stop explicitly after five consecutive non-throttle failures with
+bounded backoff. A shared persisted cooldown reader is used by crawler
+and tracking; malformed records fail closed. The fetch adapter imposes
+a 30-second deadline after governor admission and preserves cancellation.
+These changes do not yet provide per-card checkpoints, atomic event
+persistence, complete request accounting or tracking-specific throttle
+handling. No live requests or rate increases are part of this batch.

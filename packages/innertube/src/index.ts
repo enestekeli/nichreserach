@@ -80,13 +80,11 @@ export function createInnertubeAdapter(options: AdapterOptions): Adapter {
     headers.set('Cookie', regionHolder.cookie());
 
     // Uçuştaki istek de iptalle kesilsin; kütüphanenin kendi sinyali varsa ikisi birden.
-    const combined =
-      signal === undefined
-        ? init?.signal
-        : init?.signal == null
-          ? signal
-          : AbortSignal.any([init.signal, signal]);
-    return base(input, { ...init, headers, ...(combined == null ? {} : { signal: combined }) });
+    const signals = [AbortSignal.timeout(30_000)];
+    if (signal) signals.push(signal);
+    if (init?.signal) signals.push(init.signal);
+    if (input instanceof Request) signals.push(input.signal);
+    return base(input, { ...init, headers, signal: AbortSignal.any(signals) });
   };
 
   const session = new InnertubeSession({

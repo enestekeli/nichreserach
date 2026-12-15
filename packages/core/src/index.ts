@@ -5,6 +5,7 @@ export * from './engine/policy.js';
 export * from './engine/state.js';
 export * from './engine/stats.js';
 export * from './events/bus.js';
+export * from './health/persisted-cooldown.js';
 export * from './health/throttle-detector.js';
 export * from './pipeline/country.js';
 export * from './pipeline/format-signals.js';

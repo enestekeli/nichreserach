@@ -1,4 +1,11 @@
-import { CrawlerEngine, systemClock, systemRng, systemSleeper, TypedEventBus } from '@hype/core';
+import {
+  CrawlerEngine,
+  readPersistedCooldown,
+  systemClock,
+  systemRng,
+  systemSleeper,
+  TypedEventBus,
+} from '@hype/core';
 import {
   createPersistenceSubscriber,
   createSnapshotPersister,
@@ -139,11 +146,11 @@ export class AppContext {
       now: () => systemClock.now(),
       autoEnroll: process.env.HYPE_TRACKING_AUTO_ENROLL === '1',
       canRun: async () => {
-        const cooldown = Number((await this.storage.kv.get('cooldown_until')) ?? 0);
+        const cooldown = await readPersistedCooldown(this.storage.kv);
         return (
           !this.isBusy &&
           this.running === null &&
-          cooldown <= systemClock.now() &&
+          (cooldown?.until ?? 0) <= systemClock.now() &&
           this.adapter.governor.stats.lastHourTotal + 2 <= envInt('HYPE_HOURLY_CAP', 700) &&
           this.adapter.governor.stats.lastHourClassB + 2 <= envInt('HYPE_HOURLY_CLASS_B_CAP', 200)
         );

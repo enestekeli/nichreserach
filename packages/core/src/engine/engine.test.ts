@@ -3,6 +3,7 @@ import { type CrawlConfig, DEFAULT_CRAWL_CONFIG, type DomainEvent, type Match } 
 import { describe, expect, it } from 'vitest';
 import { TypedEventBus } from '../events/bus.js';
 import { seededRng } from '../ports/rng.js';
+import { GatewayError } from '../ports/youtube.js';
 import { makeCard, makeSnapshot, makeUploads } from '../testing/factories.js';
 import {
   FakeClock,
@@ -205,6 +206,43 @@ describe('CrawlerEngine — tam tarama', () => {
 });
 
 describe('CrawlerEngine — kısıtlama ve toparlanma', () => {
+  it('preserves the frontier node after a temporary fetch failure', async () => {
+    const h = harness(baseScenario());
+    const original = h.gateway.fetchWatchNext.bind(h.gateway);
+    let failedId: string | null = null;
+    h.gateway.fetchWatchNext = async (id) => {
+      if (failedId === null) {
+        failedId = id;
+        throw new GatewayError('network', 'temporary failure', true);
+      }
+      return original(id);
+    };
+    await h.engine.start('run1', config());
+    expect(failedId).not.toBeNull();
+    expect(h.events.some((e) => e.type === 'node_expanded' && e.videoId === failedId)).toBe(true);
+  });
+
+  it('backs off and stops explicitly after five consecutive network failures', async () => {
+    const h = harness(baseScenario());
+    const start = h.clock.now();
+    h.gateway.fetchHomeFeed = async () => {
+      throw new GatewayError('network', 'offline', true);
+    };
+    expect(await h.engine.start('run1', config())).toBe('fatal_error');
+    expect(h.clock.now() - start).toBe(30_000);
+    expect(h.events.some((e) => e.type === 'engine_error' && e.fatal)).toBe(true);
+  });
+
+  it('leaves a failed search query unconsumed', async () => {
+    const h = harness(baseScenario());
+    h.gateway.fetchSearchFeed = async () => {
+      h.engine.stop();
+      throw new GatewayError('network', 'offline', true);
+    };
+    await h.engine.start('run1', config({ mode: 'channel', seedQueries: ['q1'] }));
+    expect(h.engine.snapshot()?.seededQueries).toEqual([]);
+  });
+
   it('üst üste boş öneri rafı molaya çevrilir, sonra tarama devam eder', async () => {
     const h = harness(baseScenario({ emptyWatchNextCount: 3 }));
     const reason = await h.engine.start('run1', config());

@@ -9,10 +9,10 @@ import type {
   RawVideoCard,
   SkipReason,
   StopReason,
-  ThrottleCause,
 } from '@hype/shared';
-import { OWN_CHANNEL_IDS, ThrottleCauseSchema } from '@hype/shared';
+import { OWN_CHANNEL_IDS } from '@hype/shared';
 import type { TypedEventBus } from '../events/bus.js';
+import { readPersistedCooldown } from '../health/persisted-cooldown.js';
 import { ThrottleDetector, type ThrottleTrip } from '../health/throttle-detector.js';
 import { checkCountry, countryFilterActive, isCountryExcluded } from '../pipeline/country.js';
 import { discoveryFormatPriority, summarizeFormat } from '../pipeline/format-signals.js';
@@ -171,6 +171,7 @@ export class CrawlerEngine {
   private currentSeedId: string | null = null;
   private currentDepth = 0;
   private seedAttempts = 0;
+  private consecutiveLoopErrors = 0;
   private homeFeedExhausted = false;
   private seedScans = new Map<string, number>();
   private queryWork = new Map<string, { searches: number; budgetRequests: number }>();
@@ -245,6 +246,7 @@ export class CrawlerEngine {
     this.pauseRequested = false;
     this.stopRequested = null;
     this.seedAttempts = 0;
+    this.consecutiveLoopErrors = 0;
     this.expansionsSinceSnapshot = 0;
     this.suspendedCooldown = null;
 
@@ -350,8 +352,9 @@ export class CrawlerEngine {
       try {
         if (this.frontier.size === 0 || this.shouldRefreshSeed()) await this.seed();
         else await this.expandNext();
+        this.consecutiveLoopErrors = 0;
       } catch (error) {
-        this.handleLoopError(error);
+        await this.handleLoopError(error);
       }
 
       this.emit({ type: 'stats_tick', stats: this.statsSnapshot() });
@@ -360,12 +363,28 @@ export class CrawlerEngine {
     return this.finish();
   }
 
-  private handleLoopError(error: unknown): void {
+  private async handleLoopError(error: unknown): Promise<void> {
+    if (this.stopRequested !== null) return;
     if (isGatewayError(error)) {
       if (error.kind === 'login_required') this.stats?.recordThrottleSignal('login_required');
       if (error.kind === 'throttled_soft') this.stats?.recordThrottleSignal('http429');
       const trip = this.detector.recordError(error.kind);
-      if (trip !== null) this.enterCooldown(trip);
+      if (trip !== null) {
+        await this.enterCooldown(trip);
+        this.consecutiveLoopErrors = 0;
+        return;
+      }
+      if (error.kind === 'not_found') return;
+      this.consecutiveLoopErrors += 1;
+      if (this.consecutiveLoopErrors >= 5) {
+        this.emit({ type: 'engine_error', message: 'Repeated gateway failures', fatal: true });
+        this.stopRequested = 'fatal_error';
+        return;
+      }
+      await this.deps.sleeper.sleep(
+        Math.min(60_000, 2000 * 2 ** (this.consecutiveLoopErrors - 1)),
+        this.abort.signal,
+      );
       return;
     }
     // Ağ dışı bir hata programlama hatasıdır: sessizce yutmak, saatlerce boş
@@ -431,7 +450,7 @@ export class CrawlerEngine {
     );
   }
 
-  private enterCooldown(trip: ThrottleTrip): void {
+  private async enterCooldown(trip: ThrottleTrip): Promise<void> {
     const prior: ResumablePhase = this.state.phase === 'crawling' ? 'crawling' : 'seeding';
     const until = this.deps.clock.now() + trip.cooldownMs;
     this.emit({ type: 'cooldown_started', until, cause: trip.cause, level: trip.level });
@@ -443,26 +462,16 @@ export class CrawlerEngine {
      * tarama açıyordu.
      */
     const record = JSON.stringify({ until, level: trip.level, cause: trip.cause });
-    void this.deps.kv?.set(KV_COOLDOWN_UNTIL, record).catch(() => undefined);
+    await this.deps.kv?.set(KV_COOLDOWN_UNTIL, record);
   }
 
   /** Önceki süreçten kalan, süresi dolmamış molayı sürdürür. */
   private async resumePersistedCooldown(): Promise<void> {
     const kv = this.deps.kv;
     if (kv === undefined) return;
-    let parsed: { until?: unknown; level?: unknown; cause?: unknown };
-    try {
-      const raw = await kv.get(KV_COOLDOWN_UNTIL);
-      if (raw === null) return;
-      parsed = JSON.parse(raw) as typeof parsed;
-    } catch {
-      return;
-    }
-    const until = typeof parsed.until === 'number' ? parsed.until : null;
-    const level = typeof parsed.level === 'number' ? parsed.level : 1;
-    if (until === null || until <= this.deps.clock.now()) return;
-
-    const cause = parseThrottleCause(parsed.cause);
+    const record = await readPersistedCooldown(kv);
+    if (record === null || record.until <= this.deps.clock.now()) return;
+    const { until, level, cause } = record;
     this.detector.restoreLevel(level);
     const prior: ResumablePhase = this.state.phase === 'crawling' ? 'crawling' : 'seeding';
     this.emit({ type: 'cooldown_started', until, cause, level });
@@ -580,7 +589,7 @@ export class CrawlerEngine {
       this.stats?.recordThrottleSignal('empty_feed');
       const trip = this.detector.recordEmptyFeed();
       if (trip !== null) {
-        this.enterCooldown(trip);
+        await this.enterCooldown(trip);
         return;
       }
       if (this.seedAttempts >= MAX_SEED_ATTEMPTS) {
@@ -705,8 +714,8 @@ export class CrawlerEngine {
     if (config.mode === 'channel') this.homeFeedExhausted = true;
 
     if (!this.homeFeedExhausted) {
-      const home = await this.deps.gateway.fetchHomeFeed(this.abort.signal);
       this.budgets?.recordClassA();
+      const home = await this.deps.gateway.fetchHomeFeed(this.abort.signal);
       if (home.some((card) => card.kind === 'video')) return { cards: home, query: null };
 
       this.homeFeedExhausted = true;
@@ -719,9 +728,9 @@ export class CrawlerEngine {
 
     const query = this.nextSeedQuery(config.seedQueries);
     if (query === null) return { cards: [], query: null };
-    this.seededQueries.add(query);
-    const results = await this.deps.gateway.fetchSearchFeed(query, this.abort.signal);
     this.budgets?.recordClassA(config.discoveryProfile ? 2 : 1);
+    const results = await this.deps.gateway.fetchSearchFeed(query, this.abort.signal);
+    this.seededQueries.add(query);
     return { cards: results, query };
   }
 
@@ -756,22 +765,30 @@ export class CrawlerEngine {
 
   private async expandNode(node: NonNullable<ReturnType<typeof pickNext>>): Promise<void> {
     const config = this.requireConfig();
-    this.frontier.remove(node.videoId);
-    this.expansionsSinceSeed += 1;
 
     if (node.depth !== this.currentDepth) {
       this.currentDepth = node.depth;
       this.emit({ type: 'depth_changed', depth: node.depth, maxDepth: config.maxDepth });
     }
 
-    const page = await this.deps.gateway.fetchWatchNext(node.videoId, this.abort.signal);
     this.budgets?.recordClassB();
+    let page: Awaited<ReturnType<YouTubeGateway['fetchWatchNext']>>;
+    try {
+      page = await this.deps.gateway.fetchWatchNext(node.videoId, this.abort.signal);
+    } catch (error) {
+      if (isGatewayError(error) && error.kind === 'not_found') {
+        this.frontier.remove(node.videoId);
+      }
+      throw error;
+    }
+    this.frontier.remove(node.videoId);
+    this.expansionsSinceSeed += 1;
     this.stats?.recordExpansion();
 
     if (page.cards.length === 0) {
       this.stats?.recordThrottleSignal('empty_feed');
       const trip = this.detector.recordEmptyFeed();
-      if (trip !== null) this.enterCooldown(trip);
+      if (trip !== null) await this.enterCooldown(trip);
       return;
     }
     this.detector.recordSuccess();
@@ -1621,11 +1638,6 @@ export class CrawlerEngine {
       ...(next.phase === 'cooldown' ? { cooldownUntil: next.until } : {}),
     });
   }
-}
-
-function parseThrottleCause(value: unknown): ThrottleCause {
-  const parsed = ThrottleCauseSchema.safeParse(value);
-  return parsed.success ? parsed.data : 'login_required';
 }
 
 function isThrottleSignal(kind: string): boolean {
