@@ -252,3 +252,34 @@ the narrative and can miss shifted passages. A cosine value is descriptive,
 not a probability of copying, originality, demonetization, or policy
 compliance. Real-language benchmark and comparison cohorts are still
 needed. Synthetic vector tests do not establish model accuracy.
+
+## Matched hook comparisons (V7.5–V7.6)
+
+The existing monetization:scripts command now produces a second report,
+`exports/monetization/case-hook-comparison.json`. It compares pre-suspension
+videos to post-restoration videos from the same case, and to separate
+curated control channels. Controls are supplied in
+`exports/monetization/control-script-videos.json` as an array. Fields:
+channelId, videoId, language, niche, publishedDate, durationSec, authorized,
+sourceUrl, and activeEvidence (kind: owner_studio or platform_statement,
+observedDate, sourceUrl). Dates use YYYY-MM-DD. Evidence must be observed
+on or within 30 days after the control upload, and within 30 days of the
+case suspension. Curators must authenticate the source; these labels are
+not automated verification. Advertising and membership signals do not qualify.
+
+Matching uses exact caption language and niche, publication gap at most
+30 days, and duration ratio 0.8–1.25. The deterministic greedy matcher
+prefers closer dates and durations, never reuses a control video, and
+excludes known case channels from controls. Unmatched samples remain visible.
+The existing authorized caption queue can include matched controls.
+The same-case comparison also requires similar dates and durations, and
+excludes boundary-day and ambiguous episodes.
+
+Deltas are right minus left. Both captions must have early opening cues,
+at least two complete cues, and reach the relevant time window. Incomplete
+observations produce null rather than zero differences. This is a coarse
+coverage gate, not a complete transcript quality check. The report is
+descriptive, not a calibrated policy or retention score. Channel size,
+production quality and topic details remain potential confounders.
+No real control cohort is bundled; live data and independent verification
+are still required.
