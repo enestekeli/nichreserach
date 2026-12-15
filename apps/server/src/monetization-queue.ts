@@ -1,10 +1,16 @@
 import type { buildResearchPack } from './research-pack.js';
 
 type Channel = ReturnType<typeof buildResearchPack>['channels'][number];
-export type AuditCandidate = Pick<
-  Channel,
-  'id' | 'name' | 'ownChannel' | 'researchFit' | 'recent10MedianViews' | 'monetization'
->;
+export type AuditCandidate = Pick<Channel, 'id' | 'name' | 'ownChannel' | 'recent10MedianViews'> & {
+  researchFit: Pick<Channel['researchFit'], 'tier'>;
+  monetization: {
+    externalAudit: Pick<
+      NonNullable<Channel['monetization']['externalAudit']>,
+      'stale' | 'incomplete' | 'observedAt'
+    > | null;
+    titleRepetition: { reviewRequired: boolean };
+  };
+};
 
 const DAY = 86_400_000;
 const ID = /^UC[A-Za-z0-9_-]{22}$/;
