@@ -470,3 +470,34 @@ with unresolved channel IDs. Onca and MONUMENTAL remain leads because
 exact suspension dates were not established. The possible Science
 Documents Mysteries profile is not automatically assigned to its case.
 No creator claims are interpreted as verified platform decisions.
+
+## Local data workflow and dashboard
+
+For owned or licensed transcripts, place explicitly authorized timed caption
+records in exports/monetization/authorized-captions.json. Each row has
+videoId, language, authorized=true, observedAt (ISO timestamp), sourceUrl
+(HTTPS), and segments with startMs, endMs, text. It is never served through
+the dashboard. The matching case/control manifest must independently have
+authorized=true. Existing import tracks take precedence over the local
+caption queue. No caption records are bundled.
+
+Run pnpm monetization:scripts, then pnpm monetization:semantic for matching
+authorized case and control tracks. Run the visual and frame commands on
+authorized local media and pnpm monetization:media-review. The new
+Monetizasyon tab displays case counts, matching coverage and timestamped
+report availability, and allows downloading eight allowlisted report
+types. Reports are local snapshots, not live YPP status. No collection
+jobs run automatically from the tab.
+
+For visual benchmarks, add a human-reviewed pair manifest
+exports/monetization/media-benchmark-labels.json. Each entry has
+leftVideoId, rightVideoId, modality (thumbnail or frames), label
+(similar, different or uncertain), reviewedAt and evidenceUrl.
+pnpm monetization:benchmark computes confusion counts, precision, recall,
+false-positive/negative rates, missing labels and four thumbnail
+thresholds. It also measures ten warm report-aggregation iterations
+after one warm-up and file reading time on the actual local machine.
+This is not FFmpeg, network collection or GPU inference throughput.
+Do not treat synthetic tests as real-world accuracy. Hold out independent
+channels and manually reviewed pairs when choosing thresholds. No real
+benchmark labels or owner-confirmed active controls are bundled.

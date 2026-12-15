@@ -6,6 +6,7 @@ import {
   validatorCompiler,
 } from 'fastify-type-provider-zod';
 import { AppContext } from './composition.js';
+import { buildMonetizationDashboard, readMonetizationReport } from './monetization-dashboard.js';
 import { buildRadarDashboard } from './radar-dashboard.js';
 import { buildResearchPack } from './research-pack.js';
 import { registerRoutes } from './routes.js';
@@ -108,6 +109,22 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
       .header('Content-Disposition', 'attachment; filename="llm-arastirma.json"')
       .send(pack);
   });
+  app.get('/api/research/monetization', async (_request, reply) => {
+    return reply.header('Cache-Control', 'no-store').send(
+      buildMonetizationDashboard(options.exportsDir),
+    );
+  });
+  app.get<{ Params: { id: string } }>(
+    '/api/research/monetization/report/:id',
+    async (request, reply) => {
+      const report = readMonetizationReport(options.exportsDir, request.params.id, Date.now());
+      if (!report.data) return reply.code(404).send({ error: report.state });
+      return reply
+        .header('Cache-Control', 'no-store')
+        .header('Content-Disposition', 'attachment')
+        .send(report.data);
+    },
+  );
   registerWebSocket(app, ctx);
 
   app.addHook('onClose', async () => {
