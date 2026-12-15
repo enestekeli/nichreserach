@@ -9,6 +9,7 @@ import {
   RawVideoCardSchema,
 } from '@hype/shared';
 import { crossLanguageEvidence } from './cross-language-evidence.js';
+import { parseCaseEvents, summarizeCases } from './monetization-cases.js';
 import {
   MONETIZATION_POLICIES,
   type MonetizationObservation,
@@ -68,6 +69,26 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
 
 function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
   const now = Date.now();
+  const seedCases: unknown = JSON.parse(
+    readFileSync(new URL('../data/monetization-cases.seed.json', import.meta.url), 'utf8'),
+  );
+  let localCases: unknown = [];
+  let caseFileStatus = 'not_configured';
+  if (exportsDir) {
+    try {
+      localCases = JSON.parse(
+        readFileSync(resolve(exportsDir, 'monetization', 'cases.json'), 'utf8'),
+      );
+      caseFileStatus = 'loaded';
+    } catch (error) {
+      caseFileStatus =
+        (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable';
+    }
+  }
+  const seed = parseCaseEvents(seedCases, now);
+  const local = parseCaseEvents(localCases, now);
+  const combined = parseCaseEvents([...seed.events, ...local.events], now);
+  const caseSummary = summarizeCases(combined.events);
   let monetizationInput: unknown = [];
   let evidenceFileStatus = 'not_configured';
   if (exportsDir) {
@@ -440,6 +461,12 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
     },
     monetizationSummary: {
       policies: MONETIZATION_POLICIES,
+      historicalCases: {
+        ...caseSummary,
+        fileStatus: caseFileStatus,
+        invalidRows: seed.invalidRows + local.invalidRows + combined.invalidRows,
+        duplicateRows: seed.duplicateRows + local.duplicateRows + combined.duplicateRows,
+      },
       evidenceFileStatus,
       externalAudit: {
         fileStatus: unslopFileStatus,
