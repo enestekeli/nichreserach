@@ -39,7 +39,11 @@ const dropLanguages = (languageArg?.split('=')[1] ?? 'hi')
   .filter((code) => code.length > 0 && code !== 'none');
 const config = CHANNEL_RADAR_DEFAULT_CONFIG;
 
-const storage = createStorage({ path: DB_PATH, appVersion: 'prune-pool' });
+const storage = createStorage({
+  path: DB_PATH,
+  appVersion: 'prune-pool',
+  mode: dryRun ? 'readonly' : 'maintenance',
+});
 const rows = storage.handle.raw
   .prepare(
     `select video_id as videoId, title, channel_name as channelName

@@ -6,6 +6,7 @@ import {
   validatorCompiler,
 } from 'fastify-type-provider-zod';
 import { AppContext } from './composition.js';
+import { registerLocalAccessGuard } from './local-access.js';
 import { buildMonetizationDashboard, readMonetizationReport } from './monetization-dashboard.js';
 import { buildRadarDashboard } from './radar-dashboard.js';
 import { registerResearchJobs } from './research-job-routes.js';
@@ -30,6 +31,8 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
     logger: options.logger ?? true,
     disableRequestLogging: process.env.HYPE_HTTP_LOG !== '1',
   });
+
+  registerLocalAccessGuard(app);
 
   // Keep slow/error responses visible without logging every health poll twice.
   app.addHook('onResponse', async (request, reply) => {
@@ -93,7 +96,7 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
     return reply.code(500).send({ error: 'internal', message });
   });
 
-  await app.register(websocket);
+  await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
   registerRoutes(app, ctx);
   let dashboard: ReturnType<typeof buildRadarDashboard> | null = null;
   app.get('/api/radar/dashboard', async (_request, reply) => {

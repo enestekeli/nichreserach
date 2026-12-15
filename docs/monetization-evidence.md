@@ -726,3 +726,19 @@ a 30-second deadline after governor admission and preserves cancellation.
 These changes do not yet provide per-card checkpoints, atomic event
 persistence, complete request accounting or tracking-specific throttle
 handling. No live requests or rate increases are part of this batch.
+
+### Audit R4/R5: local access and maintenance isolation
+
+All HTTP requests and WebSocket upgrades now pass a loopback Host and
+local-origin allowlist. The panel and forever runner send
+X-Hype-Local-Command: 1 for mutations. Foreign origins are denied even
+with that header. This is a local-browser boundary, not authentication
+against other programs on the machine. The Vite port is fixed at 5179.
+WebSocket incoming payloads are capped at 64 KiB.
+Maintenance CLIs explicitly open existing data without startup recovery,
+migrations, or background maintenance. Dry-run paths use read-only
+SQLite. Compact refuses known active runs; the server must still be
+stopped before VACUUM. Startup migrations are serialized with an outer
+immediate transaction; WAL size limit is advisory, not a hard bound.
+Dependency advisories and independent concurrent process tests remain
+open. No live collection or database deletion was performed.

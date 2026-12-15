@@ -25,15 +25,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
    * ayrıştırmayı denemesine ve "Body cannot be empty" ile 500 dönmesine yol
    * açıyordu: Durdur düğmesi sessizce hiçbir şey yapmıyordu.
    */
-  const headers =
-    init?.body === undefined
-      ? init?.headers
-      : { 'content-type': 'application/json', ...init?.headers };
-
-  const response = await fetch(path, {
-    ...init,
-    ...(headers === undefined ? {} : { headers }),
-  });
+  const headers = new Headers(init?.headers);
+  if (init?.body !== undefined) headers.set('content-type', 'application/json');
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(init?.method?.toUpperCase() ?? 'GET')) {
+    headers.set('x-hype-local-command', '1');
+  }
+  const response = await fetch(path, { ...init, headers });
 
   if (!response.ok) {
     const problem = (await response.json().catch(() => ({

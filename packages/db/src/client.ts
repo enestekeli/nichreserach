@@ -27,13 +27,19 @@ export function openDatabase(path: string): DbHandle {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
 
   const raw = new Database(path);
+  raw.pragma('busy_timeout = 5000');
   raw.pragma('journal_mode = WAL');
   raw.pragma('synchronous = NORMAL');
   raw.pragma('foreign_keys = ON');
-  raw.pragma('busy_timeout = 5000');
+  raw.pragma('journal_size_limit = 67108864');
 
   const db = drizzle(raw, { schema });
-  migrate(db, { migrationsFolder: MIGRATIONS_DIR });
+  try {
+    raw.transaction(() => migrate(db, { migrationsFolder: MIGRATIONS_DIR })).immediate();
+  } catch (error) {
+    raw.close();
+    throw error;
+  }
 
   return {
     db,
@@ -53,5 +59,13 @@ export function openDatabase(path: string): DbHandle {
 export function openReadOnlyDatabase(path: string): DbHandle {
   const raw = new Database(path, { readonly: true, fileMustExist: true });
   raw.pragma('busy_timeout = 5000');
+  return { db: drizzle(raw, { schema }), raw, close: () => raw.close() };
+}
+
+/** Maintenance connection: never create a database, migrate, or truncate the WAL on close. */
+export function openExistingDatabase(path: string): DbHandle {
+  const raw = new Database(path, { fileMustExist: true });
+  raw.pragma('busy_timeout = 5000');
+  raw.pragma('foreign_keys = ON');
   return { db: drizzle(raw, { schema }), raw, close: () => raw.close() };
 }

@@ -1,4 +1,9 @@
-import { type DbHandle, openDatabase } from './client.js';
+import {
+  type DbHandle,
+  openDatabase,
+  openExistingDatabase,
+  openReadOnlyDatabase,
+} from './client.js';
 import { KV_MAINTENANCE_LAST_RUN, runMaintenance, shouldRunMaintenance } from './maintenance.js';
 import { SqliteChannelCacheRepo } from './repos/channels.js';
 import { SqliteExportRepo } from './repos/exports.js';
@@ -34,6 +39,7 @@ export interface StorageOptions {
   path: string;
   appVersion: string;
   now?: () => number;
+  mode?: 'startup' | 'maintenance' | 'readonly';
 }
 
 export interface Storage {
@@ -60,15 +66,23 @@ export interface Storage {
  */
 export function createStorage(options: StorageOptions): Storage {
   const now = options.now ?? (() => Date.now());
-  const handle = openDatabase(options.path);
+  const mode = options.mode ?? 'startup';
+  const handle =
+    mode === 'startup'
+      ? openDatabase(options.path)
+      : mode === 'readonly'
+        ? openReadOnlyDatabase(options.path)
+        : openExistingDatabase(options.path);
   const { db } = handle;
 
   const kv = new SqliteKvRepo(db, now);
   const runs = new SqliteRunRepo(db, now, options.appVersion);
   const presets = new SqlitePresetRepo(db, now);
 
-  presets.seedBuiltins();
-  runs.markInterrupted();
+  if (mode === 'startup') {
+    presets.seedBuiltins();
+    runs.markInterrupted();
+  }
 
   const storage: Storage = {
     handle,
@@ -96,9 +110,11 @@ export function createStorage(options: StorageOptions): Storage {
    * yutulmuyor, yazılıyor — sessiz kalırsa bir dahaki sefere kimse fark
    * etmez.
    */
-  void maybeMaintain(storage, now()).catch((error: unknown) => {
-    console.warn(`[db] bakım atlandı: ${error instanceof Error ? error.message : String(error)}`);
-  });
+  if (mode === 'startup') {
+    void maybeMaintain(storage, now()).catch((error: unknown) => {
+      console.warn(`[db] bakım atlandı: ${error instanceof Error ? error.message : String(error)}`);
+    });
+  }
   return storage;
 }
 

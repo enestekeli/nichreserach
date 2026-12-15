@@ -10,6 +10,7 @@ import type { AppContext } from './composition.js';
 let dir: string;
 let app: FastifyInstance;
 let ctx: AppContext;
+const commandHeaders = { 'x-hype-local-command': '1' };
 
 const match = (overrides: Partial<Match> = {}): Match => ({
   videoId: 'vid_hit',
@@ -105,6 +106,7 @@ describe('tarama başlatma doğrulaması', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/runs',
+      headers: commandHeaders,
       payload: { config: { minSubs: 90_000, maxSubs: 50_000 } },
     });
     expect(res.statusCode).toBe(400);
@@ -117,19 +119,20 @@ describe('tarama başlatma doğrulaması', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/runs',
+      headers: commandHeaders,
       payload: { config: { maxDepth: 99 } },
     });
     expect(res.statusCode).toBe(400);
   });
 
   it('çalışan tarama yokken durdurma isteği çakışma döner', async () => {
-    const res = await app.inject({ method: 'POST', url: '/api/runs/current/stop' });
+    const res = await app.inject({ method: 'POST', url: '/api/runs/current/stop', headers: commandHeaders });
     expect(res.statusCode).toBe(409);
     expect(res.json().error).toBe('no_active_run');
   });
 
   it('devam noktası olmayan tarama için 404', async () => {
-    const res = await app.inject({ method: 'POST', url: '/api/runs/olmayan/resume' });
+    const res = await app.inject({ method: 'POST', url: '/api/runs/olmayan/resume', headers: commandHeaders });
     expect(res.statusCode).toBe(404);
   });
 });
@@ -151,7 +154,7 @@ describe('havuz uç noktaları', () => {
   });
 
   it('çöpe atma videoyu listeden çıkarır ama kaydı korur', async () => {
-    const res = await app.inject({ method: 'POST', url: '/api/videos/vid_hit/discard' });
+    const res = await app.inject({ method: 'POST', url: '/api/videos/vid_hit/discard', headers: commandHeaders });
     expect(res.statusCode).toBe(200);
 
     const pooled = (await app.inject({ method: 'GET', url: '/api/videos' })).json();
@@ -161,19 +164,19 @@ describe('havuz uç noktaları', () => {
   });
 
   it('geri alma videoyu havuza döndürür', async () => {
-    await app.inject({ method: 'POST', url: '/api/videos/vid_hit/discard' });
-    await app.inject({ method: 'POST', url: '/api/videos/vid_hit/restore' });
+    await app.inject({ method: 'POST', url: '/api/videos/vid_hit/discard', headers: commandHeaders });
+    await app.inject({ method: 'POST', url: '/api/videos/vid_hit/restore', headers: commandHeaders });
     const pooled = (await app.inject({ method: 'GET', url: '/api/videos' })).json();
     expect(pooled.items.map((i: { videoId: string }) => i.videoId)).toContain('vid_hit');
   });
 
   it('olmayan video için 404', async () => {
-    const res = await app.inject({ method: 'POST', url: '/api/videos/yok/discard' });
+    const res = await app.inject({ method: 'POST', url: '/api/videos/yok/discard', headers: commandHeaders });
     expect(res.statusCode).toBe(404);
   });
 
   it('yeniden tohumlama kuyruğa alınır', async () => {
-    const res = await app.inject({ method: 'POST', url: '/api/videos/vid_hit/reseed' });
+    const res = await app.inject({ method: 'POST', url: '/api/videos/vid_hit/reseed', headers: commandHeaders });
     expect(res.statusCode).toBe(200);
     // Çalışan tarama yokken bile kabul edilir; sıradaki taramanın ilk tohumu olur.
     expect(res.json().queued).toBe(false);
@@ -187,7 +190,7 @@ describe('gövdesiz komut istekleri', () => {
    * Durdur/Duraklat/Çöpe at düğmeleri sessizce hiçbir şey yapmıyordu.
    * Bir komut asla content-type başlığı yüzünden kaybolmamalı.
    */
-  const JSON_HEADER = { 'content-type': 'application/json' };
+  const JSON_HEADER = { ...commandHeaders, 'content-type': 'application/json' };
 
   it('boş gövde + json başlığı 500 üretmez', async () => {
     ctx.storage.videos.saveMatch(match());
@@ -233,6 +236,7 @@ describe('export köprüsü', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/export',
+      headers: commandHeaders,
       payload: { videoIds: ['vid_hit'], enrich: false },
     });
     expect(res.statusCode).toBe(200);
@@ -252,6 +256,7 @@ describe('export köprüsü', () => {
     await app.inject({
       method: 'POST',
       url: '/api/export',
+      headers: commandHeaders,
       payload: { videoIds: ['vid_hit'], enrich: false },
     });
     expect(ctx.storage.exports.countForVideo('vid_hit')).toBe(1);
@@ -263,6 +268,7 @@ describe('export köprüsü', () => {
     await app.inject({
       method: 'POST',
       url: '/api/export',
+      headers: commandHeaders,
       payload: { videoIds: ['vid_hit'], enrich: false },
     });
     expect(ctx.storage.videos.getRow('vid_hit')?.status).toBe('discarded');
@@ -272,6 +278,7 @@ describe('export köprüsü', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/export',
+      headers: commandHeaders,
       payload: { videoIds: ['yok'], enrich: false },
     });
     expect(res.statusCode).toBe(404);
@@ -290,6 +297,7 @@ describe('presetler', () => {
     const created = await app.inject({
       method: 'POST',
       url: '/api/presets',
+      headers: commandHeaders,
       payload: { name: 'Türkçe belgesel', config: { ...config, seedQueries: ['belgesel'] } },
     });
     expect(created.statusCode).toBe(201);
@@ -298,6 +306,7 @@ describe('presetler', () => {
     const updated = await app.inject({
       method: 'PUT',
       url: `/api/presets/${id}`,
+      headers: commandHeaders,
       payload: { name: 'Kendi ayarım', config },
     });
     expect(updated.json().name).toBe('Kendi ayarım');
@@ -342,4 +351,42 @@ it('radar özeti ve V3 dışa aktarımı benzersiz kanalı korur', async () => {
   expect(pack.statusCode).toBe(200);
   expect(pack.json().schema).toBe('hype-radar.llm-research.v3');
   expect(pack.json().scope.includedChannels).toBe(1);
+});
+
+describe('local API access', () => {
+  it('rejects cross-origin mutation even with the command header', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/channels/UC_small/block',
+      headers: { ...commandHeaders, origin: 'https://evil.example' },
+    });
+    expect(res.statusCode).toBe(403);
+    expect(await ctx.storage.channels.get('UC_small')).toBeNull();
+  });
+
+  it('rejects rebinding hosts and untrusted read origins', async () => {
+    const host = await app.inject({
+      method: 'GET',
+      url: '/api/research/export',
+      headers: { host: 'evil.example:5178' },
+    });
+    expect(host.statusCode).toBe(403);
+    const origin = await app.inject({
+      method: 'GET',
+      url: '/api/health',
+      headers: { origin: 'http://localhost:9999' },
+    });
+    expect(origin.statusCode).toBe(403);
+  });
+
+  it('requires the command header but accepts the local Vite proxy origin', async () => {
+    const missing = await app.inject({ method: 'POST', url: '/api/runs/current/stop' });
+    expect(missing.statusCode).toBe(403);
+    const allowed = await app.inject({
+      method: 'POST',
+      url: '/api/runs/current/stop',
+      headers: { ...commandHeaders, host: '127.0.0.1:5179', origin: 'http://127.0.0.1:5179' },
+    });
+    expect(allowed.statusCode).toBe(409);
+  });
 });

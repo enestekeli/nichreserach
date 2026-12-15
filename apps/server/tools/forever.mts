@@ -19,7 +19,7 @@
  */
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openDatabase, openReadOnlyDatabase, pruneStaleSnapshots } from '@hype/db';
+import { openExistingDatabase, openReadOnlyDatabase, pruneStaleSnapshots } from '@hype/db';
 import { type CrawlConfig, CrawlConfigSchema } from '@hype/shared';
 import { chooseDiscoveryConfig } from './discovery-profile.mjs';
 
@@ -103,7 +103,7 @@ async function startRun(): Promise<string> {
   );
   const response = await fetch(`${BASE}/api/runs`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', 'x-hype-local-command': '1' },
     body: JSON.stringify({ config }),
     signal: AbortSignal.timeout(20_000),
   });
@@ -156,9 +156,9 @@ async function auditRun(runId: string): Promise<void> {
  * bağlantıda arka plan bakımı tetikliyordu.
  */
 function compact(): void {
-  let handle: ReturnType<typeof openDatabase> | null = null;
+  let handle: ReturnType<typeof openExistingDatabase> | null = null;
   try {
-    handle = openDatabase(DB_PATH);
+    handle = openExistingDatabase(DB_PATH);
     const cleared = pruneStaleSnapshots(handle.db, Date.now(), 6 * 3_600_000);
     log(`bakım: ${cleared} kanalın bayat anlık görüntüsü boşaltıldı`);
   } catch (error) {

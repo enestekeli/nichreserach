@@ -21,7 +21,10 @@ describe('persisted cooldown', () => {
     expect(await readPersistedCooldown(kv(null))).toBeNull();
   });
 
-  it.each(['null', '{}', '{"until":"1234"}', 'broken'])('rejects corrupt record %s', async (raw) => {
-    await expect(readPersistedCooldown(kv(raw))).rejects.toThrow();
-  });
+  it.each(['null', '{}', '{"until":"1234"}', 'broken'])(
+    'rejects corrupt record %s',
+    async (raw) => {
+      await expect(readPersistedCooldown(kv(raw))).rejects.toThrow();
+    },
+  );
 });
