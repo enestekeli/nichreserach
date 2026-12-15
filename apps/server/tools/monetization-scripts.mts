@@ -60,7 +60,9 @@ try {
     );
     const candidates = [
       ...plan.videos.filter((v) => v.phase !== 'unknown' && v.phase !== 'boundary_day'),
-      ...controls.videos.filter((v) => matchedControlIds.has(JSON.stringify([v.videoId, v.language]))),
+      ...controls.videos.filter((v) =>
+        matchedControlIds.has(JSON.stringify([v.videoId, v.language])),
+      ),
     ];
     for (const video of candidates) {
       if (!video.authorized) continue;
