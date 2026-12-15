@@ -53,6 +53,9 @@ jobs:
       - name: Real FFmpeg extraction smoke
         if: ${{ !cancelled() }}
         run: pnpm monetization:ffmpeg-smoke
+      - name: Queue lifecycle stress
+        if: ${{ !cancelled() }}
+        run: pnpm monetization:queue-soak 100
   verify-windows:
     if: github.head_ref == 'feature/monetization-evidence' || github.ref_name == 'feature/monetization-evidence'
     runs-on: windows-latest
@@ -76,3 +79,5 @@ jobs:
         run: pnpm monetization:smoke
       - if: ${{ !cancelled() }}
         run: pnpm --filter @hype/web build
+      - if: ${{ !cancelled() }}
+        run: pnpm monetization:queue-soak 100

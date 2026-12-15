@@ -650,3 +650,24 @@ remains authoritative if another process starts in the meantime.
 Crash recovery still requires confirmation that the original process
 and its children have stopped. Automatic lock takeover is deliberately
 not enabled.
+
+### Local model diagnostic and repeated queue lifecycle
+
+With an already-running local Ollama service and installed bge-m3 model,
+run pnpm monetization:ollama-smoke. It embeds three synthetic texts,
+checks finite unit vectors and model identity, and verifies that reopening
+the local cache avoids a second provider request. It measures cold/warm
+elapsed time and the Node process RSS, not Ollama's own memory or GPU
+placement. No model is installed or downloaded, and no user data is used.
+The shared research gate prevents overlap with another research stage.
+This diagnostic is opt-in and does not run in hosted CI.
+
+Run pnpm monetization:queue-soak 500 (or up to 20000 cycles) to exercise
+repeated database reopen, two competing queue and gate connections,
+ordered dependencies, interrupted-claim token invalidation and cascading
+cancellation in a temporary directory. CI executes 100 cycles on Linux
+and Windows. The result includes timing, database size and observed Node
+RSS, but is not a long-duration production soak, an OS-level forced-crash
+test, or proof that there are no memory leaks. The recovery simulation
+uses a stopped claim in the same process; live child termination remains
+outside its scope. No real research data or network collection is used.
