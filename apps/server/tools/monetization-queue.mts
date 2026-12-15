@@ -9,6 +9,8 @@ import {
   type ResearchJobKind,
 } from '@hype/db';
 import { monetizationDirectory, researchRoot } from '../src/research-io.js';
+import { recoverStoppedResearchWorker } from '../src/research-recovery.js';
+import { eligibleResearchKinds } from '../src/research-resources.js';
 
 const [command, ...args] = process.argv.slice(2);
 const queue = openResearchQueue(resolve(monetizationDirectory(), 'research-jobs.db'));
@@ -21,28 +23,27 @@ const stop = () => {
 async function runOne() {
   const gate = openResearchGate(resolve(monetizationDirectory(), 'research-gate.db'));
   try {
-    if (gate.owner()) return false;
+    recoverStoppedResearchWorker(queue, gate);
+    if (gate.owner() || queue.runningClaim()) return false;
   } finally {
     gate.close();
   }
-  const job = queue.claim();
-  if (!job?.token) return false;
-  const path = resolve(researchRoot, 'apps/server/tools', `monetization-${job.kind}.mts`);
-  console.log(JSON.stringify({ id: job.id, kind: job.kind, attempt: job.attempts }));
+  if (!eligibleResearchKinds().length) return false;
+  const path = resolve(researchRoot, 'apps/server/tools/monetization-queue-worker.mts');
   try {
-    await execute(process.execPath, ['--import', 'tsx', path], {
+    const result = await execute(process.execPath, ['--import', 'tsx', path], {
       cwd: researchRoot,
       timeout: 20 * 60_000,
       maxBuffer: 4 * 1024 * 1024,
       windowsHide: true,
     });
-  } catch {
-    queue.finish(job.id, job.token, false, 'Stage exited unsuccessfully or exceeded its limit');
+    if (result.stdout) console.log(result.stdout.trim());
+    return true;
+  } catch (error) {
+    if ((error as { code?: number }).code === 75) return false;
     process.exitCode = 1;
     return true;
   }
-  if (!queue.finish(job.id, job.token, true)) throw new Error('Job claim no longer current');
-  return true;
 }
 
 try {

@@ -24,6 +24,11 @@ const columns = `id, kind, state, depends_on as dependsOn, attempts, due_at as d
   created_at as createdAt, updated_at as updatedAt, token, error`;
 const MAX_ATTEMPTS = 3;
 
+export interface ResearchClaimWorker {
+  pid: number;
+  host: string;
+}
+
 export function openResearchQueue(path: string, now = Date.now) {
   mkdirSync(dirname(path), { recursive: true });
   const db = new Database(path);
@@ -42,6 +47,12 @@ export function openResearchQueue(path: string, now = Date.now) {
       updated_at integer not null,
       token text,
       error text
+    );
+    create table if not exists research_claim_workers (
+      job_id text primary key references research_jobs(id),
+      token text not null,
+      pid integer not null,
+      host text not null
     );
     create unique index if not exists research_single_running
       on research_jobs(state) where state = 'running';
@@ -79,7 +90,20 @@ export function openResearchQueue(path: string, now = Date.now) {
   return {
     enqueue,
     get,
-    claim(): ResearchJob | null {
+    runningClaim() {
+      const job = db
+        .prepare(`select ${columns} from research_jobs where state='running'`)
+        .get() as ResearchJob | undefined;
+      if (!job?.token) return null;
+      const worker = db
+        .prepare('select pid, host from research_claim_workers where job_id=? and token=?')
+        .get(job.id, job.token) as ResearchClaimWorker | undefined;
+      return { job, worker: worker ?? null };
+    },
+    claim(worker?: ResearchClaimWorker, kinds: readonly ResearchJobKind[] = RESEARCH_JOB_KINDS): ResearchJob | null {
+      if (worker && (!Number.isSafeInteger(worker.pid) || worker.pid <= 0 || !worker.host.trim())) {
+        throw new Error('Invalid worker identity');
+      }
       return db
         .transaction(() => {
           if (db.prepare("select 1 from research_jobs where state = 'running'").get()) return null;
@@ -88,17 +112,24 @@ export function openResearchQueue(path: string, now = Date.now) {
             .prepare(
               `select ${columns} from research_jobs
                where state = 'pending' and due_at <= ?
+                 and kind in (select value from json_each(?))
                  and (depends_on is null or depends_on in
                    (select id from research_jobs where state = 'succeeded'))
                order by due_at, rowid limit 1`,
             )
-            .get(at) as ResearchJob | undefined;
+            .get(at, JSON.stringify(kinds)) as ResearchJob | undefined;
           if (!job) return null;
           db.prepare(
             `update research_jobs set state='running', attempts=attempts+1,
              token=?, updated_at=?, error=null where id=?`,
           ).run(randomUUID(), at, job.id);
-          return get(job.id) ?? null;
+          const claimed = get(job.id);
+          if (worker && claimed?.token) {
+            db.prepare(
+              'insert or replace into research_claim_workers(job_id,token,pid,host) values(?,?,?,?)',
+            ).run(job.id, claimed.token, worker.pid, worker.host);
+          }
+          return claimed ?? null;
         })
         .immediate();
     },
@@ -119,6 +150,7 @@ export function openResearchQueue(path: string, now = Date.now) {
             success ? null : error.slice(0, 500),
             id,
           );
+          db.prepare('delete from research_claim_workers where job_id=?').run(id);
           return true;
         })
         .immediate();
@@ -134,6 +166,7 @@ export function openResearchQueue(path: string, now = Date.now) {
             `update research_jobs set state=?, token=null, due_at=?, updated_at=?,
              error='interrupted worker; operator confirmed stopped' where id=?`,
           ).run(job.attempts < MAX_ATTEMPTS ? 'pending' : 'failed', at, at, id);
+          db.prepare('delete from research_claim_workers where job_id=?').run(id);
           return true;
         })
         .immediate();

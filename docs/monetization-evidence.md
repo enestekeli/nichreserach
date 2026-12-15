@@ -671,3 +671,25 @@ RSS, but is not a long-duration production soak, an OS-level forced-crash
 test, or proof that there are no memory leaks. The recovery simulation
 uses a stopped claim in the same process; live child termination remains
 outside its scope. No real research data or network collection is used.
+
+### In-process queue claims and resource admission
+
+Queue jobs now claim their own record from a dedicated Node process and
+load the four allowlisted, subprocess-free analysis entrypoints inside
+that same process. The claim records its PID and hostname. On the next
+worker pass, a claim with a matching local hostname and a definitively
+absent PID (ESRCH from signal zero) can be recovered. A matching stage
+gate is released by its exact token. Unknown, live, foreign-host and
+legacy claims are left untouched. This is for local, non-shared
+workspaces only; do not move active databases between computers. Direct
+collectors and FFmpeg commands still require manual lock recovery.
+A reused live PID blocks recovery conservatively. An interrupted
+Ollama request may still finish on the Ollama server, but cannot write
+the dead worker's local report.
+
+Before claiming work, the worker checks host free memory. The minimum
+reserve is the larger of 1 GiB and 8% of physical RAM; semantic work
+requires another 2 GiB. Deferred jobs do not consume attempts.
+This is a point-in-time OS estimate, not a reservation or VRAM check;
+it does not stop an already running job. The stage gate remains
+authoritative on concurrent starts. No GPU placement is forced.
