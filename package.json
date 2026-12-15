@@ -23,6 +23,7 @@
     "research:review": "tsx apps/server/tools/research-review.mts",
     "research:audit": "tsx apps/server/tools/discovery-audit.mts",
     "research:export": "tsx apps/server/tools/research-export.mts",
+    "monetization:audit": "tsx apps/server/tools/monetization-audit.mts",
     "script:transcripts": "tsx apps/server/tools/transcripts.mts",
     "script:sample": "tsx apps/server/tools/script-sample.mts",
     "script:export": "tsx apps/server/tools/script-export.mts",
