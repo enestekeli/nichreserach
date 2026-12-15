@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { openResearchGate, openResearchQueue } from '@hype/db';
 import { monetizationDirectory, researchRoot } from '../src/research-io.js';
 import { eligibleResearchKinds } from '../src/research-resources.js';
-import { releaseActiveResearchStage } from '../src/research-stage.js';
+import { bindResearchClaim, releaseActiveResearchStage } from '../src/research-stage.js';
 
 const directory = monetizationDirectory();
 const gate = openResearchGate(resolve(directory, 'research-gate.db'));
@@ -17,6 +17,7 @@ try {
     process.exitCode = 75;
   } else {
     const path = resolve(researchRoot, 'apps/server/tools', `monetization-${job.kind}.mts`);
+    bindResearchClaim(job.token);
     process.argv = [process.execPath, path];
     console.log(JSON.stringify({ id: job.id, kind: job.kind, attempt: job.attempts }));
     let success = false;

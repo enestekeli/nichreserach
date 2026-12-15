@@ -22,7 +22,7 @@ export function recoverStoppedResearchWorker(
   if (!claim?.worker || !claim.job.token || claim.worker.host !== host) return false;
   if (!stopped(claim.worker.pid)) return false;
   const owner = gate.owner();
-  if (owner?.pid === claim.worker.pid && owner.stage === claim.job.kind) {
+  if (owner?.token === claim.job.token) {
     if (!gate.release(owner.token)) return false;
   }
   return queue.recoverStopped(claim.job.id, claim.job.token);

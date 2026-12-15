@@ -56,6 +56,9 @@ jobs:
       - name: Queue lifecycle stress
         if: ${{ !cancelled() }}
         run: pnpm monetization:queue-soak 100
+      - name: Exited process recovery
+        if: ${{ !cancelled() }}
+        run: pnpm monetization:crash-smoke
   verify-windows:
     if: github.head_ref == 'feature/monetization-evidence' || github.ref_name == 'feature/monetization-evidence'
     runs-on: windows-latest
@@ -81,3 +84,5 @@ jobs:
         run: pnpm --filter @hype/web build
       - if: ${{ !cancelled() }}
         run: pnpm monetization:queue-soak 100
+      - if: ${{ !cancelled() }}
+        run: pnpm monetization:crash-smoke

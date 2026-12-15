@@ -44,9 +44,9 @@ export function openResearchGate(path: string, now = Date.now) {
       | undefined) ?? null;
   return {
     owner,
-    acquire(stage: string) {
+    acquire(stage: string, token: string = randomUUID()) {
       if (!/^[a-z-]{1,50}$/.test(stage)) throw new Error('Invalid research stage');
-      const token = randomUUID();
+      if (!/^[a-f0-9-]{36}$/.test(token)) throw new Error('Invalid owner token');
       const result = db
         .prepare(
           'insert or ignore into research_owner(singleton,token,stage,pid,acquired_at) values(1,?,?,?,?)',

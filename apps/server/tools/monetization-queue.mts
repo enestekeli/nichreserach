@@ -28,7 +28,7 @@ async function runOne() {
   } finally {
     gate.close();
   }
-  if (!eligibleResearchKinds().length) return false;
+  if (!queue.hasRunnable(eligibleResearchKinds())) return false;
   const path = resolve(researchRoot, 'apps/server/tools/monetization-queue-worker.mts');
   try {
     const result = await execute(process.execPath, ['--import', 'tsx', path], {

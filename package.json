@@ -37,6 +37,7 @@
     "monetization:ffmpeg-smoke": "tsx apps/server/tools/monetization-ffmpeg-smoke.mts",
     "monetization:ollama-smoke": "tsx apps/server/tools/monetization-ollama-smoke.mts",
     "monetization:queue-soak": "tsx apps/server/tools/monetization-queue-soak.mts",
+    "monetization:crash-smoke": "tsx apps/server/tools/monetization-crash-smoke.mts",
     "monetization:queue": "tsx apps/server/tools/monetization-queue.mts",
     "monetization:gate": "tsx apps/server/tools/monetization-gate.mts",
     "monetization:backup": "tsx apps/server/tools/monetization-backup.mts",

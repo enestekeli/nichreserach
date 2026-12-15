@@ -41,7 +41,8 @@ describe('research worker recovery', () => {
     try {
       queue.enqueue(['scripts']);
       const old = queue.claim({ pid: process.pid, host: 'local' });
-      const token = gate.acquire('scripts');
+      expect(old?.token).toBeTruthy();
+      const token = gate.acquire('scripts', old?.token ?? '');
       expect(token).not.toBeNull();
       expect(recoverStoppedResearchWorker(queue, gate, 'other', () => true)).toBe(false);
       expect(recoverStoppedResearchWorker(queue, gate, 'local', () => false)).toBe(false);

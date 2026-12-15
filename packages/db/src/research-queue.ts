@@ -90,6 +90,20 @@ export function openResearchQueue(path: string, now = Date.now) {
   return {
     enqueue,
     get,
+    hasRunnable(kinds: readonly ResearchJobKind[] = RESEARCH_JOB_KINDS) {
+      return Boolean(
+        db
+          .prepare(
+            `select 1 from research_jobs
+           where state='pending' and due_at<=?
+             and kind in (select value from json_each(?))
+             and (depends_on is null or depends_on in
+               (select id from research_jobs where state='succeeded'))
+           limit 1`,
+          )
+          .get(now(), JSON.stringify(kinds)),
+      );
+    },
     runningClaim() {
       const job = db
         .prepare(`select ${columns} from research_jobs where state='running'`)
@@ -100,7 +114,10 @@ export function openResearchQueue(path: string, now = Date.now) {
         .get(job.id, job.token) as ResearchClaimWorker | undefined;
       return { job, worker: worker ?? null };
     },
-    claim(worker?: ResearchClaimWorker, kinds: readonly ResearchJobKind[] = RESEARCH_JOB_KINDS): ResearchJob | null {
+    claim(
+      worker?: ResearchClaimWorker,
+      kinds: readonly ResearchJobKind[] = RESEARCH_JOB_KINDS,
+    ): ResearchJob | null {
       if (worker && (!Number.isSafeInteger(worker.pid) || worker.pid <= 0 || !worker.host.trim())) {
         throw new Error('Invalid worker identity');
       }
@@ -164,7 +181,7 @@ export function openResearchQueue(path: string, now = Date.now) {
           const at = now();
           db.prepare(
             `update research_jobs set state=?, token=null, due_at=?, updated_at=?,
-             error='interrupted worker; operator confirmed stopped' where id=?`,
+             error='interrupted worker; confirmed stopped' where id=?`,
           ).run(job.attempts < MAX_ATTEMPTS ? 'pending' : 'failed', at, at, id);
           db.prepare('delete from research_claim_workers where job_id=?').run(id);
           return true;

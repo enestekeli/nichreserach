@@ -5,6 +5,12 @@ import { monetizationDirectory } from './research-io.js';
 export const researchGatePath = () => resolve(monetizationDirectory(), 'research-gate.db');
 
 let releaseActive: (() => void) | null = null;
+let claimToken: string | undefined;
+
+export function bindResearchClaim(token: string) {
+  if (releaseActive || claimToken) throw new Error('Research claim already bound');
+  claimToken = token;
+}
 
 export function releaseActiveResearchStage() {
   releaseActive?.();
@@ -13,7 +19,7 @@ export function releaseActiveResearchStage() {
 /** Hold the gate for the lifetime of a CLI stage, including external child processes. */
 export function acquireResearchStage(stage: string) {
   const gate = openResearchGate(researchGatePath());
-  const token = gate.acquire(stage);
+  const token = gate.acquire(stage, claimToken);
   if (!token) {
     const active = gate.owner();
     gate.close();

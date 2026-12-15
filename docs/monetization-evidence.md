@@ -693,3 +693,12 @@ requires another 2 GiB. Deferred jobs do not consume attempts.
 This is a point-in-time OS estimate, not a reservation or VRAM check;
 it does not stop an already running job. The stage gate remains
 authoritative on concurrent starts. No GPU placement is forced.
+
+The new queue worker binds its gate owner token to the claim token, so
+recovery never releases an unrelated gate even if the OS reuses a PID.
+The dispatcher does not start an idle process when no eligible work exists.
+CI also executes pnpm monetization:crash-smoke: a separate fixture
+process persists its claim and gate, exits without cleanup, and the
+supervisor verifies the actual PID is gone before recovering the job.
+This is not a power-loss durability test or a test of orphaned FFmpeg
+children; the recovery path is limited to the four subprocess-free stages.
