@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseCaseEvents } from '../src/monetization-cases.js';
 import {
   parseCaseLeads,
   parseGdeltArticles,
@@ -34,18 +33,12 @@ function loadLeads(now: number) {
 
 function showQueue(): void {
   const now = Date.now();
-  const cases = parseCaseEvents(
-    [
-      ...readArray(resolve(root, 'apps/server/data/monetization-cases.seed.json')),
-      ...readArray(resolve(directory, 'cases.json')),
-    ],
-    now,
-  );
-  const dismissed = readArray(resolve(directory, 'dismissed-lead-urls.json'));
-  const reviewed = new Set(cases.events.map((event) => event.sourceUrl));
+  // A single article can contain many cases; importing one case does not finish its review.
+  const dismissed = readArray(resolve(directory, 'reviewed-lead-urls.json'));
+  const reviewed = new Set<string>();
   for (const item of dismissed) {
-    if (typeof item !== 'string' || !item.startsWith('https://')) {
-      throw new Error('Invalid dismissed lead URL');
+    if (typeof item !== 'string' || !URL.canParse(item) || new URL(item).protocol !== 'https:') {
+      throw new Error('Invalid reviewed lead URL');
     }
     reviewed.add(item);
   }
