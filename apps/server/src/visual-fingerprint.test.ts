@@ -1,11 +1,11 @@
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import {
-  type VisualFingerprint,
   compareVisualFingerprints,
   fingerprintImage,
   hammingDistance,
   parseVisualManifest,
+  type VisualFingerprint,
 } from './visual-fingerprint.js';
 
 const now = Date.parse('2026-12-15T12:00:00Z');
