@@ -283,3 +283,28 @@ descriptive, not a calibrated policy or retention score. Channel size,
 production quality and topic details remain potential confounders.
 No real control cohort is bundled; live data and independent verification
 are still required.
+
+## Exploratory hook pattern discovery (V7.7)
+
+The monetization:scripts command now additionally exports
+`exports/monetization/hook-patterns.json`. The library groups matched pairs
+by comparison type, exact niche, caption language and hook window.
+Five descriptive features are considered: token count, question marks,
+curiosity phrases, explanation promises and sensational phrases.
+Every feature records measured and missing pairs separately. Missing
+phrase classifications are not treated as zero.
+
+Differences are right minus left (control or restored minus pre-suspension).
+Each case-side channel contributes its median observed difference to the
+group summary, rather than giving every upload equal weight across channels.
+The initial exploratory gate requires five distinct channel IDs on each
+side, ten measured pairs, at least 60% pair coverage, and 80% of case-side
+channel medians in the same nonzero direction. These are provisional
+review gates, not significance thresholds or model calibration.
+Channel IDs do not establish independent ownership. Control-side channels
+can still be unequally represented. Comparisons across nested hook windows
+are correlated and may yield false discoveries. Unknown niches are excluded.
+Counterexamples are retained with video IDs and observed deltas. No raw
+caption text is included and no policy verdict or production recommendation
+is inferred. A representative dataset and held-out validation are required
+before using findings as screening criteria.
