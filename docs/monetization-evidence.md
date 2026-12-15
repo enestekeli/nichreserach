@@ -187,3 +187,37 @@ Reference for the historical extension approach:
 https://github.com/fromhgbwithluv/is-youtube-channel-monetized-extension
 The implementation is independent and does not copy the extension's binary
 monetization heuristic. Official policy: https://support.google.com/youtube/answer/2475463
+
+## Case-linked script and hook research
+
+`pnpm monetization:scripts` builds a local report from the existing caption
+store (`data/transcripts.db`) and curated case/video links. Add an array at
+`exports/monetization/case-script-videos.json` with fields `caseId`,
+`channelId`, `videoId`, `language`, `publishedDate` (YYYY-MM-DD),
+`durationSec` (480–3600), `sourceUrl` (HTTPS), and `authorized` (boolean).
+The case must already exist with the exact channel ID in the case registry.
+A curator must verify the video's ownership and publication date at the
+source; the importer validates matching IDs, not the external source itself.
+Unresolved historical seed cases cannot be scheduled until identity resolution.
+
+For authorized sources only, run:
+
+```powershell
+pnpm monetization:scripts --enqueue --authorized
+pnpm script:transcripts run 3
+pnpm monetization:scripts
+```
+
+The first command enqueues at most 30 new jobs; existing video/language
+records are reused. The existing caption worker has a bounded batch, timeout
+and delay. No change to the main discovery scanner. The output
+`exports/monetization/case-script-research.json` contains provenance,
+coverage, event-relative phase and timed hook metrics for 15/30/60/120 s.
+Same-day and ambiguous episodes are not used for pre/post scheduling.
+Cues that cross the window boundary are excluded from token counts.
+The five-language literal phrase dictionary (en/es/pt/de/tr) is exploratory
+and does not assess actual deception, policy compliance or retention.
+No raw captions are exported by this report. Missing captions and unsupported
+languages remain explicit gaps. Cross-language embeddings, matched control
+cohorts, genuine hook performance tests and semantic classification are future
+work; a historical comparison alone cannot establish causation.
