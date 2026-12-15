@@ -124,7 +124,7 @@ const cuesSchema = z.array(
 );
 
 export function readCaseCues(record: TranscriptRecord | undefined, durationSec: number) {
-  if (!record || record.state !== 'ready' || !record.segmentsJson) return null;
+  if (record?.state !== 'ready' || !record.segmentsJson) return null;
   try {
     const cues = cuesSchema.parse(JSON.parse(record.segmentsJson));
     if (cues.some((cue) => cue.endMs < cue.startMs)) return null;
@@ -140,28 +140,61 @@ type HookPattern = { kind: string; pattern: RegExp };
 const hookPatterns: Record<string, readonly HookPattern[]> = {
   en: [
     { kind: 'curiosity_phrase', pattern: /\b(?:what if|did you know|have you ever wondered)\b/giu },
-    { kind: 'explanation_promise', pattern: /\b(?:we will explain|you will learn|we will explore)\b/giu },
-    { kind: 'sensational_phrase', pattern: /\b(?:shocking truth|they don't want you to know|you won't believe)\b/giu },
+    {
+      kind: 'explanation_promise',
+      pattern: /\b(?:we will explain|you will learn|we will explore)\b/giu,
+    },
+    {
+      kind: 'sensational_phrase',
+      pattern: /\b(?:shocking truth|they don't want you to know|you won't believe)\b/giu,
+    },
   ],
   es: [
-    { kind: 'curiosity_phrase', pattern: /(?:qué pasaría si|sabías que|alguna vez te has preguntado)/giu },
+    {
+      kind: 'curiosity_phrase',
+      pattern: /(?:qué pasaría si|sabías que|alguna vez te has preguntado)/giu,
+    },
     { kind: 'explanation_promise', pattern: /(?:vamos a explicar|aprenderás|vamos a explorar)/giu },
-    { kind: 'sensational_phrase', pattern: /(?:verdad impactante|no quieren que sepas|no vas a creer)/giu },
+    {
+      kind: 'sensational_phrase',
+      pattern: /(?:verdad impactante|no quieren que sepas|no vas a creer)/giu,
+    },
   ],
   pt: [
     { kind: 'curiosity_phrase', pattern: /(?:e se |você sabia|já se perguntou)/giu },
-    { kind: 'explanation_promise', pattern: /(?:vamos explicar|você vai aprender|vamos explorar)/giu },
-    { kind: 'sensational_phrase', pattern: /(?:verdade chocante|não querem que você saiba|não vai acreditar)/giu },
+    {
+      kind: 'explanation_promise',
+      pattern: /(?:vamos explicar|você vai aprender|vamos explorar)/giu,
+    },
+    {
+      kind: 'sensational_phrase',
+      pattern: /(?:verdade chocante|não querem que você saiba|não vai acreditar)/giu,
+    },
   ],
   de: [
-    { kind: 'curiosity_phrase', pattern: /(?:was wäre wenn|wusstest du|hast du dich jemals gefragt)/giu },
-    { kind: 'explanation_promise', pattern: /(?:wir erklären|du wirst lernen|wir werden erkunden)/giu },
-    { kind: 'sensational_phrase', pattern: /(?:schockierende wahrheit|das sollst du nicht wissen|du wirst es nicht glauben)/giu },
+    {
+      kind: 'curiosity_phrase',
+      pattern: /(?:was wäre wenn|wusstest du|hast du dich jemals gefragt)/giu,
+    },
+    {
+      kind: 'explanation_promise',
+      pattern: /(?:wir erklären|du wirst lernen|wir werden erkunden)/giu,
+    },
+    {
+      kind: 'sensational_phrase',
+      pattern: /(?:schockierende wahrheit|das sollst du nicht wissen|du wirst es nicht glauben)/giu,
+    },
   ],
   tr: [
-    { kind: 'curiosity_phrase', pattern: /(?:hiç merak ettin mi|biliyor muydun|ya şöyle olsaydı)/giu },
+    {
+      kind: 'curiosity_phrase',
+      pattern: /(?:hiç merak ettin mi|biliyor muydun|ya şöyle olsaydı)/giu,
+    },
     { kind: 'explanation_promise', pattern: /(?:açıklayacağız|öğreneceksin|inceleyeceğiz)/giu },
-    { kind: 'sensational_phrase', pattern: /(?:şok edici gerçek|bilmeni istemiyorlar|inanamayacaksın)/giu },
+    {
+      kind: 'sensational_phrase',
+      pattern: /(?:şok edici gerçek|bilmeni istemiyorlar|inanamayacaksın)/giu,
+    },
   ],
 };
 
@@ -220,13 +253,16 @@ export function buildCaseScriptReport(
           ? 'ready'
           : record?.state === 'ready'
             ? 'invalid'
-            : record?.state ?? 'missing',
+            : (record?.state ?? 'missing'),
       captionSource: record?.source ?? null,
       captionObservedAt: record ? new Date(record.updatedAt).toISOString() : null,
       hookWindows: cues ? hookWindows(cues, video.language) : null,
     };
   });
-  const groups = new Map<string, { phase: string; language: string; videos: number; ready: number }>();
+  const groups = new Map<
+    string,
+    { phase: string; language: string; videos: number; ready: number }
+  >();
   for (const video of videos) {
     const key = JSON.stringify([video.phase, video.language]);
     const group = groups.get(key) ?? {
