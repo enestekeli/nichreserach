@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildCaseScriptReport,
   type CaseScriptVideo,
+  hookPhraseHints,
   hookWindows,
   planCaseScripts,
 } from './case-script-research.js';
@@ -96,6 +97,22 @@ describe('case-linked script research', () => {
     expect(result[0]?.boundaryCuesExcluded).toBe(1);
     expect(result[0]?.questionMarks).toBe(1);
     expect(result[3]?.reachesWindow).toBe(false);
+  });
+
+  it('reports lexical hints for supported caption languages without risk verdicts', () => {
+    for (const [language, text] of [
+      ['en', 'Did you know'],
+      ['es', 'Sabías que'],
+      ['pt', 'Você sabia'],
+      ['de', 'Wusstest du'],
+      ['tr', 'Hiç merak ettin mi'],
+    ] as const) {
+      expect(hookPhraseHints(text, language)?.[0]).toEqual({
+        kind: 'curiosity_phrase',
+        count: 1,
+      });
+    }
+    expect(hookPhraseHints('example', 'ja')).toBeNull();
   });
 
   it('does not read unauthorized captions or confuse missing records with zero risk', () => {
