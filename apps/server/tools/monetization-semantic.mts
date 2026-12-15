@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openTranscriptStore } from '@hype/db';
+import { authorizedCaptionRecords, withAuthorizedCaptions } from '../src/authorized-captions.js';
+import { compareCaseHooks, parseControls } from '../src/case-hook-comparison.js';
 import { planCaseScripts, readCaseCues } from '../src/case-script-research.js';
 import {
   cachedEmbeddings,
@@ -83,20 +85,37 @@ const plan = planCaseScripts(
 if (cases.invalidRows || plan.invalidRows || plan.conflictingRows) {
   throw new Error('Repair invalid or conflicting case records before semantic analysis.');
 }
+const controls = parseControls(readArray(resolve(directory, 'control-script-videos.json')), now);
+if (controls.invalidRows || controls.conflictingRows) throw new Error('Invalid control manifest');
+const matched = compareCaseHooks(plan.videos, controls.videos, cases.events, () => []);
+const controlKeys = new Set(
+  matched.pairs
+    .filter((pair) => pair.kind === 'matched_control')
+    .map((pair) => JSON.stringify([pair.rightVideoId, pair.language])),
+);
+const candidates = [
+  ...plan.videos.filter((v) => v.phase !== 'unknown' && v.phase !== 'boundary_day'),
+  ...controls.videos.filter((v) => controlKeys.has(JSON.stringify([v.videoId, v.language]))),
+];
+const imported = authorizedCaptionRecords(
+  readArray(resolve(directory, 'authorized-captions.json')),
+  now,
+);
 const dbPath = resolve(root, 'data/transcripts.db');
 const store = existsSync(dbPath) ? openTranscriptStore(dbPath) : null;
+const records = withAuthorizedCaptions(imported, (id) => store?.records(id) ?? []);
 const embedded: EmbeddedSample[] = [];
 const selected = new Set<string>();
 const available = new Set<string>();
 let missingCaptions = 0;
 let failure: string | null = null;
 try {
-  for (const video of plan.videos) {
-    if (!video.authorized || video.phase === 'unknown' || video.phase === 'boundary_day') continue;
+  for (const video of candidates) {
+    if (!video.authorized) continue;
     const key = JSON.stringify([video.videoId, video.language]);
     if (available.has(key)) continue;
     available.add(key);
-    const record = store?.records(video.videoId).find((row) => row.language === video.language);
+    const record = records(video.videoId).find((row) => row.language === video.language);
     const cues = readCaseCues(record, video.durationSec);
     if (!cues) {
       missingCaptions += 1;

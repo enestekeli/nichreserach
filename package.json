@@ -32,6 +32,7 @@
     "monetization:visual": "tsx apps/server/tools/monetization-visual.mts",
     "monetization:frames": "tsx apps/server/tools/monetization-frames.mts",
     "monetization:media-review": "tsx apps/server/tools/monetization-media-review.mts",
+    "monetization:benchmark": "tsx apps/server/tools/monetization-benchmark.mts",
     "script:transcripts": "tsx apps/server/tools/transcripts.mts",
     "script:sample": "tsx apps/server/tools/script-sample.mts",
     "script:export": "tsx apps/server/tools/script-export.mts",

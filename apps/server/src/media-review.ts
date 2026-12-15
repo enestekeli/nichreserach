@@ -12,7 +12,7 @@ const hash = z.object({
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
   differenceHash: z.string().regex(/^[a-f0-9]{16}$/),
 });
-const thumbnails = z.object({
+export const thumbnails = z.object({
   schema: z.literal('hype-radar.visual-fingerprints.v1'),
   createdAt: z.iso.datetime(),
   fingerprints: z
@@ -21,7 +21,7 @@ const thumbnails = z.object({
     )
     .max(200),
 });
-const frames = z.object({
+export const frames = z.object({
   schema: z.literal('hype-radar.video-frame-research.v1'),
   createdAt: z.iso.datetime(),
   videos: z

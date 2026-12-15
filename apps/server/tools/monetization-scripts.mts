@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openTranscriptStore } from '@hype/db';
+import { authorizedCaptionRecords, withAuthorizedCaptions } from '../src/authorized-captions.js';
 import { compareCaseHooks, parseControls } from '../src/case-hook-comparison.js';
 import { buildCaseScriptReport, planCaseScripts } from '../src/case-script-research.js';
 import { discoverHookPatterns } from '../src/hook-pattern-discovery.js';
@@ -56,7 +57,12 @@ if (
   throw new Error('Repair invalid or conflicting case/video records before enqueueing.');
 }
 
+const imported = authorizedCaptionRecords(
+  readArray(resolve(directory, 'authorized-captions.json')),
+  now,
+);
 const store = enqueue || existsSync(dbPath) ? openTranscriptStore(dbPath) : null;
+const records = withAuthorizedCaptions(imported, (id) => store?.records(id) ?? []);
 try {
   let queued = 0;
   if (enqueue && store) {
@@ -76,18 +82,18 @@ try {
     for (const video of candidates) {
       if (!video.authorized) continue;
       const key = JSON.stringify([video.videoId, video.language]);
-      if (jobs.has(key)) continue;
+      if (jobs.has(key) || imported.has(key)) continue;
       jobs.add(key);
       queued += store.enqueue(video.videoId, video.language);
       if (queued >= 30) break;
     }
   }
-  const report = buildCaseScriptReport(plan, (id) => store?.records(id) ?? [], now);
+  const report = buildCaseScriptReport(plan, records, now);
   const comparison = compareCaseHooks(
     plan.videos,
     controls.videos,
     parsed.events,
-    (id) => store?.records(id) ?? [],
+    records,
   );
   const comparisonReport = {
     schema: 'hype-radar.case-hook-comparison.v1',
