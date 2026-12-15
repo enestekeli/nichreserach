@@ -364,3 +364,29 @@ persistent caching and large-scale candidate indexing remain follow-up
 work. Video frames, scene sequencing, color-sensitive features and
 visual embeddings are not yet implemented. Similarity alone does not
 establish copying, ownership, or monetization compliance.
+
+## Video-frame research (V8.3–V8.4)
+
+Install trusted FFmpeg and ffprobe executables on PATH, then run
+`pnpm monetization:frames local-video-manifest.json`. The manifest uses
+the same fields as the thumbnail manifest but points to authorized local
+MP4/MOV/MKV/WebM files (up to 8 GiB each). Maximum 12 videos per run.
+No downloader, network protocol, shell command interpolation or external
+model is used. Duration is probed and restricted to 8–60 minutes.
+Sixteen interior midpoint seeks are attempted per video; output frames
+are resized to 320x180 PNG, hashed, and discarded. Reported timestamps are
+requested seek positions, not independently verified presentation times.
+Probe timeout is 10 seconds and each extraction is limited to 15 seconds,
+with three failed slots stopping extraction for that video.
+
+Output: exports/monetization/video-frame-research.json. It records
+missing/failed/unattempted slots, within-video nonadjacent similar frame
+pairs and cross-video longest ordered one-to-one sample matches.
+Very low/high bit-count dHashes are excluded as a coarse ambiguity filter.
+The initial review gate is eight usable frames on each side and at least
+three ordered matches. Sample shares are not percentages of video runtime.
+This is sparse visual research, not scene boundary detection or continuous
+footage alignment. Static shots, stock imagery and recurring layouts may
+cause false matches, and shifts/crops may hide matches. No ownership,
+policy or monetization verdict. Actual FFmpeg compatibility, real-media
+accuracy, caching and visual embedding remain to be validated.
