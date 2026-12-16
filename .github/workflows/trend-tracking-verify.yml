@@ -95,3 +95,44 @@ jobs:
         run: pnpm monetization:queue-soak 100
       - if: ${{ !cancelled() }}
         run: pnpm monetization:crash-smoke
+  dependency-candidate:
+    if: github.head_ref == 'feature/monetization-evidence' || github.ref_name == 'feature/monetization-evidence'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '11.20.0'
+          run_install: false
+      - name: Resolve advisory-targeted upgrade candidate
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const patches = { fastify: '5.12.2', sharp: '0.35.5', zod: '4.6.6', vite: '8.2.4' };
+          for (const path of ['apps/server/package.json', 'apps/web/package.json', 'packages/db/package.json', 'packages/innertube/package.json', 'packages/shared/package.json']) {
+            const data = JSON.parse(readFileSync(path, 'utf8'));
+            for (const section of ['dependencies', 'devDependencies']) {
+              for (const [name, version] of Object.entries(patches)) {
+                if (data[section]?.[name]) data[section][name] = version;
+              }
+            }
+            writeFileSync(path, JSON.stringify(data, null, 2) + '\n');
+          }
+          const path = 'pnpm-workspace.yaml';
+          writeFileSync(path, readFileSync(path, 'utf8') + '\noverrides:\n  "fast-uri@3": "3.1.7"\n  "fast-uri@4": "4.1.4"\n  "nanoid@3": "3.3.18"\n  "source-map-js@1": "1.2.2"\n  "ws@8": "8.23.0"\n');
+          JS
+          pnpm install --lockfile-only --no-frozen-lockfile
+          git diff --no-color --stat
+          git diff --no-color -- pnpm-lock.yaml pnpm-workspace.yaml apps/server/package.json apps/web/package.json packages/db/package.json packages/innertube/package.json packages/shared/package.json
+      - name: Install candidate lockfile
+        run: pnpm install --frozen-lockfile
+      - name: Candidate typecheck and tests
+        run: pnpm typecheck && pnpm test && pnpm monetization:smoke && pnpm --filter @hype/web build
+      - name: Candidate advisory report
+        if: ${{ !cancelled() }}
+        run: pnpm audit --audit-level high

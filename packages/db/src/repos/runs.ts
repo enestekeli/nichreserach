@@ -6,7 +6,7 @@ import {
   FunnelStatsSchema,
   type RunDetail,
 } from '@hype/shared';
-import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { runs } from '../schema.js';
 
@@ -22,12 +22,29 @@ export type RunStatus =
 
 const LIVE_STATUSES: RunStatus[] = ['running', 'paused', 'cooldown'];
 
+const DETAIL_COLUMNS = {
+  runId: runs.runId,
+  status: runs.status,
+  configJson: runs.configJson,
+  statsJson: runs.statsJson,
+  stopReason: runs.stopReason,
+  startedAt: runs.startedAt,
+  endedAt: runs.endedAt,
+};
+
 export class SqliteRunRepo {
+  private readonly snapshotWriter;
   constructor(
     private readonly db: Db,
     private readonly now: () => number,
     private readonly appVersion: string,
-  ) {}
+  ) {
+    this.snapshotWriter = db
+      .update(runs)
+      .set({ frontierSnapshotJson: sql.placeholder('snapshot') })
+      .where(eq(runs.runId, sql.placeholder('runId')))
+      .prepare();
+  }
 
   create(runId: string, config: CrawlConfig, presetId: number | null): void {
     this.db
@@ -60,15 +77,18 @@ export class SqliteRunRepo {
   }
 
   saveSnapshot(snapshot: EngineSnapshot): number {
-    return this.db
-      .update(runs)
-      .set({ frontierSnapshotJson: JSON.stringify(snapshot) })
-      .where(eq(runs.runId, snapshot.runId))
-      .run().changes;
+    return this.snapshotWriter.run({
+      snapshot: JSON.stringify(snapshot),
+      runId: snapshot.runId,
+    }).changes;
   }
 
   loadSnapshot(runId: string): EngineSnapshot | null {
-    const row = this.db.select().from(runs).where(eq(runs.runId, runId)).get();
+    const row = this.db
+      .select({ frontierSnapshotJson: runs.frontierSnapshotJson })
+      .from(runs)
+      .where(eq(runs.runId, runId))
+      .get();
     if (row?.frontierSnapshotJson == null) return null;
     try {
       return JSON.parse(row.frontierSnapshotJson) as EngineSnapshot;
@@ -78,7 +98,7 @@ export class SqliteRunRepo {
   }
 
   loadInterruptedSnapshot(runId: string): EngineSnapshot | null {
-    const row = this.db.select().from(runs).where(eq(runs.runId, runId)).get();
+    const row = this.db.select({ status: runs.status }).from(runs).where(eq(runs.runId, runId)).get();
     if (row?.status !== 'interrupted') return null;
     const snapshot = this.loadSnapshot(runId);
     if (
@@ -143,13 +163,13 @@ export class SqliteRunRepo {
   }
 
   get(runId: string): RunDetail | null {
-    const row = this.db.select().from(runs).where(eq(runs.runId, runId)).get();
+    const row = this.db.select(DETAIL_COLUMNS).from(runs).where(eq(runs.runId, runId)).get();
     return row === undefined ? null : toDetail(row);
   }
 
   list(limit = 50): RunDetail[] {
     return this.db
-      .select()
+      .select(DETAIL_COLUMNS)
       .from(runs)
       .orderBy(desc(runs.startedAt))
       .limit(limit)
@@ -159,7 +179,7 @@ export class SqliteRunRepo {
 
   findResumable(): RunDetail | null {
     const row = this.db
-      .select()
+      .select(DETAIL_COLUMNS)
       .from(runs)
       .where(eq(runs.status, 'interrupted'))
       .orderBy(desc(runs.startedAt))
@@ -169,7 +189,7 @@ export class SqliteRunRepo {
   }
 }
 
-function toDetail(row: typeof runs.$inferSelect): RunDetail {
+function toDetail(row: Pick<typeof runs.$inferSelect, keyof typeof DETAIL_COLUMNS>): RunDetail {
   return {
     runId: row.runId,
     // Kalıcı durumlar motor fazlarıyla birebir örtüşmez; arayüz için eşlenir.

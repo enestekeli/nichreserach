@@ -838,3 +838,21 @@ snapshot size, sampled RSS, database and WAL sizes, and synchronous mode.
 Both Linux and Windows CI run it. It validates persisted scan and
 observation counts; it does not measure remote fetch, match inserts,
 power loss, or the user's physical disk. No real radar data is touched.
+
+### R8 baseline and targeted dependency candidate
+
+CI 49513504724 (ae17853) passed 646 tests on both OSes. Synthetic
+checkpoint P95 (100/1000/10000 seen IDs) was Linux 0.467/0.338/0.809 ms
+and Windows 0.853/1.271/6.845 ms; final JSON bytes 45884/55786/163788.
+Windows maximum latency reached 184.741 ms in the middle scenario.
+The audit reported 45 advisories across production and development.
+The candidate CI job resolves and tests fixed versions from that actual
+report without committing generated lockfiles or writing to the branch:
+Fastify 5.12.2, Sharp 0.35.5, Zod 4.6.6, Vite 8.2.4, plus scoped
+fast-uri, nanoid, source-map-js and ws overrides. Candidate results and
+the registry-generated diff must be reviewed before adoption.
+The current production change reuses prepared SQLite statements for
+card observations and checkpoint writes and selects only metadata for
+run lists/details. Dedupe maintenance uses bounded transactional batches
+and linear duplicate-channel accounting. No automatic pruning, schema
+change, snapshot compression or weaker durability setting was added.

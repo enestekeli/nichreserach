@@ -41,12 +41,28 @@ export interface ObservationInput {
  */
 export class SqliteObservationRepo {
   private buffer: ObservationInput[] = [];
+  private readonly immediateWriter;
 
   constructor(
     private readonly db: Db,
     private readonly now: () => number,
     private readonly flushThreshold = 50,
-  ) {}
+  ) {
+    this.immediateWriter = db
+      .insert(observations)
+      .values({
+        runId: sql.placeholder('runId'),
+        videoId: sql.placeholder('videoId'),
+        channelId: sql.placeholder('channelId'),
+        depth: sql.placeholder('depth'),
+        stage: sql.placeholder('stage'),
+        verdict: sql.placeholder('verdict'),
+        detailsJson: sql.placeholder('detailsJson'),
+        createdAt: sql.placeholder('createdAt'),
+      })
+      .onConflictDoNothing()
+      .prepare();
+  }
 
   record(input: ObservationInput): void {
     this.buffer.push(input);
@@ -55,20 +71,16 @@ export class SqliteObservationRepo {
 
   /** Caller owns the encompassing transaction; never touch the buffered batch. */
   recordImmediate(input: ObservationInput): void {
-    this.db
-      .insert(observations)
-      .values({
-        runId: input.runId,
-        videoId: input.videoId,
-        channelId: input.channelId ?? null,
-        depth: input.depth,
-        stage: input.stage,
-        verdict: input.verdict,
-        detailsJson: input.details === undefined ? null : JSON.stringify(input.details),
-        createdAt: this.now(),
-      })
-      .onConflictDoNothing()
-      .run();
+    this.immediateWriter.run({
+      runId: input.runId,
+      videoId: input.videoId,
+      channelId: input.channelId ?? null,
+      depth: input.depth,
+      stage: input.stage,
+      verdict: input.verdict,
+      detailsJson: input.details === undefined ? null : JSON.stringify(input.details),
+      createdAt: this.now(),
+    });
   }
 
   flush(): void {
