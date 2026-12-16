@@ -7,7 +7,7 @@ const DAY = 86_400_000;
 
 interface RunRow {
   id: string;
-  statsJson: string;
+  statsJson: string | null;
 }
 
 /** Compare equal, fully elapsed windows; quality is always evaluated at audit time. */
@@ -22,8 +22,7 @@ export function auditDiscovery(raw: DbHandle['raw'], now: number, days = 3) {
        where json_valid(config_json)
          and json_extract(config_json, '$.discoveryProfile') is not null
          and status in ('completed', 'aborted')
-         and started_at >= ? and ended_at < ? and ended_at >= started_at
-         and stats_json is not null`,
+         and started_at >= ? and ended_at < ? and ended_at >= started_at`,
   );
   const captures = raw.prepare(
     `select distinct channel_id as id, seed_query as query from videos
@@ -37,6 +36,7 @@ export function auditDiscovery(raw: DbHandle['raw'], now: number, days = 3) {
     const rows = runs.all(from, to) as RunRow[];
     const ids = new Set<string>();
     let measuredRuns = 0;
+    let missingStatsRuns = 0;
     let invalidStatsRuns = 0;
     let noSearchRuns = 0;
     let duplicateSeedRuns = 0;
@@ -46,6 +46,10 @@ export function auditDiscovery(raw: DbHandle['raw'], now: number, days = 3) {
     let scanned = 0;
     const queries = new Set<string>();
     for (const row of rows) {
+      if (row.statsJson === null) {
+        missingStatsRuns += 1;
+        continue;
+      }
       let parsed: ReturnType<typeof FunnelStatsSchema.safeParse>;
       try {
         parsed = FunnelStatsSchema.safeParse(JSON.parse(row.statsJson));
@@ -99,6 +103,7 @@ export function auditDiscovery(raw: DbHandle['raw'], now: number, days = 3) {
       measuredRuns,
       coverage: {
         measuredShare: rows.length ? measuredRuns / rows.length : null,
+        missingStatsRuns,
         invalidStatsRuns,
         noSearchRuns,
         duplicateSeedRuns,
@@ -135,7 +140,7 @@ export function auditDiscovery(raw: DbHandle['raw'], now: number, days = 3) {
     previous: window(now - 2 * days * DAY, now - days * DAY),
     recent: window(now - days * DAY, now),
     caveats: [
-      'Only fully contained completed/aborted automatic runs with valid seed stats are measured.',
+      'Coverage includes fully contained completed/aborted automatic runs even without stats.',
       'Retained captures and quality tiers are current; not historical quality at capture.',
       'Newly retained means earliest surviving channel card is in the window, not first ever seen.',
       'Windows can contain different discovery strategies. Not a controlled causal experiment.',

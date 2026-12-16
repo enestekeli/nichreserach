@@ -123,10 +123,12 @@ it('compares populated windows, deduplicates channels and excludes invalid runs'
         now - day,
       );
     }
+    insertRun.run('missing', 'completed', config, null, now - 2 * day, now - day);
     const updated = auditDiscovery(raw, now, 3);
     expect(updated.recent.measuredRuns).toBe(1);
     expect(updated.recent.coverage).toMatchObject({
-      measuredShare: 0.2,
+      measuredShare: 1 / 6,
+      missingStatsRuns: 1,
       invalidStatsRuns: 1,
       noSearchRuns: 1,
       duplicateSeedRuns: 1,
