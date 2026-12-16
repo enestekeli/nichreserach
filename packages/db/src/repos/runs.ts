@@ -8,6 +8,7 @@ import {
 } from '@hype/shared';
 import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
+import { CheckpointSchema } from '../checkpoint-validation.js';
 import { runs } from '../schema.js';
 
 /** Motorun fazlarına ek olarak, çökme sonrası atanan durum. */
@@ -105,16 +106,8 @@ export class SqliteRunRepo {
       .get();
     if (row?.status !== 'interrupted') return null;
     const snapshot = this.loadSnapshot(runId);
-    if (
-      !snapshot ||
-      snapshot.runId !== runId ||
-      !CrawlConfigSchema.safeParse(snapshot.config).success ||
-      !Array.isArray(snapshot.frontier) ||
-      !Array.isArray(snapshot.sessionSeen) ||
-      !snapshot.budgets
-    ) {
-      return null;
-    }
+    if (!snapshot || snapshot.runId !== runId) return null;
+    if (!CheckpointSchema.safeParse(snapshot).success) return null;
     return snapshot;
   }
 

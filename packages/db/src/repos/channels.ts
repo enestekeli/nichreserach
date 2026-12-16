@@ -126,7 +126,13 @@ export class SqliteChannelCacheRepo implements ChannelCacheRepo {
 
     // Bozuk/eskimiş JSON önbelleği çökertmemeli: anlık görüntü yokmuş gibi
     // davranıp yeniden çekilmesine izin veriyoruz.
-    const parsed = UploadsSchema.safeParse(JSON.parse(row.uploadsJson));
+    let value: unknown;
+    try {
+      value = JSON.parse(row.uploadsJson);
+    } catch {
+      return null;
+    }
+    const parsed = UploadsSchema.safeParse(value);
     if (!parsed.success) return null;
 
     return {

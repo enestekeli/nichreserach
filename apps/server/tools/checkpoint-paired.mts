@@ -19,7 +19,9 @@ const p95 = (values: number[]): number =>
   [...values].sort((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1] ?? 0;
 const dir = mkdtempSync(join(tmpdir(), 'radar-paired-codec-'));
 
-async function measure(initialSeen: number, codec: 'json' | 'deflate', round: number) {
+type Codec = 'json' | 'deflate' | 'incremental';
+
+async function measure(initialSeen: number, codec: Codec, round: number) {
   const path = join(dir, `${initialSeen}-${codec}-${round}.db`);
   const storage = createStorage({ path, appVersion: 'paired-benchmark' });
   try {
@@ -51,11 +53,26 @@ async function measure(initialSeen: number, codec: 'json' | 'deflate', round: nu
       currentDepth: 1,
     };
     const write = raw.prepare('UPDATE runs SET frontier_snapshot_json = ? WHERE run_id = ?');
+    // Disposable experiment schema; no production migration or format change.
+    raw.exec('CREATE TABLE pilot_seen (position INTEGER PRIMARY KEY, video_id TEXT NOT NULL)');
+    const appendSeen = raw.prepare('INSERT INTO pilot_seen (position, video_id) VALUES (?, ?)');
+    if (codec === 'incremental') {
+      raw.transaction(() => {
+        for (const [position, videoId] of snapshot.sessionSeen.entries()) {
+          appendSeen.run(position, videoId);
+        }
+      })();
+    }
     let encodedBytes = 0;
     const commit = raw.transaction((videoId: string) => {
-      const json = JSON.stringify(snapshot);
+      const json = JSON.stringify(
+        codec === 'incremental' ? { ...snapshot, sessionSeen: [] } : snapshot,
+      );
       const value =
-        codec === 'json' ? json : deflateRawSync(Buffer.from(json), { level: 1 }).toString('base64');
+        codec === 'deflate'
+          ? deflateRawSync(Buffer.from(json), { level: 1 }).toString('base64')
+          : json;
+      if (codec === 'incremental') appendSeen.run(snapshot.sessionSeen.length - 1, videoId);
       encodedBytes = Buffer.byteLength(value);
       storage.observations.recordImmediate({
         runId,
@@ -76,16 +93,25 @@ async function measure(initialSeen: number, codec: 'json' | 'deflate', round: nu
       commit.immediate(videoId);
       if (i >= 10) times.push(performance.now() - start);
     }
-    const row = raw.prepare('SELECT frontier_snapshot_json FROM runs WHERE run_id = ?').get(runId) as {
+    const row = raw
+      .prepare('SELECT frontier_snapshot_json FROM runs WHERE run_id = ?')
+      .get(runId) as {
       frontier_snapshot_json: string;
     };
     const expected = JSON.stringify(snapshot);
-    const restored =
-      codec === 'json'
-        ? row.frontier_snapshot_json
-        : inflateRawSync(Buffer.from(row.frontier_snapshot_json, 'base64'), {
-            maxOutputLength: Buffer.byteLength(expected),
-          }).toString('utf8');
+    let restored = row.frontier_snapshot_json;
+    if (codec === 'deflate') {
+      restored = inflateRawSync(Buffer.from(restored, 'base64'), {
+        maxOutputLength: Buffer.byteLength(expected),
+      }).toString('utf8');
+    } else if (codec === 'incremental') {
+      const saved = JSON.parse(restored) as EngineSnapshot;
+      const rows = raw.prepare('SELECT video_id FROM pilot_seen ORDER BY position').all() as {
+        video_id: string;
+      }[];
+      saved.sessionSeen = rows.map((item) => item.video_id);
+      restored = JSON.stringify(saved);
+    }
     if (restored !== expected) throw new Error('Checkpoint roundtrip mismatch');
     if (storage.observations.listForRun(runId, samples + 10).length !== samples + 10) {
       throw new Error('Observation count mismatch');
@@ -121,6 +147,8 @@ try {
   for (const initialSeen of [100, 1000, 10000]) {
     await measure(initialSeen, 'json', 1);
     await measure(initialSeen, 'deflate', 1);
+    await measure(initialSeen, 'incremental', 1);
+    await measure(initialSeen, 'incremental', 2);
     await measure(initialSeen, 'deflate', 2);
     await measure(initialSeen, 'json', 2);
   }

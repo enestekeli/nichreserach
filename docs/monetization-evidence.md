@@ -921,3 +921,24 @@ roundtrip and observation counts. Automatic WAL checkpointing is
 disabled only in this experiment to measure accumulated WAL bytes.
 Production checkpoint format, transaction frequency, SQLite durability
 settings and network limits are unchanged.
+
+### R2/R8: validation and incremental checkpoint pilot
+
+CI 49723132186 verified 648 tests, both paired benchmarks and the
+security gate; only formatting in checkpoint-paired.mts failed.
+Realistic synthetic IDs showed deflate increased the Windows
+10,000-ID transaction time from about 101 to 360 ms per 100 writes
+and reduced WAL bytes only about 20%. Keep plain JSON in production.
+The paired benchmark now includes an incremental candidate storing
+sessionSeen in a separate ordered append-only table, atomically
+with the remaining checkpoint JSON and observation. Initial IDs
+are seeded before warmup. Both rounds verify exact reconstruction.
+The reported encodedBytes is the residual JSON size, not the total
+incremental database footprint; WAL and database bytes include the
+pilot table. No production schema or durability change is made.
+
+Interrupted checkpoint loading validates counters, frontier entries,
+card payloads, optional legacy fields and pending page cursors before
+offering resume. Invalid cache uploads JSON is treated as an absent
+snapshot without erasing metadata or user block verdicts. These changes
+do not repair corrupted data or make power-loss durability guarantees.
