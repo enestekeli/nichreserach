@@ -125,12 +125,20 @@ it('keeps recent explicit off-format evidence despite historical narrative uploa
 
 it('ranks varied multi-channel title evidence above single-channel repeated titles', () => {
   const same = Array.from({ length: 8 }, (_, i) =>
-    video(i + 100, 'Ancient sailors crossed the ocean'),
+    video(i + 100, 'How the ancient sailors crossed the ocean'),
   );
   function* rows() {
     yield { id: 'a', tier: 'strong' as const, uploads: same };
-    yield { id: 'b', tier: 'strong' as const, uploads: [video(200, 'How medieval castles were defended')] };
-    yield { id: 'c', tier: 'promising' as const, uploads: [video(201, 'Why medieval castles had towers')] };
+    yield {
+      id: 'b',
+      tier: 'strong' as const,
+      uploads: [video(200, 'How medieval castles were defended')],
+    };
+    yield {
+      id: 'c',
+      tier: 'promising' as const,
+      uploads: [video(201, 'Why medieval castles had towers')],
+    };
   }
   const result = deriveDiscoveryQueries(rows(), 'en', []);
   expect(result[0]).toMatchObject({
@@ -158,8 +166,16 @@ it('does not count the same video ID twice across cached channels', () => {
 it('labels matching titles across different video IDs as same-title evidence', () => {
   const result = deriveDiscoveryQueries(
     [
-      { id: 'a', tier: 'strong', uploads: [video(100, 'How the ancient sailors crossed the ocean')] },
-      { id: 'b', tier: 'strong', uploads: [video(101, 'How the ancient sailors crossed the ocean')] },
+      {
+        id: 'a',
+        tier: 'strong',
+        uploads: [video(100, 'How the ancient sailors crossed the ocean')],
+      },
+      {
+        id: 'b',
+        tier: 'strong',
+        uploads: [video(101, 'How the ancient sailors crossed the ocean')],
+      },
     ],
     'en',
     [],
@@ -169,7 +185,7 @@ it('labels matching titles across different video IDs as same-title evidence', (
   );
 });
 
-it('selects separate lexical trial phrases without treating them as distinct proven markets', () => {
+it('selects separate lexical trials without claiming proven markets', () => {
   expect(
     diverseDiscoveryTrials(['ancient sailors', 'ancient sailors crossed', 'medieval castles'], 2),
   ).toEqual(['ancient sailors', 'medieval castles']);
