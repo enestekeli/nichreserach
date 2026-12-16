@@ -190,7 +190,7 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
             next_due_at as nextDueAt, failures, enabled
        from tracking_queue where channel_id = ?`,
   );
-  const samples: { id: string; videos: RawVideoCard[] }[] = [];
+  const samples: { id: string; videos: RawVideoCard[]; snapshotAt: number | null }[] = [];
   const channels = [...latest.values()].map((record) => {
     const uploads: RawVideoCard[] = [];
     const ids = new Set<string>();
@@ -218,7 +218,7 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
     } catch {
       invalidRows += 1;
     }
-    samples.push({ id: record.channelId, videos: uploads });
+    samples.push({ id: record.channelId, videos: uploads, snapshotAt: record.snapshotAt });
     const videos = uploads.filter((video) => video.kind === 'video');
     const long = videos
       .filter(

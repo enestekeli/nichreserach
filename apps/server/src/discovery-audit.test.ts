@@ -11,6 +11,7 @@ it('reports empty windows without inventing quality rates', () => {
     expect(report.pool.channelsWithCacheRow).toBe(0);
     expect(report.previous.to).toBe(report.recent.from);
     expect(report.recent.measuredRuns).toBe(0);
+    expect(report.recent.coverage.measuredShare).toBeNull();
     expect(report.recent.qualityPer100BudgetRequests).toBeNull();
     expect(() => auditDiscovery(handle.raw, now, 0)).toThrow();
   } finally {
@@ -94,6 +95,11 @@ it('compares populated windows, deduplicates channels and excludes invalid runs'
     expect(report.previous.measuredRuns).toBe(1);
     expect(report.recent.eligibleRuns).toBe(2);
     expect(report.recent.measuredRuns).toBe(1);
+    expect(report.recent.coverage).toMatchObject({
+      measuredShare: 0.5,
+      invalidStatsRuns: 1,
+      retainedChannelsMissingCache: 0,
+    });
     expect(report.recent.retainedChannels).toBe(2);
     expect(report.recent.newlyRetainedChannels).toBe(1);
     expect(report.recent.newlyRetainedStrongNow).toBe(0);

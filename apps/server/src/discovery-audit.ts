@@ -37,6 +37,10 @@ export function auditDiscovery(raw: DbHandle['raw'], now: number, days = 3) {
     const rows = runs.all(from, to) as RunRow[];
     const ids = new Set<string>();
     let measuredRuns = 0;
+    let invalidStatsRuns = 0;
+    let noSearchRuns = 0;
+    let duplicateSeedRuns = 0;
+    let zeroBudgetRuns = 0;
     let searches = 0;
     let budgetRequests = 0;
     let scanned = 0;
@@ -46,13 +50,28 @@ export function auditDiscovery(raw: DbHandle['raw'], now: number, days = 3) {
       try {
         parsed = FunnelStatsSchema.safeParse(JSON.parse(row.statsJson));
       } catch {
+        invalidStatsRuns += 1;
         continue;
       }
-      if (!parsed.success) continue;
+      if (!parsed.success) {
+        invalidStatsRuns += 1;
+        continue;
+      }
       const seeds = (parsed.data.seedPerformance ?? []).filter((s) => s.searches > 0);
-      if (!seeds.length) continue;
-      measuredRuns += 1;
+      if (!seeds.length) {
+        noSearchRuns += 1;
+        continue;
+      }
       const searched = new Set(seeds.map((s) => s.query));
+      if (searched.size !== seeds.length) {
+        duplicateSeedRuns += 1;
+        continue;
+      }
+      if (seeds.reduce((sum, seed) => sum + seed.budgetRequests, 0) === 0) {
+        zeroBudgetRuns += 1;
+        continue;
+      }
+      measuredRuns += 1;
       for (const seed of seeds) {
         queries.add(seed.query);
         searches += seed.searches;
@@ -78,6 +97,14 @@ export function auditDiscovery(raw: DbHandle['raw'], now: number, days = 3) {
       to: new Date(to).toISOString(),
       eligibleRuns: rows.length,
       measuredRuns,
+      coverage: {
+        measuredShare: rows.length ? measuredRuns / rows.length : null,
+        invalidStatsRuns,
+        noSearchRuns,
+        duplicateSeedRuns,
+        zeroBudgetRuns,
+        retainedChannelsMissingCache: [...ids].filter((id) => !tiers.has(id)).length,
+      },
       searches,
       distinctQueries: queries.size,
       budgetRequests,
@@ -113,6 +140,7 @@ export function auditDiscovery(raw: DbHandle['raw'], now: number, days = 3) {
       'Newly retained means earliest surviving channel card is in the window, not first ever seen.',
       'Windows can contain different discovery strategies. Not a controlled causal experiment.',
       'Budget requests are internal accounting, not exact HTTP counts.',
+      'Coverage excludes duplicate seed records and runs without a measured request denominator.',
     ],
   };
 }
