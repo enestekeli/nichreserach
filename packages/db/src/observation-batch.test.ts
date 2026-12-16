@@ -32,12 +32,14 @@ describe('prepared observation batches', () => {
   it('uses an ordered index for the interrupted-run keyset query', () => {
     const storage = createStorage({ path: ':memory:', appVersion: 'test' });
     try {
-      const plan = storage.handle.raw.prepare(`
+      const plan = storage.handle.raw
+        .prepare(`
         EXPLAIN QUERY PLAN SELECT run_id, started_at FROM runs
         WHERE status = ? AND frontier_snapshot_json IS NOT NULL
           AND (started_at, run_id) < (?, ?)
         ORDER BY started_at DESC, run_id DESC LIMIT 32
-      `).all('interrupted', 100, 'z') as { detail: string }[];
+      `)
+        .all('interrupted', 100, 'z') as { detail: string }[];
       expect(plan.some((row) => row.detail.includes('idx_runs_resume_order'))).toBe(true);
       expect(plan.some((row) => row.detail.includes('TEMP B-TREE'))).toBe(false);
     } finally {

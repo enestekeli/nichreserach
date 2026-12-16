@@ -39,7 +39,12 @@ describe('checkpoint validation', () => {
     { sessionSeen: ['video1', 'video1'] },
     { evaluatedChannels: ['channel1', 'channel1'] },
     { seededQueries: ['q', 'q'] },
-    { queryWork: [['q', { searches: 1, budgetRequests: 1 }], ['q', { searches: 2, budgetRequests: 2 }]] },
+    {
+      queryWork: [
+        ['q', { searches: 1, budgetRequests: 1 }],
+        ['q', { searches: 2, budgetRequests: 2 }],
+      ],
+    },
     { queryWork: [['test', { searches: -1, budgetRequests: 0 }]] },
     { pendingSeed: { cards: [], query: null, ordered: null, nextIndex: 1 } },
     { pendingExpansion: { node: null, cards: [], nextIndex: 0, explorable: [] } },
@@ -63,7 +68,6 @@ describe('checkpoint validation', () => {
       }
       storage.handle.raw.exec('UPDATE runs SET started_at = 1');
       expect(storage.runs.findResumeCandidate()).toBe('a-valid');
-      expect(storage.runs.findResumable()?.runId).toBe('a-valid');
       expect(storage.runs.loadSnapshot('z-broken-0')).toBeNull();
       storage.handle.raw
         .prepare('UPDATE runs SET stats_json = ? WHERE run_id = ?')

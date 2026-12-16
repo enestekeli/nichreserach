@@ -198,8 +198,16 @@ export class SqliteRunRepo {
   }
 
   findResumable(): RunDetail | null {
-    const runId = this.findResumeCandidate();
-    return runId === null ? null : this.get(runId);
+    // Historical interrupted-run detail, even without a resumable checkpoint.
+    // The engine uses findResumeCandidate() for validated recovery.
+    const row = this.db
+      .select(DETAIL_COLUMNS)
+      .from(runs)
+      .where(eq(runs.status, 'interrupted'))
+      .orderBy(desc(runs.startedAt))
+      .limit(1)
+      .get();
+    return row === undefined ? null : toDetail(row);
   }
 }
 
