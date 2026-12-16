@@ -55,6 +55,7 @@ it('ranks measured opportunity evidence without claiming competition or monetiza
   const candidate = report.opportunityCandidates.find((row) => row.topic === 'ancient_history');
   expect(candidate?.measurementCoverage).toBe(0.5);
   expect(candidate?.medianD7ViewsPerDay).toBe(4000);
+  expect(candidate?.components.measuredGrowth).toBe(8);
   expect(candidate?.competition).toBe('unmeasured');
   expect(candidate?.monetizationVerified).toBe(false);
   expect(scoreOpportunity([measured, b]).evidenceScore).toBeGreaterThan(
@@ -67,8 +68,9 @@ it('keeps cross-language topic leads separate from copying evidence', () => {
   const a = channel('a', 'How the ancient Roman soldiers built wooden bridges');
   const b = channel('b', 'La vida de los soldados del imperio romano en España');
   const report = buildNicheIntelligence([a, b]);
-  expect(report.crossLanguageResearchLeads.find((row) => row.topic === 'ancient_history'))
-    .toMatchObject({ evidence: 'shared_topic_metadata', copyingVerified: false });
+  expect(
+    report.crossLanguageResearchLeads.find((row) => row.topic === 'ancient_history'),
+  ).toMatchObject({ evidence: 'shared_topic_metadata', copyingVerified: false });
   expect(report.opportunityCandidates).toEqual([]);
   expect(buildNicheIntelligence([a, a, b]).ambiguousChannelIds).toEqual(['a']);
 });

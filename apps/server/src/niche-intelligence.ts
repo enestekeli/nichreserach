@@ -97,8 +97,7 @@ export function buildNicheIntelligence(input: readonly NicheChannel[]) {
     countsById.set(channel.id, (countsById.get(channel.id) ?? 0) + 1);
   }
   const qualified = input.filter(
-    (c) =>
-      countsById.get(c.id) === 1 && (c.tier === 'strong' || c.tier === 'promising'),
+    (c) => countsById.get(c.id) === 1 && (c.tier === 'strong' || c.tier === 'promising'),
   );
   const groups = new Map<string, Set<string>>();
   const profiles = new Map<
@@ -296,9 +295,7 @@ function finiteNonnegative(value: number | null | undefined): value is number {
 /** A bounded evidence score for prioritizing manual research, not market profitability. */
 export function scoreOpportunity(channels: readonly NicheChannel[]) {
   const n = channels.length;
-  const views = channels.flatMap((c) =>
-    finiteNonnegative(c.medianViews) ? [c.medianViews] : [],
-  );
+  const views = channels.flatMap((c) => (finiteNonnegative(c.medianViews) ? [c.medianViews] : []));
   const growth = channels.flatMap((c) =>
     c.measuredD7 && finiteNonnegative(c.medianD7ViewsPerDay) ? [c.medianD7ViewsPerDay] : [],
   );
@@ -310,13 +307,19 @@ export function scoreOpportunity(channels: readonly NicheChannel[]) {
   const medianGrowth = median(growth);
   const medianAge = median(ages);
   const medianConcentration = median(concentration);
+  // Partial coverage must not earn the same points as a fully measured group.
+  const coverage = (count: number) => (n ? count / n : 0);
   const components = {
-    independentChannelSupport: Math.min(n / 5, 1) * 20,
+    distinctChannelSupport: Math.min(n / 5, 1) * 20,
     strongFormatShare: n ? (channels.filter((c) => c.tier === 'strong').length / n) * 20 : 0,
-    observedViews: medianViews === null ? 0 : Math.min(medianViews / 50000, 1) * 20,
-    measuredGrowth: medianGrowth === null ? 0 : Math.min(medianGrowth / 5000, 1) * 20,
-    youngChannels: medianAge === null ? 0 : Math.max(0, 1 - medianAge / 365) * 10,
-    viewConsistency: medianConcentration === null ? 0 : (1 - medianConcentration) * 10,
+    observedViews:
+      medianViews === null ? 0 : Math.min(medianViews / 50000, 1) * 20 * coverage(views.length),
+    measuredGrowth:
+      medianGrowth === null ? 0 : Math.min(medianGrowth / 5000, 1) * 20 * coverage(growth.length),
+    youngChannels:
+      medianAge === null ? 0 : Math.max(0, 1 - medianAge / 365) * 10 * coverage(ages.length),
+    viewConsistency:
+      medianConcentration === null ? 0 : (1 - medianConcentration) * 10 * coverage(concentration.length),
   };
   return {
     evidenceScore: Math.round(Object.values(components).reduce((sum, value) => sum + value, 0)),
@@ -324,7 +327,7 @@ export function scoreOpportunity(channels: readonly NicheChannel[]) {
     medianViews,
     medianD7ViewsPerDay: medianGrowth,
     medianAgeDays: medianAge,
-    measurementCoverage: n ? growth.length / n : 0,
+    measurementCoverage: coverage(growth.length),
     sampleCoverage: {
       views: views.length,
       growth: growth.length,
@@ -332,6 +335,7 @@ export function scoreOpportunity(channels: readonly NicheChannel[]) {
       consistency: concentration.length,
     },
     competition: 'unmeasured' as const,
+    independentOwnershipVerified: false as const,
     marketDemandVerified: false as const,
     monetizationVerified: false as const,
   };

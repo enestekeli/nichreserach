@@ -384,9 +384,10 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       medianD7ViewsPerDay: median(
         channel.videoGrowth.flatMap((video) => video.d7?.viewsPerDay ?? []),
       ),
-      ageDays: channel.joinedAt
-        ? Math.max(0, (now - Date.parse(channel.joinedAt)) / day)
-        : null,
+      ageDays:
+        channel.joinedAt && Date.parse(channel.joinedAt) <= now
+          ? (now - Date.parse(channel.joinedAt)) / day
+          : null,
       topViewShare: channel.quality.topViewShare,
     })),
   );
