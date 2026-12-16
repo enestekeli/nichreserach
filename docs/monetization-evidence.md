@@ -966,3 +966,19 @@ SQLite and deterministic statistical/lexical analysis (TF-IDF/BM25,
 MinHash, time series, clustering and fingerprints) before optional AI.
 Existing Ollama/Qwen/BGE integrations remain optional and development
 of those models is deferred. Measure bottlenecks before considering Rust.
+
+### R8: measure real checkpoint persistence
+
+CI 49729852676 passed 661 tests (74 files), typecheck, security gate,
+offline integration and existing benchmarks on both OSes. Only a
+formatting error in the incremental store remained; this revision
+uses a named transaction variable to resolve it.
+A separate production-writer benchmark now invokes the actual
+createCardCheckpointPersister and SqliteRunRepo paths for both modes,
+including digest validation, nested transaction handling, restoration
+and actual schema/index overhead. It compares 100/1000/10000 IDs, two
+reversed-order rounds per mode and 100 timed writes per round. Initial
+write and restore latency, P95, total latency, WAL and DB size and WAL
+drain time are reported. As before WAL autocheckpoint is disabled only
+inside temporary benchmark databases. Default production writes remain
+JSON until measured. No live collection or model development.

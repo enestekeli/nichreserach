@@ -37,7 +37,7 @@ export class IncrementalCheckpointStore {
   constructor(private readonly raw: DbHandle['raw']) {}
 
   write(snapshot: EngineSnapshot): number {
-    return this.raw.transaction(() => {
+    const write = this.raw.transaction(() => {
       const row = this.raw
         .prepare('SELECT frontier_snapshot_json FROM runs WHERE run_id = ?')
         .get(snapshot.runId) as { frontier_snapshot_json: string | null } | undefined;
@@ -70,7 +70,8 @@ export class IncrementalCheckpointStore {
         .run(JSON.stringify(value), snapshot.runId).changes;
       if (changes !== 1) throw new Error('Missing checkpoint run');
       return changes;
-    }).immediate();
+    });
+    return write.immediate();
   }
 
   read(runId: string, value: unknown): EngineSnapshot | null {

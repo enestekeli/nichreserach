@@ -61,6 +61,9 @@ jobs:
       - name: Paired SQLite codec benchmark
         if: ${{ !cancelled() }}
         run: pnpm research:checkpoint-paired 100
+      - name: Production checkpoint writer benchmark
+        if: ${{ !cancelled() }}
+        run: pnpm research:checkpoint-production 100
       - name: Queue lifecycle stress
         if: ${{ !cancelled() }}
         run: pnpm monetization:queue-soak 100
@@ -96,6 +99,9 @@ jobs:
       - name: Paired SQLite codec benchmark
         if: ${{ !cancelled() }}
         run: pnpm research:checkpoint-paired 100
+      - name: Production checkpoint writer benchmark
+        if: ${{ !cancelled() }}
+        run: pnpm research:checkpoint-production 100
       - if: ${{ !cancelled() }}
         run: pnpm monetization:queue-soak 100
       - if: ${{ !cancelled() }}
