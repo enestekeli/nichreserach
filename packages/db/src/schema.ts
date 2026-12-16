@@ -3,6 +3,7 @@ import {
   check,
   index,
   integer,
+  primaryKey,
   real,
   sqliteTable,
   text,
@@ -63,6 +64,19 @@ export const runs = sqliteTable(
     endedAt: integer('ended_at'),
   },
   (t) => [index('idx_runs_started').on(t.startedAt), index('idx_runs_status').on(t.status)],
+);
+
+/** Ordered seen IDs for versioned incremental checkpoints. */
+export const checkpointSeen = sqliteTable(
+  'checkpoint_seen',
+  {
+    runId: text('run_id')
+      .notNull()
+      .references(() => runs.runId, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    videoId: text('video_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.runId, t.position] })],
 );
 
 /**
@@ -293,6 +307,7 @@ export const schema = {
   appState,
   presets,
   runs,
+  checkpointSeen,
   channels,
   videos,
   observations,

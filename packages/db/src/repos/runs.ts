@@ -7,8 +7,9 @@ import {
   type RunDetail,
 } from '@hype/shared';
 import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
-import type { Db } from '../client.js';
 import { CheckpointSchema } from '../checkpoint-validation.js';
+import type { Db } from '../client.js';
+import type { IncrementalCheckpointStore } from '../incremental-checkpoint.js';
 import { runs } from '../schema.js';
 
 /** Motorun fazlarına ek olarak, çökme sonrası atanan durum. */
@@ -39,6 +40,8 @@ export class SqliteRunRepo {
     private readonly db: Db,
     private readonly now: () => number,
     private readonly appVersion: string,
+    private readonly incremental?: IncrementalCheckpointStore,
+    private readonly writeIncremental = false,
   ) {
     this.snapshotWriter = db
       .update(runs)
@@ -78,6 +81,7 @@ export class SqliteRunRepo {
   }
 
   saveSnapshot(snapshot: EngineSnapshot): number {
+    if (this.writeIncremental && this.incremental) return this.incremental.write(snapshot);
     return this.snapshotWriter.run({
       snapshot: JSON.stringify(snapshot),
       runId: snapshot.runId,
@@ -92,7 +96,9 @@ export class SqliteRunRepo {
       .get();
     if (row?.frontierSnapshotJson == null) return null;
     try {
-      return JSON.parse(row.frontierSnapshotJson) as EngineSnapshot;
+      const value: unknown = JSON.parse(row.frontierSnapshotJson);
+      if (this.incremental) return this.incremental.read(runId, value);
+      return value as EngineSnapshot;
     } catch {
       return null;
     }

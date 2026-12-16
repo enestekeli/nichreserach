@@ -67,7 +67,9 @@ describe('channel cache recovery', () => {
     try {
       await storage.channels.putVerdict('UC_test', 'user_blocked', null);
       storage.handle.raw
-        .prepare('UPDATE channels SET uploads_json = ?, snapshot_fetched_at = ? WHERE channel_id = ?')
+        .prepare(
+          'UPDATE channels SET uploads_json = ?, snapshot_fetched_at = ? WHERE channel_id = ?',
+        )
         .run('{broken', 1000, 'UC_test');
       const cached = await storage.channels.get('UC_test');
       expect(cached?.snapshot).toBeNull();

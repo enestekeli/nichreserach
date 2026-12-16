@@ -91,7 +91,11 @@ export class AppContext {
   private lastStats: FunnelStats | null = null;
 
   constructor(private readonly options: AppOptions) {
-    this.storage = createStorage({ path: options.dbPath, appVersion: APP_VERSION });
+    this.storage = createStorage({
+      path: options.dbPath,
+      appVersion: APP_VERSION,
+      incrementalCheckpoints: process.env.HYPE_INCREMENTAL_CHECKPOINTS === '1',
+    });
     this.bus = new TypedEventBus(systemClock, (error) =>
       options.logger.error({ err: error }, 'olay abonesi hata verdi'),
     );

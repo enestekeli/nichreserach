@@ -4,6 +4,7 @@ import {
   openExistingDatabase,
   openReadOnlyDatabase,
 } from './client.js';
+import { IncrementalCheckpointStore } from './incremental-checkpoint.js';
 import { KV_MAINTENANCE_LAST_RUN, runMaintenance, shouldRunMaintenance } from './maintenance.js';
 import { SqliteChannelCacheRepo } from './repos/channels.js';
 import { SqliteExportRepo } from './repos/exports.js';
@@ -40,6 +41,7 @@ export interface StorageOptions {
   appVersion: string;
   now?: () => number;
   mode?: 'startup' | 'maintenance' | 'readonly';
+  incrementalCheckpoints?: boolean;
 }
 
 export interface Storage {
@@ -76,7 +78,13 @@ export function createStorage(options: StorageOptions): Storage {
   const { db } = handle;
 
   const kv = new SqliteKvRepo(db, now);
-  const runs = new SqliteRunRepo(db, now, options.appVersion);
+  const runs = new SqliteRunRepo(
+    db,
+    now,
+    options.appVersion,
+    new IncrementalCheckpointStore(handle.raw),
+    options.incrementalCheckpoints === true,
+  );
   const presets = new SqlitePresetRepo(db, now);
 
   if (mode === 'startup') {

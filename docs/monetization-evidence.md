@@ -942,3 +942,27 @@ card payloads, optional legacy fields and pending page cursors before
 offering resume. Invalid cache uploads JSON is treated as an absent
 snapshot without erasing metadata or user block verdicts. These changes
 do not repair corrupted data or make power-loss durability guarantees.
+
+### R8: opt-in incremental storage and data-first roadmap
+
+CI 49728716055 passed 658 tests on both OSes, with two lint-only errors
+corrected in this change. At 10,000 realistic synthetic IDs, the paired
+Windows JSON/deflate/incremental transaction totals averaged
+132.8/432.2/29.7 ms per 100 writes. WAL fell from 22.12 to 2.90 MB
+for incremental storage with automatic checkpointing disabled in the
+experiment. Linux JSON/incremental averaged 57.3/11.4 ms.
+The actual store adds an append-only, ordered checkpoint_seen table,
+a versioned envelope and SHA-256 prefix/restore verification. It is
+opt-in via HYPE_INCREMENTAL_CHECKPOINTS=1; the default writer remains
+JSON until the real implementation is benchmarked and validated.
+Both current writer modes read legacy and incremental snapshots.
+Older binaries cannot resume incremental envelopes; revert to JSON
+with the current binary before downgrading. Migration is additive.
+The real writer incurs hash and transaction overhead not measured by
+the simplified pilot. No automatic data collection or data deletion.
+
+Roadmap: data-first, not local-model-first. Finish reliable acquisition,
+SQLite and deterministic statistical/lexical analysis (TF-IDF/BM25,
+MinHash, time series, clustering and fingerprints) before optional AI.
+Existing Ollama/Qwen/BGE integrations remain optional and development
+of those models is deferred. Measure bottlenecks before considering Rust.

@@ -64,6 +64,13 @@
       "when": 1795770000001,
       "tag": "0008_tracking_queue",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1795770000002,
+      "tag": "0009_checkpoint_seen",
+      "breakpoints": true
     }
   ]
 }
