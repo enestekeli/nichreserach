@@ -1,9 +1,6 @@
 import type { DbHandle } from '@hype/db';
 import { type CrawlConfig, CrawlConfigSchema, FunnelStatsSchema } from '@hype/shared';
-import {
-  deriveDiscoveryQueries,
-  iterateDiscoveryChannels,
-} from '../src/discovery-intelligence.js';
+import { deriveDiscoveryQueries, iterateDiscoveryChannels } from '../src/discovery-intelligence.js';
 import { selectDiscoveryTrials } from '../src/discovery-policy.js';
 import { discoveryReward, type ResearchFit } from '../src/research-fit.js';
 

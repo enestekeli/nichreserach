@@ -7,7 +7,7 @@ interface RunRow {
   profile: string;
   language: string | null;
   status: string;
-  statsJson: string;
+  statsJson: string | null;
 }
 
 /** Denominator and numerator are from the same completed/aborted automatic runs. */
@@ -19,7 +19,7 @@ export function discoveryEvidence(raw: DbHandle['raw'], tiers: ReadonlyMap<strin
               stats_json as statsJson
          from runs where json_valid(config_json)
           and json_extract(config_json, '$.discoveryProfile') is not null
-          and status in ('completed', 'aborted') and stats_json is not null
+          and status in ('completed', 'aborted')
          order by started_at desc limit 400`,
     )
     .all() as RunRow[];
@@ -41,13 +41,21 @@ export function discoveryEvidence(raw: DbHandle['raw'], tiers: ReadonlyMap<strin
   >();
   let measuredRuns = 0;
   for (const run of runs) {
+    if (run.statsJson === null) continue;
     let stats: ReturnType<typeof FunnelStatsSchema.safeParse>;
     try {
       stats = FunnelStatsSchema.safeParse(JSON.parse(run.statsJson));
     } catch {
       continue;
     }
-    if (!stats.success || !stats.data.seedPerformance?.length) continue;
+    if (!stats.success) continue;
+    const seeds = (stats.data.seedPerformance ?? []).filter((seed) => seed.searches > 0);
+    if (
+      new Set(seeds.map((seed) => seed.query)).size !== seeds.length ||
+      seeds.every((seed) => seed.budgetRequests <= 0)
+    ) {
+      continue;
+    }
     measuredRuns += 1;
     const cards = new Map<string, Set<string>>();
     for (const card of captures.iterate(run.runId) as IterableIterator<{
@@ -59,8 +67,8 @@ export function discoveryEvidence(raw: DbHandle['raw'], tiers: ReadonlyMap<strin
       ids.add(card.channelId);
       cards.set(card.query, ids);
     }
-    for (const seed of stats.data.seedPerformance) {
-      if (seed.searches < 1) continue;
+    for (const seed of seeds) {
+      if (seed.budgetRequests <= 0) continue;
       const key = JSON.stringify([run.language, seed.query]);
       const item = totals.get(key) ?? {
         query: seed.query,

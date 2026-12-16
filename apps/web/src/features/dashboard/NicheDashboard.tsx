@@ -33,6 +33,19 @@ interface NicheReport {
   };
 }
 
+const topics: Record<string, string> = {
+  ancient_history: 'Antik tarih',
+  bible_religion: 'İnanç ve din',
+  prehistoric_life: 'Tarih öncesi yaşam',
+  earth_space: 'Dünya ve uzay',
+  engineering: 'Mühendislik',
+  business_economics: 'İş ve ekonomi',
+  survival_daily_life: 'Hayatta kalma ve gündelik yaşam',
+  psychology: 'Psikoloji',
+  hypothetical: 'Varsayımsal senaryolar',
+  technology_ai: 'Teknoloji ve yapay zekâ',
+  geography: 'Coğrafya',
+};
 const number = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 });
 const fmt = (value: number | null) => (value === null ? 'Ölçülmedi' : number.format(value));
 
@@ -128,7 +141,7 @@ export function NicheDashboard() {
               className="rounded border border-line bg-surface p-3"
             >
               <h3 className="font-medium">
-                {row.topic} · {row.language.toUpperCase()} · {row.evidenceScore}/100
+                {topics[row.topic] ?? row.topic} · {row.language.toUpperCase()} · {row.evidenceScore}/100
               </h3>
               <p>
                 {row.channelIds.length} kanal · Medyan izlenme: {fmt(row.medianViews)} · 7 günlük
@@ -156,7 +169,7 @@ export function NicheDashboard() {
           <h2 className="font-semibold">Çok dilli konu adayları</h2>
           {data.nicheIntelligence.crossLanguageResearchLeads.map((row) => (
             <div key={row.topic} className="rounded border border-line p-3">
-              {row.topic} ·{' '}
+              {topics[row.topic] ?? row.topic} ·{' '}
               {row.languages.map((lang) => `${lang.language}: ${lang.channelIds.length}`).join(' · ')}
             </div>
           ))}

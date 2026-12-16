@@ -48,7 +48,8 @@ export function selectDiscoveryTrials(
     }
   };
   const eligible = [...base, ...dynamic].filter((query) => !exhausted(query));
-  const exploratory = eligible.filter((query) => score(query) === 0).sort(leastTried);
+  const exploratory = base.filter((query) => !exhausted(query) && score(query) === 0);
+  exploratory.sort(leastTried);
   // Always reserve an exploration slot when an unproven eligible query exists.
   take(exploratory, related ? 1 : 2, 'exploration');
   take(
