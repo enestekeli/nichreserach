@@ -381,6 +381,13 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       uploads: sampleById.get(channel.id) ?? [],
       measuredH24: channel.videoGrowth.some((video) => video.h24 !== null),
       measuredD7: channel.videoGrowth.some((video) => video.d7 !== null),
+      medianD7ViewsPerDay: median(
+        channel.videoGrowth.flatMap((video) => video.d7?.viewsPerDay ?? []),
+      ),
+      ageDays: channel.joinedAt
+        ? Math.max(0, (now - Date.parse(channel.joinedAt)) / day)
+        : null,
+      topViewShare: channel.quality.topViewShare,
     })),
   );
 

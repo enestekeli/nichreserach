@@ -1,6 +1,6 @@
 import type { RawVideoCard } from '@hype/shared';
 import { expect, it } from 'vitest';
-import { buildNicheIntelligence } from './niche-intelligence.js';
+import { buildNicheIntelligence, scoreOpportunity } from './niche-intelligence.js';
 
 function channel(id: string, title: string, tier: 'strong' | 'off_format' = 'strong') {
   const uploads: RawVideoCard[] = Array.from({ length: 4 }, (_, i) => ({
@@ -39,4 +39,36 @@ it('keeps unknown topics visible and does not infer similarities from one title'
   expect(result.classifiedChannels).toBe(0);
   expect(result.unclassifiedChannels).toEqual(['a']);
   expect(result.similarChannels).toEqual([]);
+});
+
+it('ranks measured opportunity evidence without claiming competition or monetization', () => {
+  const a = channel('a', 'How the ancient Roman soldiers built wooden bridges');
+  const b = channel('b', 'How the ancient Roman soldiers crossed the river');
+  const measured = {
+    ...a,
+    measuredD7: true,
+    medianD7ViewsPerDay: 4000,
+    ageDays: 30,
+    topViewShare: 0.25,
+  };
+  const report = buildNicheIntelligence([measured, b]);
+  const candidate = report.opportunityCandidates.find((row) => row.topic === 'ancient_history');
+  expect(candidate?.measurementCoverage).toBe(0.5);
+  expect(candidate?.medianD7ViewsPerDay).toBe(4000);
+  expect(candidate?.competition).toBe('unmeasured');
+  expect(candidate?.monetizationVerified).toBe(false);
+  expect(scoreOpportunity([measured, b]).evidenceScore).toBeGreaterThan(
+    scoreOpportunity([a, b]).evidenceScore,
+  );
+  expect(scoreOpportunity([a, b]).medianD7ViewsPerDay).toBeNull();
+});
+
+it('keeps cross-language topic leads separate from copying evidence', () => {
+  const a = channel('a', 'How the ancient Roman soldiers built wooden bridges');
+  const b = channel('b', 'La vida de los soldados del imperio romano en España');
+  const report = buildNicheIntelligence([a, b]);
+  expect(report.crossLanguageResearchLeads.find((row) => row.topic === 'ancient_history'))
+    .toMatchObject({ evidence: 'shared_topic_metadata', copyingVerified: false });
+  expect(report.opportunityCandidates).toEqual([]);
+  expect(buildNicheIntelligence([a, a, b]).ambiguousChannelIds).toEqual(['a']);
 });

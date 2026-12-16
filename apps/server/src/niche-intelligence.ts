@@ -57,6 +57,9 @@ interface NicheChannel {
   uploads: readonly RawVideoCard[];
   measuredH24: boolean;
   measuredD7: boolean;
+  medianD7ViewsPerDay?: number | null;
+  ageDays?: number | null;
+  topViewShare?: number | null;
 }
 
 const STOP = new Set(
@@ -89,7 +92,14 @@ function phrases(title: string): Set<string> {
 }
 
 export function buildNicheIntelligence(input: readonly NicheChannel[]) {
-  const qualified = input.filter((c) => c.tier === 'strong' || c.tier === 'promising');
+  const countsById = new Map<string, number>();
+  for (const channel of input) {
+    countsById.set(channel.id, (countsById.get(channel.id) ?? 0) + 1);
+  }
+  const qualified = input.filter(
+    (c) =>
+      countsById.get(c.id) === 1 && (c.tier === 'strong' || c.tier === 'promising'),
+  );
   const groups = new Map<string, Set<string>>();
   const profiles = new Map<
     string,
@@ -97,15 +107,25 @@ export function buildNicheIntelligence(input: readonly NicheChannel[]) {
   >();
   const index = new Map<string, Set<string>>();
   for (const channel of qualified) {
-    const videos = [...new Map(channel.uploads.map((v) => [v.videoId, v])).values()].filter(
-      (v) =>
-        v.kind === 'video' &&
-        (v.durationSec ?? 0) >= 480 &&
-        titleFormatSignals(v.title).length === 0,
-    );
+    const videos = [
+      ...new Map(
+        channel.uploads
+          .filter((v) => !v.channelId || v.channelId === channel.id)
+          .map((v) => [v.videoId, v]),
+      ).values(),
+    ]
+      .filter(
+        (v) =>
+          v.kind === 'video' &&
+          (v.durationSec ?? 0) >= 480 &&
+          titleFormatSignals(v.title).length === 0,
+      )
+      .sort((a, b) => (a.publishedAgeDays ?? Infinity) - (b.publishedAgeDays ?? Infinity))
+      .slice(0, 15);
+    const videoLanguages = new Map(videos.map((v) => [v.videoId, detectLanguage(v.title)]));
     const counts = new Map<string, number>();
     for (const video of videos) {
-      const language = detectLanguage(video.title) ?? 'unknown';
+      const language = videoLanguages.get(video.videoId) ?? 'unknown';
       counts.set(language, (counts.get(language) ?? 0) + 1);
     }
     const ordered = [...counts].sort((a, b) => b[1] - a[1]);
@@ -119,7 +139,7 @@ export function buildNicheIntelligence(input: readonly NicheChannel[]) {
       for (const [topic, regex] of TOPICS) {
         if (regex.test(normalized)) topicCounts.set(topic, (topicCounts.get(topic) ?? 0) + 1);
       }
-      if (language === 'unknown' || detectLanguage(video.title) !== language) continue;
+      if (language === 'unknown' || videoLanguages.get(video.videoId) !== language) continue;
       for (const phrase of phrases(video.title)) {
         termCounts.set(phrase, (termCounts.get(phrase) ?? 0) + 1);
       }
@@ -138,7 +158,7 @@ export function buildNicheIntelligence(input: readonly NicheChannel[]) {
       ids.add(channel.id);
       groups.set(topic, ids);
     }
-    for (const term of terms) {
+    for (const term of language === 'unknown' ? [] : terms) {
       const key = JSON.stringify([language, term]);
       const ids = index.get(key) ?? new Set<string>();
       ids.add(channel.id);
@@ -209,8 +229,49 @@ export function buildNicheIntelligence(input: readonly NicheChannel[]) {
     })
     .filter((pair) => pair.similarity >= 0.2)
     .sort((a, b) => b.similarity - a.similarity || b.shared.length - a.shared.length);
+  const opportunityCandidates = topicGroups.flatMap((group) =>
+    group.languages.flatMap((row) => {
+      const members = group.channelIds.flatMap((id) => {
+        const profile = profiles.get(id);
+        return profile?.language === row.language ? [profile.channel] : [];
+      });
+      if (members.length < 2) return [];
+      return [
+        {
+          topic: group.topic,
+          language: row.language,
+          channelIds: members.map((channel) => channel.id).sort(),
+          ...scoreOpportunity(members),
+        },
+      ];
+    }),
+  );
+  const crossLanguageResearchLeads = topicGroups.flatMap((group) => {
+    const supported = group.languages.filter((row) => row.channels > 0);
+    if (supported.length < 2) return [];
+    return [
+      {
+        topic: group.topic,
+        languages: supported.map((row) => ({
+          language: row.language,
+          channelIds: group.channelIds.filter((id) => profiles.get(id)?.language === row.language),
+        })),
+        evidence: 'shared_topic_metadata' as const,
+        copyingVerified: false as const,
+      },
+    ];
+  });
   return {
     qualifiedChannels: qualified.length,
+    ambiguousChannelIds: [...countsById].filter(([, count]) => count > 1).map(([id]) => id).sort(),
+    opportunityCandidates: opportunityCandidates.sort(
+      (a, b) =>
+        b.evidenceScore - a.evidenceScore ||
+        b.measurementCoverage - a.measurementCoverage ||
+        a.topic.localeCompare(b.topic) ||
+        a.language.localeCompare(b.language),
+    ),
+    crossLanguageResearchLeads,
     classifiedChannels: [...profiles.values()].filter((p) => p.topics.length > 0).length,
     unclassifiedChannels: [...profiles.values()]
       .filter((p) => !p.topics.length)
@@ -225,5 +286,53 @@ export function buildNicheIntelligence(input: readonly NicheChannel[]) {
     similarChannels: similarChannels.slice(0, 200),
     caveat:
       'Repeated metadata terms only. Overlapping groups; no semantic translation, ownership or market demand verification.',
+  };
+}
+
+function finiteNonnegative(value: number | null | undefined): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+/** A bounded evidence score for prioritizing manual research, not market profitability. */
+export function scoreOpportunity(channels: readonly NicheChannel[]) {
+  const n = channels.length;
+  const views = channels.flatMap((c) =>
+    finiteNonnegative(c.medianViews) ? [c.medianViews] : [],
+  );
+  const growth = channels.flatMap((c) =>
+    c.measuredD7 && finiteNonnegative(c.medianD7ViewsPerDay) ? [c.medianD7ViewsPerDay] : [],
+  );
+  const ages = channels.flatMap((c) => (finiteNonnegative(c.ageDays) ? [c.ageDays] : []));
+  const concentration = channels.flatMap((c) =>
+    finiteNonnegative(c.topViewShare) && c.topViewShare <= 1 ? [c.topViewShare] : [],
+  );
+  const medianViews = median(views);
+  const medianGrowth = median(growth);
+  const medianAge = median(ages);
+  const medianConcentration = median(concentration);
+  const components = {
+    independentChannelSupport: Math.min(n / 5, 1) * 20,
+    strongFormatShare: n ? (channels.filter((c) => c.tier === 'strong').length / n) * 20 : 0,
+    observedViews: medianViews === null ? 0 : Math.min(medianViews / 50000, 1) * 20,
+    measuredGrowth: medianGrowth === null ? 0 : Math.min(medianGrowth / 5000, 1) * 20,
+    youngChannels: medianAge === null ? 0 : Math.max(0, 1 - medianAge / 365) * 10,
+    viewConsistency: medianConcentration === null ? 0 : (1 - medianConcentration) * 10,
+  };
+  return {
+    evidenceScore: Math.round(Object.values(components).reduce((sum, value) => sum + value, 0)),
+    components,
+    medianViews,
+    medianD7ViewsPerDay: medianGrowth,
+    medianAgeDays: medianAge,
+    measurementCoverage: n ? growth.length / n : 0,
+    sampleCoverage: {
+      views: views.length,
+      growth: growth.length,
+      age: ages.length,
+      consistency: concentration.length,
+    },
+    competition: 'unmeasured' as const,
+    marketDemandVerified: false as const,
+    monetizationVerified: false as const,
   };
 }

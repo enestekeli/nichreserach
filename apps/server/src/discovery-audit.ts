@@ -11,12 +11,7 @@ interface RunRow {
 }
 
 /** Compare equal, fully elapsed windows; quality is always evaluated at audit time. */
-export function auditDiscovery(
-  raw: DbHandle['raw'],
-  now: number,
-  days = 3,
-  qualityAt = now,
-) {
+export function auditDiscovery(raw: DbHandle['raw'], now: number, days = 3, qualityAt = now) {
   if (!Number.isInteger(days) || days < 1 || days > 30) throw new Error('Invalid window days');
   const tiers = new Map<string, ResearchFit>();
   for (const channel of iterateDiscoveryChannels(raw, qualityAt)) {
