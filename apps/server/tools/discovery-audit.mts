@@ -14,7 +14,7 @@ if (!Number.isFinite(now) || now > Date.now() || process.argv.length > 4) {
 }
 const handle = openReadOnlyDatabase(path);
 try {
-  const report = handle.raw.transaction(() => auditDiscovery(handle.raw, now, days))();
+  const report = handle.raw.transaction(() => auditDiscovery(handle.raw, now, days, Date.now()))();
   const directory = resolve(root, 'exports');
   mkdirSync(directory, { recursive: true });
   const stamp = report.createdAt.replace(/[:.]/g, '-');

@@ -73,9 +73,7 @@ export function repeatedContentEvidence(samples: readonly ChannelSample[]) {
   for (const entries of index.values()) {
     // Very common titles are not useful evidence and may produce quadratic noise.
     if (entries.size < 2 || entries.size > 20) continue;
-    const ids = [...entries.keys()]
-      .filter((id) => entries.get(id)?.size === 1)
-      .sort();
+    const ids = [...entries.keys()].filter((id) => entries.get(id)?.size === 1).sort();
     for (let a = 0; a < ids.length; a++) {
       for (let b = a + 1; b < ids.length; b++) {
         const left = ids[a];

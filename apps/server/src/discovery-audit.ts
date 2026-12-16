@@ -11,10 +11,15 @@ interface RunRow {
 }
 
 /** Compare equal, fully elapsed windows; quality is always evaluated at audit time. */
-export function auditDiscovery(raw: DbHandle['raw'], now: number, days = 3) {
+export function auditDiscovery(
+  raw: DbHandle['raw'],
+  now: number,
+  days = 3,
+  qualityAt = now,
+) {
   if (!Number.isInteger(days) || days < 1 || days > 30) throw new Error('Invalid window days');
   const tiers = new Map<string, ResearchFit>();
-  for (const channel of iterateDiscoveryChannels(raw, now)) {
+  for (const channel of iterateDiscoveryChannels(raw, qualityAt)) {
     tiers.set(channel.id, channel.tier);
   }
   const runs = raw.prepare(
@@ -134,7 +139,8 @@ export function auditDiscovery(raw: DbHandle['raw'], now: number, days = 3) {
   for (const tier of tiers.values()) counts[tier] += 1;
   return {
     schema: 'hype-radar.discovery-audit.v1',
-    createdAt: new Date(now).toISOString(),
+    createdAt: new Date(qualityAt).toISOString(),
+    windowEnd: new Date(now).toISOString(),
     windowDays: days,
     pool: { channelsWithCacheRow: tiers.size, tiers: counts },
     previous: window(now - 2 * days * DAY, now - days * DAY),
