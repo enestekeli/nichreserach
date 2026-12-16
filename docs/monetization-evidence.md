@@ -878,3 +878,28 @@ A new independent codec experiment measures level-1 raw deflate with
 base64 storage overhead and exact roundtrip validation. It does not
 change production encoding, SQLite settings or checkpoint frequency.
 Synthetic sequential identifiers may compress better than real IDs.
+
+### Adopt verified security candidate
+
+CI 49707912776 verified the candidate on Linux and Windows: all 646
+tests, typecheck, offline integration, web build and benchmark passed.
+The full audit fell from 46 findings (22 high, 19 moderate, 5 low) to 19
+(14 moderate, 5 low); production-only reported 14 (9 moderate, 5 low).
+No high or critical findings remained in the candidate audit at that time.
+The exact registry-resolved manifest and lockfile diff from the Linux
+candidate job 153121010207 is applied to the development branch, with
+every context line and hunk count checked against the previous files.
+The temporary candidate job is removed; the normal CI now fails on
+high or critical audit findings (including audit service failures).
+Remaining low/moderate findings require separate review. New branch CI
+must still confirm the frozen install, native Sharp/FFmpeg integration
+and queue recovery with the committed dependency set.
+
+Codec experiment: 45884/55786/163788 JSON bytes became
+7732/11416/41052 base64-compressed bytes (83.1/79.5/74.9% reduction).
+Windows encode medians were 0.207/0.213/0.624 ms and decode medians
+0.060/0.062/0.230 ms. These were synthetic sequential IDs and isolated
+codec measurements, not actual compressed SQLite transaction timings.
+Compression is deliberately not enabled. The next benchmark must
+compare complete transactions and WAL behavior on the same runner
+with realistic ID entropy, without weakening the atomic boundary.

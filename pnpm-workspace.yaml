@@ -9,3 +9,10 @@ allowBuilds:
   better-sqlite3: true
   # Önceden derlenmiş ikili (@img/sharp-win32-x64) yeterli; kaynaktan derleme gerekmiyor.
   sharp: false
+
+overrides:
+  "fast-uri@3": "3.1.7"
+  "fast-uri@4": "4.1.4"
+  "nanoid@3": "3.3.18"
+  "source-map-js@1": "1.2.2"
+  "ws@8": "8.23.0"
