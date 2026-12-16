@@ -856,3 +856,25 @@ card observations and checkpoint writes and selects only metadata for
 run lists/details. Dedupe maintenance uses bounded transactional batches
 and linear duplicate-channel accounting. No automatic pruning, schema
 change, snapshot compression or weaker durability setting was added.
+
+### Candidate and checkpoint follow-up
+
+CI 49701459636 passed all 646 tests and both checkpoint benchmarks,
+but lint and TypeScript failed on the new prepared update placeholder.
+The placeholder is now wrapped in a SQL expression as required by
+Drizzle's update typing, and the reported format issue is corrected.
+The isolated candidate installed successfully and reduced the audit
+from 46 findings to 19 (5 low, 14 moderate, no high or critical).
+Its typecheck failed on the same source error; candidate unit tests
+were not executed by the previous chained command. The candidate now
+runs on Linux and Windows, with separate test, build, benchmark and
+production audit steps. The committed lockfile is still unchanged.
+
+Prepared-statement benchmark medians (100/1000/10000 seen IDs):
+Windows 0.283/0.314/0.773 ms, Linux 0.191/0.173/0.508 ms.
+Windows large-fixture P95 increased to 7.743 ms from 6.845 ms.
+These are independent CI runners, not proof of causal speedup.
+A new independent codec experiment measures level-1 raw deflate with
+base64 storage overhead and exact roundtrip validation. It does not
+change production encoding, SQLite settings or checkpoint frequency.
+Synthetic sequential identifiers may compress better than real IDs.

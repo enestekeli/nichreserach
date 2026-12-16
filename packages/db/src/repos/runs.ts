@@ -41,7 +41,7 @@ export class SqliteRunRepo {
   ) {
     this.snapshotWriter = db
       .update(runs)
-      .set({ frontierSnapshotJson: sql.placeholder('snapshot') })
+      .set({ frontierSnapshotJson: sql`${sql.placeholder('snapshot')}` })
       .where(eq(runs.runId, sql.placeholder('runId')))
       .prepare();
   }
@@ -98,7 +98,11 @@ export class SqliteRunRepo {
   }
 
   loadInterruptedSnapshot(runId: string): EngineSnapshot | null {
-    const row = this.db.select({ status: runs.status }).from(runs).where(eq(runs.runId, runId)).get();
+    const row = this.db
+      .select({ status: runs.status })
+      .from(runs)
+      .where(eq(runs.runId, runId))
+      .get();
     if (row?.status !== 'interrupted') return null;
     const snapshot = this.loadSnapshot(runId);
     if (

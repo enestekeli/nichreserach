@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import type { EngineSnapshot } from '@hype/core';
 import { createCardCheckpointPersister, createStorage } from '@hype/db';
 import { DEFAULT_CRAWL_CONFIG } from '@hype/shared';
@@ -73,6 +74,41 @@ try {
         throw new Error('Observation count mismatch');
       }
       const walBytes = statSync(`${path}-wal`).size;
+      // Independent codec experiment: never change the persisted checkpoint format here.
+      const json = JSON.stringify(snapshot);
+      const source = Buffer.from(json, 'utf8');
+      const encodeMs: number[] = [];
+      const decodeMs: number[] = [];
+      let encodedBytes = 0;
+      for (let i = 0; i < samples + warmup; i++) {
+        const encodeStart = performance.now();
+        const encoded = deflateRawSync(source, { level: 1 }).toString('base64');
+        const encodeElapsed = performance.now() - encodeStart;
+        const decodeStart = performance.now();
+        const decoded = inflateRawSync(Buffer.from(encoded, 'base64'), {
+          maxOutputLength: source.length,
+        });
+        const decodeElapsed = performance.now() - decodeStart;
+        if (!decoded.equals(source)) throw new Error('Checkpoint codec roundtrip mismatch');
+        encodedBytes = Buffer.byteLength(encoded);
+        if (i >= warmup) {
+          encodeMs.push(encodeElapsed);
+          decodeMs.push(decodeElapsed);
+        }
+      }
+      console.log(
+        JSON.stringify({
+          fixture: 'checkpoint-codec-experiment',
+          initialSeen: seenCount,
+          samples,
+          rawBytes: source.length,
+          encodedBytes,
+          encodeMedianMs: percentile(encodeMs, 0.5),
+          encodeP95Ms: percentile(encodeMs, 0.95),
+          decodeMedianMs: percentile(decodeMs, 0.5),
+          decodeP95Ms: percentile(decodeMs, 0.95),
+        }),
+      );
       console.log(
         JSON.stringify({
           fixture: 'synthetic-skip-and-checkpoint',
