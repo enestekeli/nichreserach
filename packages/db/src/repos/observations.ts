@@ -99,11 +99,11 @@ export class SqliteObservationRepo {
       createdAt,
     }));
 
-    this.db.transaction((tx) => {
+    this.db.transaction(() => {
       for (const row of rows) {
-        // Aynı taramada aynı video iki kez gözlemlenebilir (farklı ebeveynden);
-        // ilk gözlem korunur.
-        tx.insert(observations).values(row).onConflictDoNothing().run();
+        // The prepared statement uses this same synchronous SQLite connection.
+        // First observation wins; a failed transaction leaves the batch available for retry.
+        this.immediateWriter.run(row);
       }
     });
     this.buffer = [];

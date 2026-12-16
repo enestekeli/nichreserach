@@ -97,8 +97,11 @@ export class SqliteRunRepo {
     if (row?.frontierSnapshotJson == null) return null;
     try {
       const value: unknown = JSON.parse(row.frontierSnapshotJson);
-      if (this.incremental) return this.incremental.read(runId, value);
-      return value as EngineSnapshot;
+      const snapshot = this.incremental
+        ? this.incremental.read(runId, value)
+        : (value as EngineSnapshot | null);
+      if (!snapshot || snapshot.runId !== runId) return null;
+      return CheckpointSchema.safeParse(snapshot).success ? snapshot : null;
     } catch {
       return null;
     }
@@ -111,21 +114,35 @@ export class SqliteRunRepo {
       .where(eq(runs.runId, runId))
       .get();
     if (row?.status !== 'interrupted') return null;
-    const snapshot = this.loadSnapshot(runId);
-    if (!snapshot || snapshot.runId !== runId) return null;
-    if (!CheckpointSchema.safeParse(snapshot).success) return null;
-    return snapshot;
+    return this.loadSnapshot(runId);
   }
 
   findResumeCandidate(): string | null {
-    const rows = this.db
-      .select({ runId: runs.runId })
-      .from(runs)
-      .where(and(eq(runs.status, 'interrupted'), isNotNull(runs.frontierSnapshotJson)))
-      .orderBy(desc(runs.startedAt))
-      .limit(20)
-      .all();
-    return rows.find((row) => this.loadInterruptedSnapshot(row.runId) !== null)?.runId ?? null;
+    // Keyset pagination: no fixed historical cutoff, including equal timestamps.
+    const pageSize = 32;
+    let cursor: { runId: string; startedAt: number } | undefined;
+    for (;;) {
+      const rows: { runId: string; startedAt: number }[] = this.db
+        .select({ runId: runs.runId, startedAt: runs.startedAt })
+        .from(runs)
+        .where(
+          and(
+            eq(runs.status, 'interrupted'),
+            isNotNull(runs.frontierSnapshotJson),
+            cursor
+              ? sql`(${runs.startedAt}, ${runs.runId}) < (${cursor.startedAt}, ${cursor.runId})`
+              : undefined,
+          ),
+        )
+        .orderBy(desc(runs.startedAt), desc(runs.runId))
+        .limit(pageSize)
+        .all();
+      for (const row of rows) {
+        if (this.loadInterruptedSnapshot(row.runId) !== null) return row.runId;
+      }
+      if (rows.length < pageSize) return null;
+      cursor = rows[rows.length - 1];
+    }
   }
 
   latestStatus(): RunStatus | null {
@@ -181,14 +198,8 @@ export class SqliteRunRepo {
   }
 
   findResumable(): RunDetail | null {
-    const row = this.db
-      .select(DETAIL_COLUMNS)
-      .from(runs)
-      .where(eq(runs.status, 'interrupted'))
-      .orderBy(desc(runs.startedAt))
-      .limit(1)
-      .get();
-    return row === undefined ? null : toDetail(row);
+    const runId = this.findResumeCandidate();
+    return runId === null ? null : this.get(runId);
   }
 }
 
@@ -220,6 +231,10 @@ function mapStatus(status: string): RunDetail['status'] {
 
 function parseStats(json: string | null): FunnelStats | null {
   if (json === null) return null;
-  const parsed = FunnelStatsSchema.safeParse(JSON.parse(json));
-  return parsed.success ? parsed.data : null;
+  try {
+    const parsed = FunnelStatsSchema.safeParse(JSON.parse(json));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
 }

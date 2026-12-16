@@ -4,6 +4,7 @@ import { z } from 'zod';
 const count = z.number().int().nonnegative();
 const id = z.string().min(1);
 const nullableId = id.nullable();
+const unique = <T>(values: readonly T[]): boolean => new Set(values).size === values.length;
 
 const frontierEntry = z.object({
   videoId: id,
@@ -54,15 +55,16 @@ export const CheckpointSchema = z.object({
       requestsClassB: count,
     })
     .refine((value) => value.requestsTotal === value.requestsClassA + value.requestsClassB),
-  sessionSeen: z.array(id),
+  sessionSeen: z.array(id).refine(unique),
   currentSeedId: nullableId,
   currentDepth: count,
-  evaluatedChannels: z.array(id).optional(),
+  evaluatedChannels: z.array(id).refine(unique).optional(),
   seedScans: z.record(z.string(), count).optional(),
   queryWork: z
     .array(z.tuple([z.string(), z.object({ searches: count, budgetRequests: count })]))
+    .refine((entries) => unique(entries.map(([query]) => query)))
     .optional(),
-  seededQueries: z.array(z.string()).optional(),
+  seededQueries: z.array(z.string()).refine(unique).optional(),
   nextSeedIndex: count.optional(),
   expansionsSinceSeed: count.optional(),
   pendingExpansion: expansion.nullable().optional(),

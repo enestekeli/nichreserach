@@ -63,7 +63,11 @@ export const runs = sqliteTable(
     startedAt: integer('started_at').notNull(),
     endedAt: integer('ended_at'),
   },
-  (t) => [index('idx_runs_started').on(t.startedAt), index('idx_runs_status').on(t.status)],
+  (t) => [
+    index('idx_runs_started').on(t.startedAt),
+    index('idx_runs_status').on(t.status),
+    index('idx_runs_resume_order').on(t.status, t.startedAt, t.runId),
+  ],
 );
 
 /** Ordered seen IDs for versioned incremental checkpoints. */

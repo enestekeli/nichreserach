@@ -71,6 +71,13 @@
       "when": 1795770000002,
       "tag": "0009_checkpoint_seen",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1795770000003,
+      "tag": "0010_resume_order",
+      "breakpoints": true
     }
   ]
 }
