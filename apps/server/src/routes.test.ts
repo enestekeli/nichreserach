@@ -499,3 +499,14 @@ describe('durable governor status', () => {
     expect(response.json().governor).toMatchObject({ lastHourTotal: 1, lastHourClassB: 1 });
   });
 });
+
+it('returns an empty niche dashboard without inventing opportunity or query evidence', async () => {
+  const response = await app.inject({ method: 'GET', url: '/api/research/niches' });
+  expect(response.statusCode).toBe(200);
+  expect(response.headers['cache-control']).toBe('no-store');
+  const body = response.json();
+  expect(body.nicheIntelligence.opportunityCandidates).toEqual([]);
+  expect(body.nicheIntelligence.crossLanguageResearchLeads).toEqual([]);
+  expect(body.discovery.measuredRuns).toBe(0);
+  expect(body.discovery.queries).toEqual([]);
+});

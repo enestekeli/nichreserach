@@ -2,9 +2,9 @@ import type { DbHandle } from '@hype/db';
 import { type CrawlConfig, CrawlConfigSchema, FunnelStatsSchema } from '@hype/shared';
 import {
   deriveDiscoveryQueries,
-  diverseDiscoveryTrials,
   iterateDiscoveryChannels,
 } from '../src/discovery-intelligence.js';
+import { selectDiscoveryTrials } from '../src/discovery-policy.js';
 import { discoveryReward, type ResearchFit } from '../src/research-fit.js';
 
 const REGIONS = { en: 'US', es: 'MX', pt: 'BR', de: 'DE', tr: 'TR' } as const;
@@ -226,6 +226,13 @@ export function chooseDiscoveryConfig(
     }
     if (!parsed.success) continue;
     const stats = parsed.data;
+    const seeds = (stats.seedPerformance ?? []).filter((item) => item.searches > 0);
+    if (
+      new Set(seeds.map((item) => item.query)).size !== seeds.length ||
+      seeds.reduce((sum, item) => sum + item.budgetRequests, 0) <= 0
+    ) {
+      continue;
+    }
     const hits = new Map<string, Set<string>>();
     for (const hit of captured.iterate(row.runId) as IterableIterator<{
       query: string | null;
@@ -236,8 +243,8 @@ export function chooseDiscoveryConfig(
       ids.add(hit.channelId);
       hits.set(hit.query, ids);
     }
-    for (const item of stats.seedPerformance ?? []) {
-      if (item.searches < 1) continue;
+    for (const item of seeds) {
+      if (item.budgetRequests <= 0) continue;
       const prev = evidence.get(item.query) ?? { searches: 0, requests: 0, ids: new Set<string>() };
       prev.searches += item.searches;
       prev.requests += item.budgetRequests;
@@ -248,55 +255,24 @@ export function chooseDiscoveryConfig(
 
   const candidates = QUERIES[language];
   const dynamic = deriveDiscoveryQueries(pool(), language, candidates).map((item) => item.query);
-  const score = (query: string) => {
-    const item = evidence.get(query);
-    if (!item) return 0;
-    const reward = [...item.ids].reduce(
-      (sum, id) => sum + discoveryReward(tiers.get(id) ?? 'insufficient'),
-      0,
-    );
-    return reward / (item.requests + 50);
-  };
-  // A failed experiment is not a permanent blacklist: the rolling history
-  // eventually expires, allowing the query to be tried again.
-  const exhausted = (query: string) => {
-    const item = evidence.get(query);
-    return !!item && item.searches >= 3 && item.requests >= 100 && score(query) === 0;
-  };
-  const explorationOrder = (a: string, b: string) =>
-    Number(exhausted(a)) - Number(exhausted(b)) ||
-    (evidence.get(a)?.searches ?? 0) - (evidence.get(b)?.searches ?? 0);
+  const measured = new Map(
+    [...evidence].map(([query, item]) => [
+      query,
+      {
+        searches: item.searches,
+        requests: item.requests,
+        reward: [...item.ids].reduce(
+          (sum, id) => sum + discoveryReward(tiers.get(id) ?? 'insufficient'),
+          0,
+        ),
+      },
+    ]),
+  );
   const offset = total % candidates.length;
   const rotated = [...candidates.slice(offset), ...candidates.slice(0, offset)];
-  const unexplored = [...rotated].sort(explorationOrder);
-  const proven = [...rotated, ...dynamic].sort((a, b) => score(b) - score(a));
-  const winners = proven.filter((query) => score(query) > 0);
-  const dynamicTrials = diverseDiscoveryTrials(
-    dynamic.filter((query) => !exhausted(query)).sort(explorationOrder),
-    2,
+  const selected = selectDiscoveryTrials(rotated, dynamic, measured, profile === 'related').map(
+    (trial) => trial.query,
   );
-  const chosen = new Set(dynamicTrials);
-  const take = (queries: string[], count: number) => {
-    let added = 0;
-    for (const query of queries) {
-      if (added >= count || chosen.size >= 6) break;
-      if (chosen.has(query)) continue;
-      chosen.add(query);
-      added += 1;
-    }
-  };
-  if (profile !== 'related')
-    take(
-      unexplored.filter((query) => !exhausted(query)),
-      2,
-    );
-  take(winners, profile === 'related' ? 4 : 2);
-  take(
-    unexplored.filter((query) => !exhausted(query)),
-    6,
-  );
-  take(unexplored, 6);
-  const selected = [...chosen];
 
   return CrawlConfigSchema.parse({
     ...defaults,

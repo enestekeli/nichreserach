@@ -262,7 +262,10 @@ export function buildNicheIntelligence(input: readonly NicheChannel[]) {
   });
   return {
     qualifiedChannels: qualified.length,
-    ambiguousChannelIds: [...countsById].filter(([, count]) => count > 1).map(([id]) => id).sort(),
+    ambiguousChannelIds: [...countsById]
+      .filter(([, count]) => count > 1)
+      .map(([id]) => id)
+      .sort(),
     opportunityCandidates: opportunityCandidates.sort(
       (a, b) =>
         b.evidenceScore - a.evidenceScore ||
@@ -319,7 +322,9 @@ export function scoreOpportunity(channels: readonly NicheChannel[]) {
     youngChannels:
       medianAge === null ? 0 : Math.max(0, 1 - medianAge / 365) * 10 * coverage(ages.length),
     viewConsistency:
-      medianConcentration === null ? 0 : (1 - medianConcentration) * 10 * coverage(concentration.length),
+      medianConcentration === null
+        ? 0
+        : (1 - medianConcentration) * 10 * coverage(concentration.length),
   };
   return {
     evidenceScore: Math.round(Object.values(components).reduce((sum, value) => sum + value, 0)),

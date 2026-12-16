@@ -121,6 +121,27 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
       .header('Content-Disposition', 'attachment; filename="llm-arastirma.json"')
       .send(pack);
   });
+  let nicheDashboard: {
+    createdAt: string;
+    scope: ReturnType<typeof buildResearchPack>['scope'];
+    nicheIntelligence: ReturnType<typeof buildResearchPack>['nicheIntelligence'];
+    discovery: ReturnType<typeof buildResearchPack>['discovery'];
+  } | null = null;
+  app.get('/api/research/niches', async (_request, reply) => {
+    // Explicit UI request only; reuse a short-lived summary instead of retaining the full pack.
+    if (!nicheDashboard || Date.now() - Date.parse(nicheDashboard.createdAt) >= 60_000) {
+      const pack = ctx.storage.handle.raw.transaction(() =>
+        buildResearchPack(ctx.storage.handle.raw, options.exportsDir),
+      )();
+      nicheDashboard = {
+        createdAt: pack.createdAt,
+        scope: pack.scope,
+        nicheIntelligence: pack.nicheIntelligence,
+        discovery: pack.discovery,
+      };
+    }
+    return reply.header('Cache-Control', 'no-store').send(nicheDashboard);
+  });
   app.get('/api/research/monetization', async (_request, reply) => {
     return reply
       .header('Cache-Control', 'no-store')
