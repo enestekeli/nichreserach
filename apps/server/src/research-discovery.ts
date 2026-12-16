@@ -49,7 +49,16 @@ export function discoveryEvidence(raw: DbHandle['raw'], tiers: ReadonlyMap<strin
     }
     if (!stats.success || !stats.data.seedPerformance?.length) continue;
     measuredRuns += 1;
-    const cards = captures.all(run.runId) as { query: string | null; channelId: string }[];
+    const cards = new Map<string, Set<string>>();
+    for (const card of captures.iterate(run.runId) as IterableIterator<{
+      query: string | null;
+      channelId: string;
+    }>) {
+      if (card.query === null) continue;
+      const ids = cards.get(card.query) ?? new Set<string>();
+      ids.add(card.channelId);
+      cards.set(card.query, ids);
+    }
     for (const seed of stats.data.seedPerformance) {
       if (seed.searches < 1) continue;
       const key = JSON.stringify([run.language, seed.query]);
@@ -66,9 +75,7 @@ export function discoveryEvidence(raw: DbHandle['raw'], tiers: ReadonlyMap<strin
       item.budgetRequests += seed.budgetRequests;
       item.scanned += seed.scanned;
       item.runCount += 1;
-      for (const card of cards) {
-        if (card.query === seed.query) item.ids.add(card.channelId);
-      }
+      for (const id of cards.get(seed.query) ?? []) item.ids.add(id);
       totals.set(key, item);
     }
   }

@@ -153,13 +153,15 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
         where v.score_type = 'channel' and v.status != 'discarded'
         order by v.caught_at desc, v.video_id`,
     )
-    .all() as CapturedChannel[];
+    .iterate() as IterableIterator<CapturedChannel>;
 
   const latest = new Map<string, CapturedChannel>();
   const firstCapture = new Map<string, number>();
   const sources = new Map<string, Set<string>>();
   const captureCounts = new Map<string, number>();
+  let capturedCards = 0;
   for (const record of records) {
+    capturedCards += 1;
     if (!latest.has(record.channelId)) latest.set(record.channelId, record);
     firstCapture.set(record.channelId, record.caughtAt);
     captureCounts.set(record.channelId, (captureCounts.get(record.channelId) ?? 0) + 1);
@@ -411,7 +413,7 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       ],
     },
     scope: {
-      capturedCards: records.length,
+      capturedCards,
       includedChannels: channels.length,
       selection: 'Kanal modundaki tüm benzersiz, çöpe atılmamış yakalanan kanallar',
       order: 'Gözlenen son 10 olgun uzun video medyanı azalan',

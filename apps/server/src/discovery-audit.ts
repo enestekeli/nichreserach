@@ -1,6 +1,6 @@
 import type { DbHandle } from '@hype/db';
 import { FunnelStatsSchema } from '@hype/shared';
-import { discoveryChannels } from './discovery-intelligence.js';
+import { iterateDiscoveryChannels } from './discovery-intelligence.js';
 import { discoveryReward, type ResearchFit } from './research-fit.js';
 
 const DAY = 86_400_000;
@@ -13,8 +13,10 @@ interface RunRow {
 /** Compare equal, fully elapsed windows; quality is always evaluated at audit time. */
 export function auditDiscovery(raw: DbHandle['raw'], now: number, days = 3) {
   if (!Number.isInteger(days) || days < 1 || days > 30) throw new Error('Invalid window days');
-  const pool = discoveryChannels(raw, now);
-  const tiers = new Map(pool.map((c) => [c.id, c.tier]));
+  const tiers = new Map<string, ResearchFit>();
+  for (const channel of iterateDiscoveryChannels(raw, now)) {
+    tiers.set(channel.id, channel.tier);
+  }
   const runs = raw.prepare(
     `select run_id as id, stats_json as statsJson from runs
        where json_valid(config_json)
@@ -97,12 +99,12 @@ export function auditDiscovery(raw: DbHandle['raw'], now: number, days = 3) {
     insufficient: 0,
     excluded: 0,
   };
-  for (const channel of pool) counts[channel.tier] += 1;
+  for (const tier of tiers.values()) counts[tier] += 1;
   return {
     schema: 'hype-radar.discovery-audit.v1',
     createdAt: new Date(now).toISOString(),
     windowDays: days,
-    pool: { channelsWithCacheRow: pool.length, tiers: counts },
+    pool: { channelsWithCacheRow: tiers.size, tiers: counts },
     previous: window(now - 2 * days * DAY, now - days * DAY),
     recent: window(now - days * DAY, now),
     caveats: [

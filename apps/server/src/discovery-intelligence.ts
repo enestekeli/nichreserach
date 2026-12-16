@@ -18,7 +18,10 @@ interface ChannelRow {
 }
 
 /** Re-evaluate the retained pool without changing any records or fetching videos. */
-export function discoveryChannels(raw: DbHandle['raw'], now: number): CandidateChannel[] {
+export function* iterateDiscoveryChannels(
+  raw: DbHandle['raw'],
+  now: number,
+): Generator<CandidateChannel> {
   const rows = raw
     .prepare(
       `select c.channel_id as id, c.uploads_json as uploadsJson,
@@ -28,8 +31,8 @@ export function discoveryChannels(raw: DbHandle['raw'], now: number): CandidateC
          join channels c on c.channel_id = v.channel_id
         order by c.channel_id`,
     )
-    .all() as ChannelRow[];
-  return rows.map((row) => {
+    .iterate() as IterableIterator<ChannelRow>;
+  for (const row of rows) {
     const uploads = new Map<string, RawVideoCard>();
     try {
       const list: unknown = JSON.parse(row.uploadsJson ?? '[]');
@@ -48,12 +51,16 @@ export function discoveryChannels(raw: DbHandle['raw'], now: number): CandidateC
     const quality = channelQuality(videos, row.snapshotAt, now, 0, 0);
     const excluded =
       OWN_CHANNEL_IDS.includes(row.id) || ['user_blocked', 'blocklisted'].includes(row.verdict);
-    return {
+    yield {
       id: row.id,
       tier: assessResearchFit(videos, quality, excluded).tier,
       uploads: videos,
     };
-  });
+  }
+}
+
+export function discoveryChannels(raw: DbHandle['raw'], now: number): CandidateChannel[] {
+  return [...iterateDiscoveryChannels(raw, now)];
 }
 
 // Function words at the edges produce poor stand-alone queries.
@@ -69,18 +76,25 @@ const EDGE = new Set(
 
 /** Repeated short title phrases are experimental queries, not proven market topics. */
 export function deriveDiscoveryQueries(
-  channels: readonly CandidateChannel[],
+  channels: Iterable<CandidateChannel>,
   language: string,
   existing: readonly string[],
 ) {
   const blocked = new Set(existing.map(normalizeTopicText));
-  const phrases = new Map<string, { query: string; channels: Set<string>; videos: number }>();
+  const phrases = new Map<
+    string,
+    { query: string; channels: number; videos: number; firstTitle: string; variedTitles: boolean }
+  >();
   const seenChannels = new Set<string>();
+  const seenVideos = new Set<string>();
   for (const channel of channels) {
     if (channel.tier !== 'strong' && channel.tier !== 'promising') continue;
     if (seenChannels.has(channel.id)) continue;
     seenChannels.add(channel.id);
-    const local = new Map<string, { query: string; videos: Set<string> }>();
+    const local = new Map<
+      string,
+      { query: string; videos: number; firstTitle: string; variedTitles: boolean }
+    >();
     const recent = [...new Map(channel.uploads.map((video) => [video.videoId, video])).values()]
       .filter(
         (video) =>
@@ -101,7 +115,12 @@ export function deriveDiscoveryQueries(
       ) {
         continue;
       }
+      if (video.channelId && video.channelId !== channel.id) continue;
+      if (seenVideos.has(video.videoId)) continue;
+      seenVideos.add(video.videoId);
+      const title = normalizeTopicText(video.title);
       const words = video.title.toLocaleLowerCase(language).match(/\p{L}+/gu) ?? [];
+      const videoPhrases = new Set<string>();
       for (let i = 0; i < words.length; i++) {
         for (const size of [2, 3]) {
           const part = words.slice(i, i + size);
@@ -119,29 +138,71 @@ export function deriveDiscoveryQueries(
           const query = part.join(' ');
           const key = normalizeTopicText(query);
           if (query.length < 8 || query.length > 60 || blocked.has(key)) continue;
-          const found = local.get(key) ?? { query, videos: new Set<string>() };
-          found.videos.add(video.videoId);
+          if (videoPhrases.has(key)) continue;
+          videoPhrases.add(key);
+          const found = local.get(key) ?? {
+            query,
+            videos: 0,
+            firstTitle: title,
+            variedTitles: false,
+          };
+          found.videos += 1;
+          found.variedTitles ||= found.firstTitle !== title;
           local.set(key, found);
         }
       }
     }
     for (const [key, found] of local) {
-      const entry = phrases.get(key) ?? { query: found.query, channels: new Set(), videos: 0 };
-      entry.channels.add(channel.id);
-      entry.videos += found.videos.size;
+      const entry = phrases.get(key) ?? {
+        query: found.query,
+        channels: 0,
+        videos: 0,
+        firstTitle: found.firstTitle,
+        variedTitles: false,
+      };
+      entry.channels += 1;
+      entry.videos += found.videos;
+      entry.variedTitles ||= found.variedTitles || entry.firstTitle !== found.firstTitle;
       phrases.set(key, entry);
     }
   }
   return [...phrases.values()]
-    .filter((item) => item.channels.size >= 2 || item.videos >= 3)
+    .filter((item) => item.channels >= 2 || item.videos >= 3)
     .sort(
       (a, b) =>
-        b.channels.size - a.channels.size || b.videos - a.videos || a.query.localeCompare(b.query),
+        Number(b.channels >= 2 && b.variedTitles) - Number(a.channels >= 2 && a.variedTitles) ||
+        b.channels - a.channels ||
+        b.videos - a.videos ||
+        a.query.localeCompare(b.query),
     )
     .slice(0, 60)
     .map((item) => ({
       query: item.query,
-      supportingChannels: item.channels.size,
+      supportingChannels: item.channels,
       supportingVideos: item.videos,
+      evidence:
+        item.channels < 2
+          ? ('single_channel' as const)
+          : item.variedTitles
+            ? ('multi_channel_varied_titles' as const)
+            : ('multi_channel_same_title' as const),
     }));
+}
+
+// Avoid spending both dynamic trial slots on a phrase and its direct extension.
+// This is lexical diversity, not semantic similarity or proof of separate markets.
+export function diverseDiscoveryTrials(queries: Iterable<string>, limit: number): string[] {
+  if (!Number.isSafeInteger(limit) || limit < 0) throw new Error('Invalid trial limit');
+  const selected: string[] = [];
+  const keys: string[] = [];
+  for (const query of queries) {
+    if (selected.length >= limit) break;
+    const key = ` ${normalizeTopicText(query)} `;
+    if (key === '  ' || keys.some((other) => other.includes(key) || key.includes(other))) {
+      continue;
+    }
+    keys.push(key);
+    selected.push(query);
+  }
+  return selected;
 }

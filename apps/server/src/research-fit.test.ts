@@ -1,6 +1,6 @@
 import type { RawVideoCard } from '@hype/shared';
 import { expect, it } from 'vitest';
-import { deriveDiscoveryQueries } from './discovery-intelligence.js';
+import { deriveDiscoveryQueries, diverseDiscoveryTrials } from './discovery-intelligence.js';
 import { assessResearchFit, discoveryReward } from './research-fit.js';
 import { channelQuality } from './research-quality.js';
 
@@ -121,4 +121,57 @@ it('keeps recent explicit off-format evidence despite historical narrative uploa
   const old = Array.from({ length: 20 }, (_, i) => video(i + 10, 'The story of ancient sailors'));
   const items = [...current, ...old];
   expect(assessResearchFit(items, quality(items)).tier).toBe('off_format');
+});
+
+it('ranks varied multi-channel title evidence above single-channel repeated titles', () => {
+  const same = Array.from({ length: 8 }, (_, i) =>
+    video(i + 100, 'Ancient sailors crossed the ocean'),
+  );
+  function* rows() {
+    yield { id: 'a', tier: 'strong' as const, uploads: same };
+    yield { id: 'b', tier: 'strong' as const, uploads: [video(200, 'How medieval castles were defended')] };
+    yield { id: 'c', tier: 'promising' as const, uploads: [video(201, 'Why medieval castles had towers')] };
+  }
+  const result = deriveDiscoveryQueries(rows(), 'en', []);
+  expect(result[0]).toMatchObject({
+    query: 'medieval castles',
+    supportingChannels: 2,
+    supportingVideos: 2,
+    evidence: 'multi_channel_varied_titles',
+  });
+  expect(result.find((item) => item.query === 'ancient sailors')?.evidence).toBe('single_channel');
+});
+
+it('does not count the same video ID twice across cached channels', () => {
+  const shared = video(100, 'How the ancient sailors crossed the ocean');
+  const result = deriveDiscoveryQueries(
+    [
+      { id: 'a', tier: 'strong', uploads: [shared] },
+      { id: 'b', tier: 'strong', uploads: [shared] },
+    ],
+    'en',
+    [],
+  );
+  expect(result).toEqual([]);
+});
+
+it('labels matching titles across different video IDs as same-title evidence', () => {
+  const result = deriveDiscoveryQueries(
+    [
+      { id: 'a', tier: 'strong', uploads: [video(100, 'How the ancient sailors crossed the ocean')] },
+      { id: 'b', tier: 'strong', uploads: [video(101, 'How the ancient sailors crossed the ocean')] },
+    ],
+    'en',
+    [],
+  );
+  expect(result.find((item) => item.query === 'ancient sailors')?.evidence).toBe(
+    'multi_channel_same_title',
+  );
+});
+
+it('selects separate lexical trial phrases without treating them as distinct proven markets', () => {
+  expect(
+    diverseDiscoveryTrials(['ancient sailors', 'ancient sailors crossed', 'medieval castles'], 2),
+  ).toEqual(['ancient sailors', 'medieval castles']);
+  expect(diverseDiscoveryTrials(['ancient sailors'], 0)).toEqual([]);
 });

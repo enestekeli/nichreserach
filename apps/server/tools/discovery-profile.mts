@@ -1,7 +1,11 @@
 import type { DbHandle } from '@hype/db';
 import { type CrawlConfig, CrawlConfigSchema, FunnelStatsSchema } from '@hype/shared';
-import { deriveDiscoveryQueries, discoveryChannels } from '../src/discovery-intelligence.js';
-import { discoveryReward } from '../src/research-fit.js';
+import {
+  deriveDiscoveryQueries,
+  diverseDiscoveryTrials,
+  iterateDiscoveryChannels,
+} from '../src/discovery-intelligence.js';
+import { discoveryReward, type ResearchFit } from '../src/research-fit.js';
 
 const REGIONS = { en: 'US', es: 'MX', pt: 'BR', de: 'DE', tr: 'TR' } as const;
 type Language = keyof typeof REGIONS;
@@ -201,8 +205,13 @@ export function chooseDiscoveryConfig(
        order by started_at desc limit 80`,
     )
     .all(language) as RunRow[];
-  const pool = discoveryChannels(raw, Date.now());
-  const tiers = new Map(pool.map((channel) => [channel.id, channel.tier]));
+  const tiers = new Map<string, ResearchFit>();
+  function* pool() {
+    for (const channel of iterateDiscoveryChannels(raw, Date.now())) {
+      tiers.set(channel.id, channel.tier);
+      yield channel;
+    }
+  }
   const captured = raw.prepare(
     `select distinct seed_query as query, channel_id as channelId from videos
        where run_id = ? and score_type = 'channel' and status != 'discarded'`,
@@ -217,21 +226,28 @@ export function chooseDiscoveryConfig(
     }
     if (!parsed.success) continue;
     const stats = parsed.data;
-    const hits = captured.all(row.runId) as { query: string | null; channelId: string }[];
+    const hits = new Map<string, Set<string>>();
+    for (const hit of captured.iterate(row.runId) as IterableIterator<{
+      query: string | null;
+      channelId: string;
+    }>) {
+      if (hit.query === null) continue;
+      const ids = hits.get(hit.query) ?? new Set<string>();
+      ids.add(hit.channelId);
+      hits.set(hit.query, ids);
+    }
     for (const item of stats.seedPerformance ?? []) {
       if (item.searches < 1) continue;
       const prev = evidence.get(item.query) ?? { searches: 0, requests: 0, ids: new Set<string>() };
       prev.searches += item.searches;
       prev.requests += item.budgetRequests;
-      for (const hit of hits) {
-        if (hit.query === item.query) prev.ids.add(hit.channelId);
-      }
+      for (const id of hits.get(item.query) ?? []) prev.ids.add(id);
       evidence.set(item.query, prev);
     }
   }
 
   const candidates = QUERIES[language];
-  const dynamic = deriveDiscoveryQueries(pool, language, candidates).map((item) => item.query);
+  const dynamic = deriveDiscoveryQueries(pool(), language, candidates).map((item) => item.query);
   const score = (query: string) => {
     const item = evidence.get(query);
     if (!item) return 0;
@@ -255,10 +271,10 @@ export function chooseDiscoveryConfig(
   const unexplored = [...rotated].sort(explorationOrder);
   const proven = [...rotated, ...dynamic].sort((a, b) => score(b) - score(a));
   const winners = proven.filter((query) => score(query) > 0);
-  const dynamicTrials = [...dynamic]
-    .filter((query) => !exhausted(query))
-    .sort(explorationOrder)
-    .slice(0, 2);
+  const dynamicTrials = diverseDiscoveryTrials(
+    dynamic.filter((query) => !exhausted(query)).sort(explorationOrder),
+    2,
+  );
   const chosen = new Set(dynamicTrials);
   const take = (queries: string[], count: number) => {
     let added = 0;
