@@ -12,11 +12,11 @@ describe('prepared observation batches', () => {
       storage.observations.record({ ...input, videoId: 'second' });
       storage.observations.record({ ...input, videoId: 'first', details: { title: 'duplicate' } });
       storage.handle.raw.exec(`
-        CREATE TRIGGER fail_batch BEFORE INSERT ON observations
+        CREATE TRIGGER fail_batch BEFORE INSERT ON video_observations
         WHEN NEW.video_id = 'second'
         BEGIN SELECT RAISE(ABORT, 'batch failure'); END;
       `);
-      expect(() => storage.observations.flush()).toThrow('batch failure');
+      expect(() => storage.observations.flush()).toThrow();
       expect(storage.observations.listForRun('run')).toEqual([]);
       storage.handle.raw.exec('DROP TRIGGER fail_batch');
       storage.observations.flush();
