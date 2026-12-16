@@ -48,7 +48,9 @@ const KINDS = new Set<string>([
 export function parseMonetizationObservations(input: unknown, now: number) {
   const observations: MonetizationObservation[] = [];
   let invalidRows = 0;
-  if (!Array.isArray(input)) return { observations, invalidRows: 1 };
+  let duplicateRows = 0;
+  const seen = new Set<string>();
+  if (!Array.isArray(input)) return { observations, invalidRows: 1, duplicateRows };
   for (const row of input) {
     if (
       !row ||
@@ -66,18 +68,25 @@ export function parseMonetizationObservations(input: unknown, now: number) {
     }
     try {
       const url = new URL(row.sourceUrl);
-      if (url.protocol !== 'https:') throw new Error('HTTPS required');
-      observations.push({
-        channelId: row.channelId,
-        kind: row.kind,
-        observedAt: new Date(row.observedAt).toISOString(),
-        sourceUrl: row.sourceUrl,
-      });
+      if (url.protocol !== 'https:' || url.username || url.password) {
+        throw new Error('Public HTTPS source required');
+      }
+      // Fragments and equivalent timestamp representations are not new sources.
+      url.hash = '';
+      const channelId = row.channelId.trim();
+      const observedAt = new Date(row.observedAt).toISOString();
+      const key = JSON.stringify([channelId, row.kind, observedAt, url.href]);
+      if (seen.has(key)) {
+        duplicateRows += 1;
+        continue;
+      }
+      seen.add(key);
+      observations.push({ channelId, kind: row.kind, observedAt, sourceUrl: url.href });
     } catch {
       invalidRows += 1;
     }
   }
-  return { observations, invalidRows };
+  return { observations, invalidRows, duplicateRows };
 }
 
 const DAY = 86_400_000;

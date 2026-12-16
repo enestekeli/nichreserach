@@ -503,6 +503,7 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
         matchedChannels: channels.filter((c) => c.monetization.externalAudit !== null).length,
       },
       acceptedObservations: evidence.observations.length,
+      duplicateRows: evidence.duplicateRows,
       invalidRows: evidence.invalidRows,
       reportedActive: channels.filter((c) => c.monetization.status === 'reported_active').length,
       reportedSuspended: channels.filter((c) => c.monetization.status === 'reported_suspended')

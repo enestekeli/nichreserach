@@ -83,6 +83,31 @@ describe('monetization evidence', () => {
     expect(result.observations).toEqual([]);
   });
 
+  it('deduplicates equivalent source observations without dropping contradictory claims', () => {
+    const result = parseMonetizationObservations(
+      [
+        { ...observation, kind: 'official_active' },
+        {
+          ...observation,
+          kind: 'official_active',
+          observedAt: '2026-12-14T03:00:00+03:00',
+          sourceUrl: observation.sourceUrl + '#details',
+        },
+        { ...observation, kind: 'creator_report_suspended' },
+        {
+          ...observation,
+          kind: 'ads_seen',
+          sourceUrl: 'https://user:password@example.com/report',
+        },
+      ],
+      now,
+    );
+    expect(result.duplicateRows).toBe(1);
+    expect(result.invalidRows).toBe(1);
+    expect(result.observations).toHaveLength(2);
+    expect(summarizeMonetization(result.observations, now).status).toBe('unknown');
+  });
+
   it('flags repetitive titles for review, not policy violations', () => {
     const videos = ['a', 'b', 'c', 'd'].map((id) =>
       video(id, 'The strange secret behind the ancient lost city'),

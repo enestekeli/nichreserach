@@ -106,6 +106,33 @@ it('compares populated windows, deduplicates channels and excludes invalid runs'
     expect(report.recent.strongNow).toBe(1);
     expect(report.recent.qualityPer100BudgetRequests).toBe(1);
     expect(report.previous.newlyRetainedStrongNow).toBe(1);
+
+    const seed = { query: 'ancient sailors', searches: 1, budgetRequests: 100, scanned: 100 };
+    const unmeasured = [
+      { id: 'no-search', seedPerformance: [] },
+      { id: 'duplicate-seed', seedPerformance: [seed, seed] },
+      { id: 'zero-budget', seedPerformance: [{ ...seed, budgetRequests: 0 }] },
+    ];
+    for (const row of unmeasured) {
+      insertRun.run(
+        row.id,
+        'completed',
+        config,
+        JSON.stringify({ ...stats, seedPerformance: row.seedPerformance }),
+        now - 2 * day,
+        now - day,
+      );
+    }
+    const updated = auditDiscovery(raw, now, 3);
+    expect(updated.recent.measuredRuns).toBe(1);
+    expect(updated.recent.coverage).toMatchObject({
+      measuredShare: 0.2,
+      invalidStatsRuns: 1,
+      noSearchRuns: 1,
+      duplicateSeedRuns: 1,
+      zeroBudgetRuns: 1,
+    });
+    expect(updated.recent.qualityPer100BudgetRequests).toBe(1);
   } finally {
     handle.close();
   }
