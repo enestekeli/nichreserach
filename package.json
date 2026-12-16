@@ -20,6 +20,7 @@
     "dedupe-pool": "tsx apps/server/tools/dedupe-pool.mts",
     "prune-pool": "tsx apps/server/tools/prune-pool.mts",
     "keep-only": "tsx apps/server/tools/keep-only.mts",
+    "research:checkpoint-paired": "tsx apps/server/tools/checkpoint-paired.mts",
     "research:checkpoint-bench": "tsx apps/server/tools/checkpoint-bench.mts",
     "research:review": "tsx apps/server/tools/research-review.mts",
     "research:audit": "tsx apps/server/tools/discovery-audit.mts",

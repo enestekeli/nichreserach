@@ -903,3 +903,21 @@ codec measurements, not actual compressed SQLite transaction timings.
 Compression is deliberately not enabled. The next benchmark must
 compare complete transactions and WAL behavior on the same runner
 with realistic ID entropy, without weakening the atomic boundary.
+
+### R8: bounded exact seen caches and paired codec experiment
+
+CI 49714044116 passed the committed security upgrade, 646 tests on
+both OSes and the high-severity audit gate (19 remaining low/moderate
+findings). The video and channel seen caches now use exact LRU maps,
+each limited to 20,000 entries across positive and negative answers.
+Eviction falls back to a prepared SQL lookup; it cannot delete stored
+data. The limit is an entry count, not a RAM byte measurement.
+The paired benchmark uses deterministic SHA-256-derived 11-character
+IDs, the same observation-plus-checkpoint transaction with JSON or
+level-1 deflate/base64, fresh temporary SQLite files and reversed
+execution order across two rounds. It measures end-to-end write
+latency, WAL growth and explicit checkpoint drain time, verifies full
+roundtrip and observation counts. Automatic WAL checkpointing is
+disabled only in this experiment to measure accumulated WAL bytes.
+Production checkpoint format, transaction frequency, SQLite durability
+settings and network limits are unchanged.
