@@ -24,6 +24,7 @@
     "research:checkpoint-paired": "tsx apps/server/tools/checkpoint-paired.mts",
     "research:checkpoint-bench": "tsx apps/server/tools/checkpoint-bench.mts",
     "research:review": "tsx apps/server/tools/research-review.mts",
+    "research:readiness": "tsx apps/server/tools/research-readiness.mts",
     "research:audit": "tsx apps/server/tools/discovery-audit.mts",
     "research:export": "tsx apps/server/tools/research-export.mts",
     "monetization:audit": "tsx apps/server/tools/monetization-audit.mts",

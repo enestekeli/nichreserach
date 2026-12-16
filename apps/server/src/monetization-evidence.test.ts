@@ -91,7 +91,7 @@ describe('monetization evidence', () => {
           ...observation,
           kind: 'official_active',
           observedAt: '2026-12-14T03:00:00+03:00',
-          sourceUrl: observation.sourceUrl + '#details',
+          sourceUrl: `${observation.sourceUrl}#details`,
         },
         { ...observation, kind: 'creator_report_suspended' },
         {

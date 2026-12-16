@@ -130,9 +130,7 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
   app.get('/api/research/niches', async (_request, reply) => {
     // Explicit UI request only; reuse a short-lived summary instead of retaining the full pack.
     if (!nicheDashboard || Date.now() - Date.parse(nicheDashboard.createdAt) >= 60_000) {
-      const pack = ctx.storage.handle.raw.transaction(() =>
-        buildResearchPack(ctx.storage.handle.raw, options.exportsDir),
-      )();
+      const pack = buildResearchPack(ctx.storage.handle.raw, options.exportsDir);
       nicheDashboard = {
         createdAt: pack.createdAt,
         scope: pack.scope,

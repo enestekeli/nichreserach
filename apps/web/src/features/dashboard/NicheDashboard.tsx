@@ -60,7 +60,9 @@ export function NicheDashboard() {
     const controller = new AbortController();
     const load = async () => {
       try {
-        const response = await fetch('/api/research/niches', { signal: controller.signal });
+        const response = await fetch(`/api/research/niches?refresh=${refresh}`, {
+          signal: controller.signal,
+        });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const result = (await response.json()) as NicheReport;
         if (!controller.signal.aborted) {
@@ -141,7 +143,8 @@ export function NicheDashboard() {
               className="rounded border border-line bg-surface p-3"
             >
               <h3 className="font-medium">
-                {topics[row.topic] ?? row.topic} · {row.language.toUpperCase()} · {row.evidenceScore}/100
+                {topics[row.topic] ?? row.topic} · {row.language.toUpperCase()}{' · '}
+                {row.evidenceScore}/100
               </h3>
               <p>
                 {row.channelIds.length} kanal · Medyan izlenme: {fmt(row.medianViews)} · 7 günlük
@@ -170,7 +173,9 @@ export function NicheDashboard() {
           {data.nicheIntelligence.crossLanguageResearchLeads.map((row) => (
             <div key={row.topic} className="rounded border border-line p-3">
               {topics[row.topic] ?? row.topic} ·{' '}
-              {row.languages.map((lang) => `${lang.language}: ${lang.channelIds.length}`).join(' · ')}
+              {row.languages
+                .map((lang) => `${lang.language}: ${lang.channelIds.length}`)
+                .join(' · ')}
             </div>
           ))}
           <h2 className="font-semibold">Sorgu verimliliği</h2>

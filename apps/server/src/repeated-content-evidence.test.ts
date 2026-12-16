@@ -34,12 +34,12 @@ it('requires three distinct video counterparts', () => {
   expect(repeatedContentEvidence([a, b])[0]?.matches).toHaveLength(3);
   const shared = {
     ...b,
-    videos: b.videos.map((video, i) => ({ ...video, videoId: 'a' + i })),
+    videos: b.videos.map((video, i) => ({ ...video, videoId: `a${i}` })),
   };
   expect(repeatedContentEvidence([a, shared])).toEqual([]);
   const ambiguous = {
     ...a,
-    videos: [...a.videos, ...a.videos.map((video) => ({ ...video, videoId: video.videoId + '2' }))],
+    videos: [...a.videos, ...a.videos.map((video) => ({ ...video, videoId: `${video.videoId}2` }))],
   };
   expect(repeatedContentEvidence([ambiguous, b])).toEqual([]);
 });

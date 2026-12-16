@@ -46,6 +46,9 @@ jobs:
       - name: Offline monetization integration smoke
         if: ${{ !cancelled() }}
         run: pnpm monetization:smoke
+      - name: Research readiness benchmark
+        if: ${{ !cancelled() }}
+        run: pnpm research:readiness --fixture 1000
       - name: Web production build
         if: ${{ !cancelled() }}
         run: pnpm --filter @hype/web build
@@ -91,6 +94,9 @@ jobs:
         run: pnpm test
       - if: ${{ !cancelled() }}
         run: pnpm monetization:smoke
+      - name: Research readiness benchmark
+        if: ${{ !cancelled() }}
+        run: pnpm research:readiness --fixture 1000
       - if: ${{ !cancelled() }}
         run: pnpm --filter @hype/web build
       - name: SQLite checkpoint benchmark
