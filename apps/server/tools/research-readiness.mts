@@ -21,10 +21,12 @@ const day = 86_400_000;
 
 function seed(handle: DbHandle, n: number) {
   const raw = handle.raw;
-  raw.prepare(
-    `insert into runs (run_id, status, config_json, app_version, started_at, ended_at)
+  raw
+    .prepare(
+      `insert into runs (run_id, status, config_json, app_version, started_at, ended_at)
      values ('fixture', 'completed', '{}', 'benchmark', ?, ?)`,
-  ).run(now - day, now);
+    )
+    .run(now - day, now);
   const channel = raw.prepare(
     `insert into channels
      (channel_id, name, uploads_json, snapshot_fetched_at, created_at, updated_at)
@@ -116,7 +118,8 @@ try {
     measuredRuns: pack.discovery.measuredRuns,
     trackingSummary: pack.trackingSummary,
     audit,
-    caveat: 'Point-in-time memory samples, not peak RSS. No network calls or live market validation.',
+    caveat:
+      'Point-in-time memory samples, not peak RSS. No network calls or live market validation.',
   };
   if (!fixture) {
     const output = resolve(researchExports(), 'research-readiness.json');

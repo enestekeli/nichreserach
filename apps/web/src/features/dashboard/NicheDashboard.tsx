@@ -143,7 +143,8 @@ export function NicheDashboard() {
               className="rounded border border-line bg-surface p-3"
             >
               <h3 className="font-medium">
-                {topics[row.topic] ?? row.topic} · {row.language.toUpperCase()}{' · '}
+                {topics[row.topic] ?? row.topic} · {row.language.toUpperCase()}
+                {' · '}
                 {row.evidenceScore}/100
               </h3>
               <p>
