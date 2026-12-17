@@ -119,3 +119,21 @@ describe('matched hook comparison', () => {
     expect(report.pairs[0]?.windows.every((w) => w.wordCountDelta === null)).toBe(true);
   });
 });
+
+it('maximizes matched controls when the closest match would strand another video', () => {
+  const plan = planCaseScripts(
+    [
+      { ...video, durationSec: 1800 },
+      { ...video, videoId: 'abcdefghij4', durationSec: 1400 },
+    ],
+    [event],
+    now,
+  );
+  const alternatives = [
+    { ...control, durationSec: 1700 },
+    { ...control, videoId: 'abcdefghij5', durationSec: 2200 },
+  ];
+  const report = compareCaseHooks(plan.videos, alternatives, [event], () => []);
+  expect(report.unmatchedControl).toBe(0);
+  expect(report.pairs.map((pair) => pair.rightVideoId)).toEqual(['abcdefghij5', 'abcdefghij2']);
+});

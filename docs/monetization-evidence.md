@@ -1005,3 +1005,14 @@ Future dates and orphan reviews are rejected. Conflicting reviews stay
 visible rather than silently adopting the last entry. No source review
 is generated automatically; supported means a recorded assessment of
 the source, not proof of enforcement or current YPP status.
+
+### Matching coverage and initial source review
+
+Control and post-restoration matching now use deterministic augmenting paths
+for maximum one-to-one video coverage, with the existing date, duration,
+language and eligibility filters unchanged. This maximizes the number of
+matched videos, not global proximity cost or control-channel diversity.
+Source-review seed entries record source-content checks on 17 December
+2026 (day precision, UTC midnight marker). They do not verify channel
+ownership, enforcement independently, or current status. Local reviews
+are combined with the seed and conflicting assessments remain visible.

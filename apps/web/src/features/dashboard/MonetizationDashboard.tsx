@@ -193,7 +193,9 @@ export function MonetizationDashboard() {
           {data.sourceReview && (
             <section className="rounded border border-line bg-surface p-4">
               <h2 className="mb-3 font-semibold">Kaynak inceleme kuyruğu</h2>
-              <p className="text-muted">Kaynak incelemesi bağımsız yaptırım doğrulaması değildir.</p>
+              <p className="text-muted">
+                Kaynak incelemesi bağımsız yaptırım doğrulaması değildir.
+              </p>
               {data.sourceReview.rows.map((row) => (
                 <div
                   key={JSON.stringify([row.caseId, row.event, row.eventDate, row.sourceUrl])}

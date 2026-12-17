@@ -91,10 +91,53 @@ function distance(a: CaseVideo, b: CaseVideo | ControlVideo) {
   );
 }
 
-function nearest<T extends CaseVideo | ControlVideo>(a: CaseVideo, options: T[]) {
-  return options.sort(
-    (x, y) => distance(a, x) - distance(a, y) || x.videoId.localeCompare(y.videoId),
-  )[0];
+/** Maximum cardinality, with deterministic proximity preference (not minimum global cost). */
+function matchVideos<T extends CaseVideo | ControlVideo>(
+  before: readonly CaseVideo[],
+  options: (video: CaseVideo) => T[],
+) {
+  const adjacency = new Map(
+    before.map((video) => [
+      video.videoId,
+      options(video).sort(
+        (a, b) => distance(video, a) - distance(video, b) || a.videoId.localeCompare(b.videoId),
+      ),
+    ]),
+  );
+  const chosen = new Map<string, T>();
+  const owners = new Map<string, string>();
+  function augment(start: string) {
+    const queue = [start];
+    const visited = new Set([start]);
+    const links = new Map<string, { left: string; option: T }>();
+    for (let i = 0; i < queue.length; i++) {
+      const left = queue[i];
+      if (!left) continue;
+      for (const option of adjacency.get(left) ?? []) {
+        if (links.has(option.videoId)) continue;
+        links.set(option.videoId, { left, option });
+        const owner = owners.get(option.videoId);
+        if (!owner) {
+          let right = option.videoId;
+          while (true) {
+            const link = links.get(right);
+            if (!link) throw new Error('Matching path invariant');
+            const old = chosen.get(link.left);
+            chosen.set(link.left, link.option);
+            owners.set(right, link.left);
+            if (!old) return;
+            right = old.videoId;
+          }
+        }
+        if (!visited.has(owner)) {
+          visited.add(owner);
+          queue.push(owner);
+        }
+      }
+    }
+  }
+  for (const video of before) augment(video.videoId);
+  return chosen;
 }
 
 /** Matched descriptive comparisons, not a causal study or verified risk classifier. */
@@ -114,9 +157,13 @@ export function compareCaseHooks(
   const before = caseVideos
     .filter((v) => v.authorized && v.phase === 'before_suspension')
     .sort((a, b) => a.caseId.localeCompare(b.caseId) || a.videoId.localeCompare(b.videoId));
-  const usedBefore = new Set<string>();
-  const usedControls = new Set<string>();
-  const usedAfter = new Set<string>();
+  // Preserve one unit per video, even when several caption tracks are available.
+  const seenBefore = new Set<string>();
+  const uniqueBefore = before.filter((video) => {
+    if (seenBefore.has(video.videoId)) return false;
+    seenBefore.add(video.videoId);
+    return true;
+  });
   const pairs = [];
   const counts = { eligibleBefore: 0, unmatchedControl: 0, unmatchedAfter: 0 };
   const read = (video: CaseVideo | ControlVideo) => {
@@ -165,50 +212,43 @@ export function compareCaseHooks(
       windows,
     };
   }
-  for (const a of before) {
-    if (usedBefore.has(a.videoId)) continue;
-    usedBefore.add(a.videoId);
-    counts.eligibleBefore += 1;
+  const caseVideoIds = new Set(caseVideos.map((video) => video.videoId));
+  const controlMatches = matchVideos(uniqueBefore, (a) => {
     const niches = nicheByCase.get(a.caseId);
     const niche = niches?.size === 1 ? [...niches][0] : null;
-    const control = nearest(
-      a,
-      controls.filter(
-        (b) =>
-          b.authorized &&
-          niche !== null &&
-          niche !== 'unknown' &&
-          b.niche === niche &&
-          !caseChannels.has(b.channelId) &&
-          !usedControls.has(b.videoId) &&
-          !caseVideos.some((v) => v.videoId === b.videoId) &&
-          comparable(a, b) &&
-          a.suspensionDate !== null &&
-          Math.abs(Date.parse(b.activeEvidence.observedDate) - Date.parse(a.suspensionDate)) <=
-            30 * DAY,
-      ),
+    return controls.filter(
+      (b) =>
+        b.authorized &&
+        niche !== null &&
+        niche !== 'unknown' &&
+        b.niche === niche &&
+        !caseChannels.has(b.channelId) &&
+        !caseVideoIds.has(b.videoId) &&
+        comparable(a, b) &&
+        a.suspensionDate !== null &&
+        Math.abs(Date.parse(b.activeEvidence.observedDate) - Date.parse(a.suspensionDate)) <=
+          30 * DAY,
     );
-    if (control) {
-      usedControls.add(control.videoId);
-      pairs.push(pair(a, control, 'matched_control'));
-    } else counts.unmatchedControl += 1;
-    const after = nearest(
-      a,
-      caseVideos.filter(
-        (b) =>
-          b.authorized &&
-          b.caseId === a.caseId &&
-          b.channelId === a.channelId &&
-          b.phase === 'after_restoration' &&
-          b.videoId !== a.videoId &&
-          !usedAfter.has(b.videoId) &&
-          comparable(a, b),
-      ),
-    );
-    if (after) {
-      usedAfter.add(after.videoId);
-      pairs.push(pair(a, after, 'before_after_restoration'));
-    } else counts.unmatchedAfter += 1;
+  });
+  const afterMatches = matchVideos(uniqueBefore, (a) =>
+    caseVideos.filter(
+      (b) =>
+        b.authorized &&
+        b.caseId === a.caseId &&
+        b.channelId === a.channelId &&
+        b.phase === 'after_restoration' &&
+        b.videoId !== a.videoId &&
+        comparable(a, b),
+    ),
+  );
+  for (const a of uniqueBefore) {
+    counts.eligibleBefore++;
+    const control = controlMatches.get(a.videoId);
+    if (control) pairs.push(pair(a, control, 'matched_control'));
+    else counts.unmatchedControl++;
+    const after = afterMatches.get(a.videoId);
+    if (after) pairs.push(pair(a, after, 'before_after_restoration'));
+    else counts.unmatchedAfter++;
   }
   return {
     ...counts,

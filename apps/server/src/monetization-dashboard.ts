@@ -67,7 +67,11 @@ export function buildMonetizationDashboard(directory: string | undefined, now = 
   const controls = parseControls(control.rows, now);
   const matched = compareCaseHooks(plan.videos, controls.videos, parsed.events, () => []);
   const sourceReviews = localArray(directory, 'case-source-reviews.json', []);
-  const sourceReview = buildSourceReview(parsed.events, sourceReviews.rows, now);
+  const sourceReview = buildSourceReview(
+    parsed.events,
+    [...seed('case-source-reviews.seed.json'), ...sourceReviews.rows],
+    now,
+  );
   const reports = REPORTS.map(([id, title]) => {
     const report = readMonetizationReport(directory, id, now);
     return {
