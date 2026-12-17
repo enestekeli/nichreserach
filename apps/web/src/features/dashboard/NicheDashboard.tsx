@@ -21,6 +21,22 @@ interface NicheReport {
       languages: { language: string; channelIds: string[] }[];
     }[];
   };
+  channelReviewQueue?: {
+    total: number;
+    groups: {
+      action: string;
+      count: number;
+      rows: {
+        id: string;
+        name: string | null;
+        tier: string;
+        language: string;
+        priority: number;
+        medianViews: number | null;
+        blockers: string[];
+      }[];
+    }[];
+  };
   discovery: {
     measuredRuns: number;
     queries: {
@@ -33,6 +49,16 @@ interface NicheReport {
   };
 }
 
+const reviewActions: Record<string, string> = {
+  refresh_snapshot: 'Güncel veri gerekli',
+  collect_more: 'Daha fazla olgun video gerekli',
+  verify_format: 'Üretim biçimini incele',
+  verify_consistency: 'Tek video bağımlılığını incele',
+  near_threshold: 'Eşiğe yakın adaylar',
+  monitor_performance: 'Performans takibi',
+  inspect_duration: 'Video süresi uyumu',
+  inspect_other: 'Diğer incelemeler',
+};
 const topics: Record<string, string> = {
   ancient_history: 'Antik tarih',
   bible_religion: 'İnanç ve din',
@@ -179,6 +205,42 @@ export function NicheDashboard() {
                 .join(' · ')}
             </div>
           ))}
+          {data.channelReviewQueue && (
+            <section className="space-y-2">
+              <h2 className="font-semibold">
+                Kanal inceleme kuyruğu · {data.channelReviewQueue.total}
+              </h2>
+              <p className="text-muted">
+                Mevcut sınıflandırma değişmez. Her gruptan en fazla 30 öncelikli aday gösterilir.
+                Tam liste araştırma dışa aktarımında bulunur.
+              </p>
+              {data.channelReviewQueue.groups.map((group) => (
+                <details key={group.action} className="rounded border border-line p-3">
+                  <summary>
+                    {reviewActions[group.action] ?? group.action} · {group.count}
+                  </summary>
+                  {group.rows
+                    .filter((row) => language === 'all' || row.language === language)
+                    .map((row) => (
+                      <div key={row.id} className="border-line border-t py-2">
+                        <a
+                          href={`https://www.youtube.com/channel/${encodeURIComponent(row.id)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-medium text-accent"
+                        >
+                          {row.name ?? row.id}
+                        </a>
+                        <p className="text-muted">
+                          {row.language} · Öncelik: {row.priority} · Medyan: {fmt(row.medianViews)}
+                        </p>
+                        <p className="text-muted">{row.blockers.join(' · ')}</p>
+                      </div>
+                    ))}
+                </details>
+              ))}
+            </section>
+          )}
           <h2 className="font-semibold">Sorgu verimliliği</h2>
           {queries.length === 0 && <p className="text-muted">Ölçülmüş sorgu yok.</p>}
           {queries.slice(0, 100).map((row) => (

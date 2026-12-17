@@ -176,8 +176,8 @@ export function RadarDashboard() {
           {data.momentum && (
             <Section title="Ani yükseliş adayları">
               <p className="mb-3 text-muted">
-                İki ayrı günlük ölçüm aralığı; en az 2 kat hız ve günlük 1.000 ek izlenme.
-                Kanal toplamı veya gelecek tahmini değildir.
+                İki ayrı günlük ölçüm aralığı; en az 2 kat hız ve günlük 1.000 ek izlenme. Kanal
+                toplamı veya gelecek tahmini değildir.
               </p>
               <p className="mb-3">
                 Ölçümlü kanal: {fmt(data.momentum.measuredChannels)} · Aday:{' '}
@@ -199,8 +199,7 @@ export function RadarDashboard() {
                   <p className="text-muted">
                     {fmt(row.previousViewsPerDay)} → {fmt(row.recentViewsPerDay)} izlenme/gün
                     {' · '}
-                    {fmt(row.ratio)} kat ·{' '}
-                    {new Date(row.measuredAt).toLocaleString('tr-TR')}
+                    {fmt(row.ratio)} kat · {new Date(row.measuredAt).toLocaleString('tr-TR')}
                   </p>
                 </div>
               ))}

@@ -22,6 +22,7 @@ import { parsePublicSignals, summarizePublicSignals } from './public-monetizatio
 import { discoveryEvidence } from './research-discovery.js';
 import { assessResearchFit } from './research-fit.js';
 import { channelQuality, repeatedContentEvidence } from './research-quality.js';
+import { buildChannelReviewQueue } from './research-review-queue.js';
 import { type TrackingJobState, trackingCoverage } from './tracking-coverage.js';
 import { parseUnslopReports } from './unslop-evidence.js';
 
@@ -465,6 +466,22 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       'researchFit üretim doğrulaması değil, güncel başlık ve performans verisinden hesaplanan ön elemedir. Hiçbir kanal silinmez.',
       'Olası tekrar çiftleri en az üç normalleştirilmiş başlık ve tam süre eşleşmesidir; sahiplik kanıtı değildir.',
     ],
+    channelReviewQueue: buildChannelReviewQueue(
+      channels.map((channel) => ({
+        id: channel.id,
+        name: channel.name,
+        titleLanguages: channel.titleLanguages,
+        fit: channel.researchFit,
+        quality: channel.quality,
+        h24ViewsPerDay: median(
+          channel.videoGrowth.flatMap((video) => video.h24?.viewsPerDay ?? []),
+        ),
+        d7ViewsPerDay: median(
+          channel.videoGrowth.flatMap((video) => video.d7?.viewsPerDay ?? []),
+        ),
+        breakout: channel.videoGrowth.some((video) => video.momentum?.state === 'breakout'),
+      })),
+    ),
     momentumSummary: {
       measuredChannels: channels.filter((c) => c.videoGrowth.some((v) => v.momentum !== null))
         .length,

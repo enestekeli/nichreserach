@@ -119,6 +119,10 @@ try {
     trackingSummary: pack.trackingSummary,
     trackingCoverage: pack.trackingCoverage,
     momentumSummary: pack.momentumSummary,
+    channelReviewSummary: {
+      total: pack.channelReviewQueue.total,
+      groups: pack.channelReviewQueue.groups.map(({ action, count }) => ({ action, count })),
+    },
     audit,
     caveat:
       'Point-in-time memory samples, not peak RSS. No network calls or live market validation.',

@@ -126,6 +126,7 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
     scope: ReturnType<typeof buildResearchPack>['scope'];
     nicheIntelligence: ReturnType<typeof buildResearchPack>['nicheIntelligence'];
     discovery: ReturnType<typeof buildResearchPack>['discovery'];
+    channelReviewQueue: ReturnType<typeof buildResearchPack>['channelReviewQueue'];
   } | null = null;
   app.get('/api/research/niches', async (_request, reply) => {
     // Explicit UI request only; reuse a short-lived summary instead of retaining the full pack.
@@ -136,6 +137,13 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
         scope: pack.scope,
         nicheIntelligence: pack.nicheIntelligence,
         discovery: pack.discovery,
+        channelReviewQueue: {
+          ...pack.channelReviewQueue,
+          groups: pack.channelReviewQueue.groups.map((group) => ({
+            ...group,
+            rows: group.rows.slice(0, 30),
+          })),
+        },
       };
     }
     return reply.header('Cache-Control', 'no-store').send(nicheDashboard);

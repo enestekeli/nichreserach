@@ -83,11 +83,11 @@ describe('daily momentum', () => {
   });
 
   it('distinguishes slowing and stable measured rates', () => {
-    expect(
-      measureDailyMomentum([at(0, 0), at(24, 1000), at(48, 1500)], 48 * hour)?.state,
-    ).toBe('slowing');
-    expect(
-      measureDailyMomentum([at(0, 0), at(24, 1000), at(48, 2000)], 48 * hour)?.state,
-    ).toBe('stable');
+    expect(measureDailyMomentum([at(0, 0), at(24, 1000), at(48, 1500)], 48 * hour)?.state).toBe(
+      'slowing',
+    );
+    expect(measureDailyMomentum([at(0, 0), at(24, 1000), at(48, 2000)], 48 * hour)?.state).toBe(
+      'stable',
+    );
   });
 });
