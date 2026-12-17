@@ -224,12 +224,13 @@ export function NicheDashboard() {
             <section className="space-y-2">
               <h2 className="font-semibold">Mikro niş adayları · farklı başlık kanıtı</h2>
               <p className="text-muted">
-                En az iki kanalda ayrı başlıklar. Puan konu araştırma önceliğidir, pazar talebi
-                veya bağımsız kanal sahipliği kanıtı değildir.
+                En az iki kanalda ayrı başlıklar. Puan konu araştırma önceliğidir, pazar talebi veya
+                bağımsız kanal sahipliği kanıtı değildir.
               </p>
               <p className="text-muted">
                 Tek kanallı ipucu: {data.nicheIntelligence.microNicheEvidence.singleChannelLeads}
-                {' · '}Tekrarlı başlık: {data.nicheIntelligence.microNicheEvidence.repeatedTitleOnly}
+                {' · '}Tekrarlı başlık:{' '}
+                {data.nicheIntelligence.microNicheEvidence.repeatedTitleOnly}
               </p>
               {data.nicheIntelligence.microNicheEvidence.candidates
                 .filter((row) => language === 'all' || row.language === language)
