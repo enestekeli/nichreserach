@@ -41,9 +41,7 @@ export function buildCaseReadiness(
     );
     const matched = pairs.filter(
       (p) =>
-        p.caseId === item.caseId &&
-        p.leftChannelId === item.channelId &&
-        before.has(p.leftVideoId),
+        p.caseId === item.caseId && p.leftChannelId === item.channelId && before.has(p.leftVideoId),
     );
     const controls = matched.filter(
       (p) =>

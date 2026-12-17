@@ -993,3 +993,15 @@ identity and timeline are consistent, the niche is known, and pre-event
 authorized evidence exists. This is a planning gate, not verification of
 the report, policy enforcement, current YPP membership or causality.
 A single control channel is flagged as a limitation. No risk rates.
+
+### Recorded source reviews
+
+Optional exports/monetization/case-source-reviews.json is an array of
+records containing caseId, event, eventDate, sourceUrl, reviewedAt (ISO
+timestamp), state (supported, contradicted, unavailable, inconclusive),
+and note (nonempty reviewer explanation). Each record must match an
+existing event exactly after URL tracking-parameter normalization.
+Future dates and orphan reviews are rejected. Conflicting reviews stay
+visible rather than silently adopting the last entry. No source review
+is generated automatically; supported means a recorded assessment of
+the source, not proof of enforcement or current YPP status.

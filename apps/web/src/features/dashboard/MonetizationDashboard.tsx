@@ -12,6 +12,16 @@ interface ResearchStatus {
     outcome: string;
     sources: string[];
   }[];
+  sourceReview?: {
+    counts: Record<string, number>;
+    rows: {
+      caseId: string;
+      event: string;
+      eventDate: string;
+      sourceUrl: string;
+      state: string;
+    }[];
+  };
   readiness?: {
     cases: {
       caseId: string;
@@ -53,6 +63,14 @@ const blockerLabels: Record<string, string> = {
   single_control_channel: 'Tek kontrol kanalı',
   no_authorized_after: 'İzinli dönüş sonrası video yok',
   no_matched_after: 'Eşleştirilmiş dönüş sonrası video yok',
+};
+const sourceStates: Record<string, string> = {
+  pending: 'İnceleme bekliyor',
+  supported: 'Kaynak iddiayı destekliyor (inceleme kaydı)',
+  contradicted: 'Kaynakla çelişiyor',
+  unavailable: 'Kaynağa erişilemedi',
+  inconclusive: 'Kaynak yetersiz',
+  conflicting: 'İncelemeler çelişkili',
 };
 const outcomes: Record<string, string> = {
   reported_restored: 'Geri açıldığı bildirildi',
@@ -172,6 +190,23 @@ export function MonetizationDashboard() {
               </table>
             </div>
           </section>
+          {data.sourceReview && (
+            <section className="rounded border border-line bg-surface p-4">
+              <h2 className="mb-3 font-semibold">Kaynak inceleme kuyruğu</h2>
+              <p className="text-muted">Kaynak incelemesi bağımsız yaptırım doğrulaması değildir.</p>
+              {data.sourceReview.rows.map((row) => (
+                <div
+                  key={JSON.stringify([row.caseId, row.event, row.eventDate, row.sourceUrl])}
+                  className="border-line border-t py-2"
+                >
+                  <a href={row.sourceUrl} target="_blank" rel="noreferrer" className="text-accent">
+                    {row.caseId} · {row.eventDate} · {row.event}
+                  </a>
+                  <p className="text-muted">{sourceStates[row.state] ?? row.state}</p>
+                </div>
+              ))}
+            </section>
+          )}
           {data.readiness && (
             <section className="rounded border border-line bg-surface p-4">
               <h2 className="mb-3 font-semibold">Vaka kanıtı ve karşılaştırma hazırlığı</h2>
@@ -182,10 +217,13 @@ export function MonetizationDashboard() {
               <p className="text-muted">Hazırlık, yaptırım veya güncel YPP doğrulaması değildir.</p>
               {data.readiness.cases.map((row) => (
                 <div key={row.caseId} className="border-line border-t py-2">
-                  <strong>{data.cases.find((item) => item.caseId === row.caseId)?.channelName}</strong>
+                  <strong>
+                    {data.cases.find((item) => item.caseId === row.caseId)?.channelName}
+                  </strong>
                   <p>
                     Kaynak: {row.sourceCount} · Önce: {row.authorizedBefore} · Sonra:{' '}
-                    {row.authorizedAfter} · Kontrol: {row.matchedControls} / {row.controlChannels} kanal
+                    {row.authorizedAfter} · Kontrol: {row.matchedControls} / {row.controlChannels}{' '}
+                    kanal
                   </p>
                   <p className="text-muted">
                     {row.blockers.map((code) => blockerLabels[code] ?? code).join(' · ') ||

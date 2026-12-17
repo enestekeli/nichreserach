@@ -5,6 +5,7 @@ import { buildCaseReadiness } from './case-readiness.js';
 import { planCaseScripts } from './case-script-research.js';
 import { parseCaseEvents, summarizeCases } from './monetization-cases.js';
 import { readResearchJson } from './research-io.js';
+import { buildSourceReview } from './source-review.js';
 
 const REPORTS = [
   ['case-script-research', 'Senaryo kapsamı', 'hype-radar.case-script-research.v1'],
@@ -65,6 +66,8 @@ export function buildMonetizationDashboard(directory: string | undefined, now = 
   const plan = planCaseScripts(manifest.rows, parsed.events, now);
   const controls = parseControls(control.rows, now);
   const matched = compareCaseHooks(plan.videos, controls.videos, parsed.events, () => []);
+  const sourceReviews = localArray(directory, 'case-source-reviews.json', []);
+  const sourceReview = buildSourceReview(parsed.events, sourceReviews.rows, now);
   const reports = REPORTS.map(([id, title]) => {
     const report = readMonetizationReport(directory, id, now);
     return {
@@ -78,6 +81,7 @@ export function buildMonetizationDashboard(directory: string | undefined, now = 
     createdAt: new Date(now).toISOString(),
     cases: summary.cases,
     readiness: buildCaseReadiness(summary.cases, plan.videos, matched.pairs),
+    sourceReview,
     counts: {
       cases: summary.caseCount,
       events: summary.eventCount,
@@ -94,7 +98,9 @@ export function buildMonetizationDashboard(directory: string | undefined, now = 
         controls.conflictingRows +
         Number(local.invalid) +
         Number(manifest.invalid) +
-        Number(control.invalid),
+        Number(control.invalid) +
+        Number(sourceReviews.invalid) +
+        sourceReview.invalidRows,
     },
     reports,
     caveat: 'Bildirilmiş vakalar ve yerel raporlar; güncel YPP durumu veya risk oranı değildir.',
