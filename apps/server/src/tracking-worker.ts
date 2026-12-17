@@ -82,7 +82,12 @@ export class TrackingWorker {
       if (
         snapshot.channelId !== job.channelId ||
         !snapshot.recentUploads.some(
-          (video) => video.kind === 'video' && video.viewsApprox !== null,
+          (video) =>
+            video.kind === 'video' &&
+            (!video.channelId || video.channelId === job.channelId) &&
+            video.viewsApprox !== null &&
+            Number.isFinite(video.viewsApprox) &&
+            video.viewsApprox >= 0,
         )
       )
         throw new Error('Empty or mismatched channel snapshot');

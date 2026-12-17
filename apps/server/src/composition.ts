@@ -290,6 +290,10 @@ export class AppContext {
       dbOk: true,
       sessionReady: this.adapter.session.ready,
       trackingBusy: this.trackingWorker.busy,
+      trackingPressure:
+        process.env.HYPE_TRACKING_ENABLED === '1'
+          ? this.storage.tracking.pressure(systemClock.now())
+          : null,
       exportBusy: this.exportBusy,
       networkFault: this.networkFault,
       enginePhase: this.phase,

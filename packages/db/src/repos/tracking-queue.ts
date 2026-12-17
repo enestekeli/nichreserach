@@ -27,9 +27,11 @@ export class TrackingQueueRepo {
     const candidates = this.db
       .select({
         channelId: videos.channelId,
+        existing: trackingQueue.channelId,
       })
       .from(videos)
       .leftJoin(channels, eq(channels.channelId, videos.channelId))
+      .leftJoin(trackingQueue, eq(trackingQueue.channelId, videos.channelId))
       .where(
         and(
           eq(videos.scoreType, 'channel'),
@@ -47,7 +49,8 @@ export class TrackingQueueRepo {
       )
       .all();
     this.db.transaction((tx) => {
-      for (const [rank, { channelId }] of candidates.entries()) {
+      for (const [rank, { channelId, existing }] of candidates.entries()) {
+        if (existing !== null) continue;
         const intervalHours = rank < 40 ? 6 : rank < 160 ? 12 : rank < 400 ? 24 : 72;
         tx.insert(trackingQueue)
           .values({ channelId, intervalHours, nextDueAt: now })
@@ -82,10 +85,40 @@ export class TrackingQueueRepo {
             sql`coalesce(${channels.verdict}, 'unknown') NOT IN ('user_blocked', 'blocklisted')`,
           ),
         )
-        .orderBy(asc(trackingQueue.nextDueAt), asc(trackingQueue.intervalHours))
+        .orderBy(
+          // Aging bounds preference for short intervals; overdue long jobs are not ignored.
+          asc(sql`case when ${trackingQueue.nextDueAt} <= ${now - 24 * HOUR} then 0 else 1 end`),
+          asc(sql`case when ${trackingQueue.nextDueAt} <= ${now - 24 * HOUR}
+                       then ${trackingQueue.nextDueAt} else ${trackingQueue.intervalHours} end`),
+          asc(trackingQueue.nextDueAt),
+          asc(trackingQueue.channelId),
+        )
         .limit(1)
         .get()?.job ?? null
     );
+  }
+
+  pressure(now: number) {
+    const row = this.db
+      .select({
+        enabled: sql<number>`count(*)`,
+        due: sql<number>`count(case when ${trackingQueue.nextDueAt} <= ${now} then 1 end)`,
+        duePriority: sql<number>`count(case when ${trackingQueue.nextDueAt} <= ${now}
+          and ${trackingQueue.intervalHours} <= 24 then 1 end)`,
+        overdue24h: sql<number>`count(case when ${trackingQueue.nextDueAt} <= ${now - 24 * HOUR}
+          then 1 end)`,
+        failed: sql<number>`count(case when ${trackingQueue.failures} > 0 then 1 end)`,
+      })
+      .from(trackingQueue)
+      .leftJoin(channels, eq(channels.channelId, trackingQueue.channelId))
+      .where(
+        and(
+          eq(trackingQueue.enabled, true),
+          sql`coalesce(${channels.verdict}, 'unknown') NOT IN ('user_blocked', 'blocklisted')`,
+        ),
+      )
+      .get();
+    return row ?? { enabled: 0, due: 0, duePriority: 0, overdue24h: 0, failed: 0 };
   }
 
   success(snapshot: ChannelSnapshot, intervalHours: number): void {
@@ -119,7 +152,15 @@ export class TrackingQueueRepo {
           failures: 0,
           lastError: null,
         })
-        .where(eq(trackingQueue.channelId, snapshot.channelId))
+        .where(
+          and(
+            eq(trackingQueue.channelId, snapshot.channelId),
+            eq(trackingQueue.enabled, true),
+            eq(trackingQueue.intervalHours, intervalHours),
+            sql`(${trackingQueue.lastSuccessAt} is null or
+                 ${trackingQueue.lastSuccessAt} < ${snapshot.fetchedAt})`,
+          ),
+        )
         .run();
     });
   }

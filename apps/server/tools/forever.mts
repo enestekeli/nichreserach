@@ -21,6 +21,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openExistingDatabase, openReadOnlyDatabase, pruneStaleSnapshots } from '@hype/db';
 import { type CrawlConfig, CrawlConfigSchema } from '@hype/shared';
+import { trackingPauseMinutes } from '../src/tracking-policy.js';
 import { chooseDiscoveryConfig } from './discovery-profile.mjs';
 
 const BASE = process.env.HYPE_URL ?? 'http://127.0.0.1:5178';
@@ -68,6 +69,7 @@ interface Health {
   latestRunStatus: string | null;
   cooldownUntil: number | null;
   readyForRun: boolean;
+  trackingPressure?: { duePriority: number; overdue24h: number } | null;
   governor: { lastHourTotal: number; lastHourClassB: number; tokens: number };
 }
 
@@ -190,6 +192,7 @@ let lastPhase = '';
 let lastProgressLog = 0;
 let lastAuditedRunId: string | null = null;
 let lastCompactedAt = 0;
+let pauseCompleted = false;
 
 log(`Gözcü başladı — ${BASE}, taramalar arası ${PAUSE_MIN} dk mola.`);
 
@@ -197,6 +200,7 @@ for (;;) {
   try {
     const state = await health();
     if (state.activeRunId !== null) {
+      pauseCompleted = false;
       backoffSec = BACKOFF_START_SEC;
       const now = Date.now();
       if (
@@ -253,20 +257,28 @@ for (;;) {
       lastCompactedAt = started;
     }
 
-    if (PAUSE_MIN > 0 && (started > 0 || process.env.HYPE_TRACKING_ENABLED === '1')) {
-      log(`${PAUSE_MIN} dk nefes molası`);
-      await sleep(PAUSE_MIN * 60_000);
+    if (
+      !pauseCompleted &&
+      PAUSE_MIN > 0 &&
+      (started > 0 || process.env.HYPE_TRACKING_ENABLED === '1')
+    ) {
+      const minutes = trackingPauseMinutes(PAUSE_MIN, state.trackingPressure);
+      log(`${minutes} dk nefes molası`);
+      await sleep(minutes * 60_000);
+      pauseCompleted = true;
     }
 
     // The idle state observed before a long pause can be stale.
     const ready = await health();
     if (!ready.readyForRun || ready.cooldownUntil !== null || ready.latestRunStatus === 'failed') {
       backoffSec = BACKOFF_START_SEC;
+      await sleep(POLL_SEC * 1000);
       continue;
     }
 
     if (ready.resumable && process.env.HYPE_AUTO_RESUME !== '0') {
       await resumeInterrupted(ready.resumable);
+      pauseCompleted = false;
       backoffSec = BACKOFF_START_SEC;
       lastRunId = ready.resumable;
       log(`kesilen tarama devam ettirildi: ${lastRunId}`);
@@ -275,6 +287,7 @@ for (;;) {
     }
 
     const runId = await startRun();
+    pauseCompleted = false;
     backoffSec = BACKOFF_START_SEC;
     started += 1;
     lastRunId = runId;

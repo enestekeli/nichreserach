@@ -34,3 +34,15 @@ can limit growth accuracy. Tests and migration smoke checks must run before merg
 ## Phase 1C — automatic tracking
 
 Windows launcher enables tracking and auto-enrollment. The watcher reserves a 15 minute idle window before discovery, and automatic discovery runs use a 1000 request budget. Manual scan configuration is unchanged. Tracking attempts one job per 10 seconds, never overlaps discovery intentionally, and respects cooldown and the shared governor. New jobs are assigned 6/12/24/72 hour intervals by bounded initial rank (young/small channels first, then captured peak views); existing schedules are preserved. Intervals are targets, not guarantees; actual coverage depends on request budgets and successful refreshes. Successful tracking refreshes the latest channel cache without changing country, joined date or verdict, and retains append-only observations. Research export includes observed 24h/7d growth when available and calculates age-based metrics at the actual snapshot time. GET /api/tracking exposes coverage counts.
+
+## P11 — tracking pressure and bounded idle windows
+
+The scheduler prefers due 6/12/24-hour jobs over slower jobs, but jobs at least
+24 hours overdue are served oldest first. This is scheduling preference, not
+a refresh guarantee. New automatic enrollment avoids redundant inserts;
+existing manual intervals and disabled rows are preserved. Health exposes
+eligible queue pressure (blocked channels excluded). The watcher adds at
+most five minutes to its configured idle window when at least 20 priority
+jobs or 20 jobs overdue by a day are waiting, without increasing request
+caps or bypassing cooldown. A busy tracking job after the window causes
+normal polling rather than a second full idle window. No schema migration.

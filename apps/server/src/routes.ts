@@ -180,6 +180,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
         enrolled: enabled.length,
         measured: enabled.filter((job) => job.lastSuccessAt !== null).length,
         due: enabled.filter((job) => job.nextDueAt <= Date.now()).length,
+        pressure: ctx.storage.tracking.pressure(Date.now()),
       },
       jobs,
     };
