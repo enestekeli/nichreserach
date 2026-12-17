@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { z } from 'zod';
 import { compareCaseHooks, parseControls } from './case-hook-comparison.js';
+import { buildCaseReadiness } from './case-readiness.js';
 import { planCaseScripts } from './case-script-research.js';
 import { parseCaseEvents, summarizeCases } from './monetization-cases.js';
 import { readResearchJson } from './research-io.js';
@@ -76,6 +77,7 @@ export function buildMonetizationDashboard(directory: string | undefined, now = 
   return {
     createdAt: new Date(now).toISOString(),
     cases: summary.cases,
+    readiness: buildCaseReadiness(summary.cases, plan.videos, matched.pairs),
     counts: {
       cases: summary.caseCount,
       events: summary.eventCount,

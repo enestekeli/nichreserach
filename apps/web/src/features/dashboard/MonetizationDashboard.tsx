@@ -12,6 +12,19 @@ interface ResearchStatus {
     outcome: string;
     sources: string[];
   }[];
+  readiness?: {
+    cases: {
+      caseId: string;
+      blockers: string[];
+      sourceCount: number;
+      authorizedBefore: number;
+      authorizedAfter: number;
+      matchedControls: number;
+      controlChannels: number;
+      matchedAfter: number;
+    }[];
+    counts: { comparableCases: number; unresolvedCases: number };
+  };
   reports: {
     id: string;
     title: string;
@@ -29,6 +42,17 @@ const labels: Record<string, string> = {
   controlCandidates: 'Kontrol adayı',
   plannedPairs: 'Planlanan çift',
   invalidInputs: 'Hatalı kayıt',
+};
+const blockerLabels: Record<string, string> = {
+  unresolved_identity: 'Kanal kimliği eksik veya çelişkili',
+  ambiguous_timeline: 'Yaptırım tarihi eksik veya çelişkili',
+  secondary_only: 'Yalnız ikincil kaynak',
+  unknown_niche: 'Niş belirsiz',
+  no_authorized_before: 'İzinli yaptırım öncesi video yok',
+  no_matched_control: 'Uygun kontrol videosu yok',
+  single_control_channel: 'Tek kontrol kanalı',
+  no_authorized_after: 'İzinli dönüş sonrası video yok',
+  no_matched_after: 'Eşleştirilmiş dönüş sonrası video yok',
 };
 const outcomes: Record<string, string> = {
   reported_restored: 'Geri açıldığı bildirildi',
@@ -148,6 +172,29 @@ export function MonetizationDashboard() {
               </table>
             </div>
           </section>
+          {data.readiness && (
+            <section className="rounded border border-line bg-surface p-4">
+              <h2 className="mb-3 font-semibold">Vaka kanıtı ve karşılaştırma hazırlığı</h2>
+              <p className="text-muted">
+                Kontrol eşleşmesi bulunan hazır vaka: {data.readiness.counts.comparableCases}
+                {' · '}Kimliği belirsiz: {data.readiness.counts.unresolvedCases}
+              </p>
+              <p className="text-muted">Hazırlık, yaptırım veya güncel YPP doğrulaması değildir.</p>
+              {data.readiness.cases.map((row) => (
+                <div key={row.caseId} className="border-line border-t py-2">
+                  <strong>{data.cases.find((item) => item.caseId === row.caseId)?.channelName}</strong>
+                  <p>
+                    Kaynak: {row.sourceCount} · Önce: {row.authorizedBefore} · Sonra:{' '}
+                    {row.authorizedAfter} · Kontrol: {row.matchedControls} / {row.controlChannels} kanal
+                  </p>
+                  <p className="text-muted">
+                    {row.blockers.map((code) => blockerLabels[code] ?? code).join(' · ') ||
+                      'Temel karşılaştırma koşulları mevcut'}
+                  </p>
+                </div>
+              ))}
+            </section>
+          )}
           <section className="rounded border border-line bg-surface p-4">
             <h2 className="mb-3 font-semibold">Araştırma raporları</h2>
             {data.reports.map((report) => (

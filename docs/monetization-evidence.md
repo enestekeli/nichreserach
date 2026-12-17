@@ -982,3 +982,14 @@ write and restore latency, P95, total latency, WAL and DB size and WAL
 drain time are reported. As before WAL autocheckpoint is disabled only
 inside temporary benchmark databases. Default production writes remain
 JSON until measured. No live collection or model development.
+
+## Case comparison readiness (P15)
+
+The dashboard now distinguishes case identity, timeline, reported-source
+provenance, authorized pre/post videos and matched controls. Counts use
+distinct video IDs (not caption tracks) and distinct control channels.
+A case with at least one eligible control match is comparable only if
+identity and timeline are consistent, the niche is known, and pre-event
+authorized evidence exists. This is a planning gate, not verification of
+the report, policy enforcement, current YPP membership or causality.
+A single control channel is flagged as a limitation. No risk rates.
