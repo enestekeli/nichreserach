@@ -22,6 +22,7 @@ import { parsePublicSignals, summarizePublicSignals } from './public-monetizatio
 import { discoveryEvidence } from './research-discovery.js';
 import { assessResearchFit } from './research-fit.js';
 import { channelQuality, repeatedContentEvidence } from './research-quality.js';
+import { type TrackingJobState, trackingCoverage } from './tracking-coverage.js';
 import { parseUnslopReports } from './unslop-evidence.js';
 
 interface CapturedChannel {
@@ -314,7 +315,7 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       declaredCountry: record.country,
       subscribersAtCapture: record.subsApprox,
       subscribersAtSnapshot: record.snapshotAt === null ? null : record.snapshotSubs,
-      tracking: tracking.get(record.channelId) ?? null,
+      tracking: (tracking.get(record.channelId) as TrackingJobState | undefined) ?? null,
       verdict: record.verdict,
       firstCapturedAt: new Date(
         firstCapture.get(record.channelId) ?? record.caughtAt,
@@ -463,6 +464,16 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       'researchFit üretim doğrulaması değil, güncel başlık ve performans verisinden hesaplanan ön elemedir. Hiçbir kanal silinmez.',
       'Olası tekrar çiftleri en az üç normalleştirilmiş başlık ve tam süre eşleşmesidir; sahiplik kanıtı değildir.',
     ],
+    trackingCoverage: trackingCoverage(
+      channels.map((channel) => ({
+        tier: channel.researchFit.tier,
+        h24: channel.videoGrowth.some((video) => video.h24 !== null),
+        d7: channel.videoGrowth.some((video) => video.d7 !== null),
+        snapshotAt: channel.snapshotAt ? Date.parse(channel.snapshotAt) : null,
+        job: channel.tracking,
+      })),
+      now,
+    ),
     trackingSummary: {
       channelsWithTwoObservations: channels.filter((c) =>
         c.recentVideos.some((v) => Array.isArray(v[5]) && v[5].length >= 2),

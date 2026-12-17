@@ -117,6 +117,7 @@ try {
     opportunityCount: opportunities.length,
     measuredRuns: pack.discovery.measuredRuns,
     trackingSummary: pack.trackingSummary,
+    trackingCoverage: pack.trackingCoverage,
     audit,
     caveat:
       'Point-in-time memory samples, not peak RSS. No network calls or live market validation.',
