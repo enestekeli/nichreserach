@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { audioReportSchema, compareAudioSamples } from './audio-fingerprint.js';
 import { frames, thumbnails } from './media-review.js';
 import { readResearchJson } from './research-io.js';
 import { compareVideoFrames } from './video-frame-research.js';
@@ -20,6 +21,7 @@ interface MetadataPair {
 interface MediaInput {
   thumbnails: unknown;
   frames: unknown;
+  audio?: unknown;
 }
 
 type SourceState = 'missing' | 'invalid' | 'loaded';
@@ -37,6 +39,7 @@ export function readCompetitorMedia(directory?: string): MediaInput {
   return {
     thumbnails: read(directory, 'visual-fingerprints.json'),
     frames: read(directory, 'video-frame-research.json'),
+    audio: read(directory, 'audio-fingerprints.json'),
   };
 }
 
@@ -79,7 +82,12 @@ export function buildCompetitorEvidence(
   let thumbnailState: SourceState = input.thumbnails === null ? 'missing' : 'invalid';
   let frameState: SourceState = input.frames === null ? 'missing' : 'invalid';
   const images = new Map<string, ReturnType<typeof thumbnails.parse>['fingerprints'][number]>();
-  let framePairs = new Map<string, ReturnType<typeof compareVideoFrames>['betweenVideos'][number]>();
+  let framePairs = new Map<
+    string,
+    ReturnType<typeof compareVideoFrames>['betweenVideos'][number]
+  >();
+  let audioState: SourceState = input.audio == null ? 'missing' : 'invalid';
+  const audioRows = new Map<string, ReturnType<typeof audioReportSchema.parse>['videos'][number]>();
   let conflictingMediaRows = 0;
   if (input.thumbnails !== null) {
     try {
@@ -111,6 +119,19 @@ export function buildCompetitorEvidence(
       frameState = 'loaded';
     } catch {
       framePairs.clear();
+    }
+  }
+  if (input.audio != null) {
+    try {
+      const report = audioReportSchema.parse(input.audio);
+      validateDates(report.createdAt, report.videos, now);
+      for (const row of report.videos) {
+        if (matchesOwner(row.videoId, row.channelId)) audioRows.set(row.videoId, row);
+        else conflictingMediaRows++;
+      }
+      audioState = 'loaded';
+    } catch {
+      audioRows.clear();
     }
   }
   interface Edge {
@@ -174,13 +195,17 @@ export function buildCompetitorEvidence(
             }
           : null;
       const frame = framePairs.get(key(a, b));
+      const audioLeft = audioRows.get(a);
+      const audioRight = audioRows.get(b);
+      const audio = audioLeft && audioRight ? compareAudioSamples(audioLeft, audioRight) : null;
       matches.push({
         videoIds: edge.videoIds,
         metadata: { exact: edge.exact, near: edge.near },
         earlierVideoId:
-          edge.earlierVideoIds.size === 1 ? [...edge.earlierVideoIds][0] ?? null : null,
+          edge.earlierVideoIds.size === 1 ? ([...edge.earlierVideoIds][0] ?? null) : null,
         chronologyConflict: edge.earlierVideoIds.size > 1,
         thumbnail,
+        audio,
         frames: frame
           ? {
               enoughCoverage: frame.enoughCoverage,
@@ -197,6 +222,8 @@ export function buildCompetitorEvidence(
     ).length;
     const frameMeasured = matches.filter((row) => row.frames?.enoughCoverage).length;
     const frameCandidates = matches.filter((row) => row.frames?.reviewCandidate).length;
+    const audioMeasured = matches.filter((row) => row.audio?.enoughCoverage).length;
+    const audioCandidates = matches.filter((row) => row.audio?.reviewCandidate).length;
     pairs.push({
       channelIds: group.channelIds,
       matches,
@@ -204,27 +231,37 @@ export function buildCompetitorEvidence(
       thumbnailCandidates,
       frameMeasured,
       frameCandidates,
+      audioMeasured,
+      audioCandidates,
       evidence:
-        frameCandidates > 0 ? 'sampled_frames' : thumbnailCandidates > 0 ? 'thumbnail' : 'metadata_only',
+        audioCandidates > 0
+          ? 'sampled_audio'
+          : frameCandidates > 0
+            ? 'sampled_frames'
+            : thumbnailCandidates > 0
+              ? 'thumbnail'
+              : 'metadata_only',
       copyingVerified: false as const,
       ownershipVerified: false as const,
     });
   }
   pairs.sort(
     (a, b) =>
+      b.audioCandidates - a.audioCandidates ||
       b.frameCandidates - a.frameCandidates ||
       b.thumbnailCandidates - a.thumbnailCandidates ||
       b.matches.length - a.matches.length ||
       a.channelIds.join('|').localeCompare(b.channelIds.join('|')),
   );
   return {
-    sources: { thumbnails: thumbnailState, frames: frameState },
+    sources: { thumbnails: thumbnailState, frames: frameState, audio: audioState },
     counts: {
       inputExactPairs: exact.length,
       inputNearPairs: edited.length,
       candidatePairs: pairs.length,
       thumbnailSupportedPairs: pairs.filter((row) => row.thumbnailCandidates > 0).length,
       frameSupportedPairs: pairs.filter((row) => row.frameCandidates > 0).length,
+      audioSupportedPairs: pairs.filter((row) => row.audioCandidates > 0).length,
       ambiguousEdges,
       conflictingMediaRows,
     },

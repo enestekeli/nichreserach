@@ -64,3 +64,15 @@ similarity alone is not footage evidence; sampled frame similarity alone is
 not proof of copying. Conflicting owner IDs and ambiguous metadata matches
 are excluded. Report counts refer to the bounded input candidate lists, not
 the entire market. No new network calls or local AI.
+
+### Local audio fingerprint evidence
+
+Run `pnpm research:audio <local-video-manifest.json>` with the same authorized
+local-video manifest as monetization:frames (up to 12 videos). Eight interior
+eight-second windows are decoded by FFmpeg to 8 kHz mono signed 16-bit PCM.
+Quiet/low-variation samples are omitted; SHA-256 identifies exactly matching
+decoded samples, not perceptually similar audio. At least four informative
+windows per video and two distinct matching hashes are required for a lead.
+Repeated identical windows count once. This deliberately does not recognize
+translation, dubbing, shifts or most re-encoding. No network calls or model.
+The combined competitor report joins audio by exact video/channel IDs.

@@ -67,7 +67,7 @@ it('keeps missing and invalid modalities separate from negative comparisons', ()
     { thumbnails: { schema: 'invalid' }, frames: null },
     now,
   );
-  expect(report.sources).toEqual({ thumbnails: 'invalid', frames: 'missing' });
+  expect(report.sources).toEqual({ thumbnails: 'invalid', frames: 'missing', audio: 'missing' });
   expect(report.pairs[0]?.matches.every((row) => !row.thumbnail && !row.frames)).toBe(true);
 });
 
@@ -96,4 +96,31 @@ it('rejects conflicting ownership and ambiguous metadata counterparts', () => {
   );
   expect(result.counts.ambiguousEdges).toBe(3);
   expect(result.pairs).toEqual([]);
+});
+
+it('joins audio fingerprints only to their matching metadata identities', () => {
+  const audio = {
+    schema: 'hype-radar.audio-fingerprints.v1',
+    createdAt: capturedAt,
+    videos: images.fingerprints.map((row) => ({
+      channelId: row.channelId,
+      videoId: row.videoId,
+      capturedAt,
+      durationSec: 1500,
+      samples: [0, 1, 2, 3].map((slot) => ({
+        slot,
+        sha256: String(slot).repeat(64),
+      })),
+    })),
+  };
+  const report = buildCompetitorEvidence(
+    pool,
+    metadata,
+    [],
+    { thumbnails: null, frames: null, audio },
+    now,
+  );
+  expect(report.sources.audio).toBe('loaded');
+  expect(report.pairs[0]?.audioMeasured).toBe(1);
+  expect(report.pairs[0]?.audioCandidates).toBe(1);
 });
