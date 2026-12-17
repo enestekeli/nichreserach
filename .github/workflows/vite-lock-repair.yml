@@ -19,7 +19,7 @@ jobs:
           version: '11.20.0'
           run_install: false
       - name: Resolve patched version
-        run: pnpm --filter @hype/web add -D -E vite@8.2.5 --lockfile-only
+        run: pnpm --filter @hype/web add -D -E vite@8.4.4 --lockfile-only
       - name: Print generated patch
         run: git diff -- apps/web/package.json pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
