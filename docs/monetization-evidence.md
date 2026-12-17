@@ -1016,3 +1016,9 @@ Source-review seed entries record source-content checks on 17 December
 2026 (day precision, UTC midnight marker). They do not verify channel
 ownership, enforcement independently, or current status. Local reviews
 are combined with the seed and conflicting assessments remain visible.
+
+On 17 December the remaining eight event sources were assessed: three
+full mirrored creator posts supported their reported event; five Google
+Community event records remained inconclusive because only indexed
+excerpts were accessible. No new channel IDs were assigned from names or
+handles. Source assessments are not independent enforcement evidence.

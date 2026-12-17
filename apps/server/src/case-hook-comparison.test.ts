@@ -135,5 +135,10 @@ it('maximizes matched controls when the closest match would strand another video
   ];
   const report = compareCaseHooks(plan.videos, alternatives, [event], () => []);
   expect(report.unmatchedControl).toBe(0);
-  expect(report.pairs.map((pair) => pair.rightVideoId)).toEqual(['abcdefghij5', 'abcdefghij2']);
+  expect(
+    Object.fromEntries(report.pairs.map((pair) => [pair.leftVideoId, pair.rightVideoId])),
+  ).toEqual({
+    abcdefghijk: 'abcdefghij5',
+    abcdefghij4: 'abcdefghij2',
+  });
 });
