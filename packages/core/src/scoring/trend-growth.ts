@@ -59,3 +59,66 @@ export function measureViewGrowth(
     viewsPerDay: (deltaViews * 24) / elapsedHours,
   };
 }
+
+export interface DailyMomentum {
+  recent: ViewGrowth;
+  previous: ViewGrowth;
+  changeViewsPerDay: number;
+  ratio: number | null;
+  state: 'breakout' | 'accelerating' | 'slowing' | 'stable' | 'low_baseline';
+}
+
+/** Two adjacent, non-overlapping 18–30h observation intervals; not a forecast. */
+export function measureDailyMomentum(
+  observations: readonly ViewObservation[],
+  now: number,
+): DailyMomentum | null {
+  if (!Number.isFinite(now)) return null;
+  const byTime = new Map<number, number>();
+  for (const row of observations) {
+    if (
+      !Number.isFinite(row.observedAt) ||
+      row.observedAt > now ||
+      row.observedAt < now - 66 * HOUR_MS ||
+      !Number.isFinite(row.views) ||
+      row.views < 0
+    ) {
+      continue;
+    }
+    const existing = byTime.get(row.observedAt);
+    if (existing !== undefined && existing !== row.views) return null;
+    byTime.set(row.observedAt, row.views);
+  }
+  const sorted = [...byTime]
+    .map(([observedAt, views]) => ({ observedAt, views }))
+    .sort((a, b) => b.observedAt - a.observedAt);
+  const recent = measureViewGrowth(sorted, now, 24, 6);
+  if (!recent) return null;
+  const previous = measureViewGrowth(
+    sorted.filter((row) => row.observedAt <= recent.from),
+    recent.from,
+    24,
+    6,
+  );
+  if (!previous || previous.to !== recent.from) return null;
+  // Counter decreases anywhere inside the measured span invalidate momentum.
+  const span = sorted.filter((row) => row.observedAt >= previous.from);
+  for (let i = 1; i < span.length; i++) {
+    const newer = span[i - 1];
+    const older = span[i];
+    if (newer && older && newer.views < older.views) return null;
+  }
+  const changeViewsPerDay = recent.viewsPerDay - previous.viewsPerDay;
+  const ratio = previous.viewsPerDay >= 100 ? recent.viewsPerDay / previous.viewsPerDay : null;
+  const state =
+    ratio === null
+      ? 'low_baseline'
+      : ratio >= 2 && changeViewsPerDay >= 1000
+        ? 'breakout'
+        : ratio >= 1.25
+          ? 'accelerating'
+          : ratio <= 0.8
+            ? 'slowing'
+            : 'stable';
+  return { recent, previous, changeViewsPerDay, ratio, state };
+}

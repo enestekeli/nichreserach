@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { detectLanguage, measureViewGrowth, median } from '@hype/core';
+import { detectLanguage, measureDailyMomentum, measureViewGrowth, median } from '@hype/core';
 import type { DbHandle } from '@hype/db';
 import {
   FunnelStatsSchema,
@@ -254,6 +254,7 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
           .reverse()
           .map((item) => [new Date(item.observedAt).toISOString(), item.views]),
         h24: measureViewGrowth(history, now, 24, 6),
+        momentum: (video.durationSec ?? 0) >= 480 ? measureDailyMomentum(history, now) : null,
         d7: measureViewGrowth(history, now, 168, 24),
       };
     });
@@ -333,7 +334,7 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
         .reverse(),
       videoGrowth: growth
         .filter((video) => video.h24 !== null || video.d7 !== null)
-        .map(({ id, h24, d7 }) => ({ id, h24, d7 })),
+        .map(({ id, h24, d7, momentum }) => ({ id, h24, d7, momentum })),
       channelAgeDaysAtCapture: record.channelAgeDays,
       joinedAt: record.joinedAt === null ? null : new Date(record.joinedAt).toISOString(),
       capturedAt: new Date(record.caughtAt).toISOString(),
@@ -464,6 +465,14 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       'researchFit üretim doğrulaması değil, güncel başlık ve performans verisinden hesaplanan ön elemedir. Hiçbir kanal silinmez.',
       'Olası tekrar çiftleri en az üç normalleştirilmiş başlık ve tam süre eşleşmesidir; sahiplik kanıtı değildir.',
     ],
+    momentumSummary: {
+      measuredChannels: channels.filter((c) => c.videoGrowth.some((v) => v.momentum !== null))
+        .length,
+      breakoutChannels: channels.filter((c) =>
+        c.videoGrowth.some((v) => v.momentum?.state === 'breakout'),
+      ).length,
+      caveat: 'Two adjacent measured daily windows; video-level signals, not forecasts.',
+    },
     trackingCoverage: trackingCoverage(
       channels.map((channel) => ({
         tier: channel.researchFit.tier,

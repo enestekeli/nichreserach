@@ -46,3 +46,11 @@ most five minutes to its configured idle window when at least 20 priority
 jobs or 20 jobs overdue by a day are waiting, without increasing request
 caps or bypassing cooldown. A busy tracking job after the window causes
 normal polling rather than a second full idle window. No schema migration.
+
+Daily momentum compares two adjacent, non-overlapping 18–30 hour observed
+windows, with a latest observation no older than six hours. Conflicting
+timestamps and intermediate counter decreases invalidate the signal.
+Breakout candidates require a prior rate of at least 100 views/day, a
+twofold rate increase and at least 1000 additional views/day. These
+initial thresholds are heuristic, not calibrated predictions; very low
+baselines are separate. No additional network requests.

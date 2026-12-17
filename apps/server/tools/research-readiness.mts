@@ -118,6 +118,7 @@ try {
     measuredRuns: pack.discovery.measuredRuns,
     trackingSummary: pack.trackingSummary,
     trackingCoverage: pack.trackingCoverage,
+    momentumSummary: pack.momentumSummary,
     audit,
     caveat:
       'Point-in-time memory samples, not peak RSS. No network calls or live market validation.',
