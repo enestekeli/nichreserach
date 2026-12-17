@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { CompetitorPanel, type CompetitorReport } from './CompetitorPanel.js';
 
 interface Opportunity {
   topic: string;
@@ -36,6 +37,7 @@ interface NicheReport {
       languages: { language: string; channelIds: string[] }[];
     }[];
   };
+  competitorEvidence?: CompetitorReport;
   channelReviewQueue?: {
     total: number;
     groups: {
@@ -262,6 +264,7 @@ export function NicheDashboard() {
                 ))}
             </section>
           )}
+          {data.competitorEvidence && <CompetitorPanel report={data.competitorEvidence} />}
           {data.channelReviewQueue && (
             <section className="space-y-2">
               <h2 className="font-semibold">
