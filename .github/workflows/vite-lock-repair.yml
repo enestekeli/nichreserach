@@ -1,0 +1,26 @@
+name: Generate Vite security lock patch
+on:
+  push:
+    branches:
+      - repair/vite-lock-8-2-5
+permissions:
+  contents: read
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '11.20.0'
+          run_install: false
+      - name: Resolve patched version
+        run: pnpm --filter @hype/web add -D -E vite@8.2.5 --lockfile-only
+      - name: Print generated patch
+        run: git diff -- apps/web/package.json pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --audit-level high
