@@ -52,3 +52,15 @@ publication is a separate hint with a minimum seven-day gap; mixed order
 never establishes a source. The dictionary is intentionally limited and
 does not constitute translation, audiovisual matching or copyright proof.
 No network calls, additional requests or changes to channel verdicts.
+
+### Combined competitor evidence
+
+Metadata candidate pairs are joined to local authorized thumbnail and sampled
+frame fingerprints by exact video AND channel IDs. Each report is parsed,
+bounded and validated independently; malformed or missing files do not prevent
+metadata export. Visual results are recomputed from fingerprints, not trusted
+from precomputed flags. Unmeasured modalities remain unknown. Thumbnail
+similarity alone is not footage evidence; sampled frame similarity alone is
+not proof of copying. Conflicting owner IDs and ambiguous metadata matches
+are excluded. Report counts refer to the bounded input candidate lists, not
+the entire market. No new network calls or local AI.

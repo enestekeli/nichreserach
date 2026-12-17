@@ -8,6 +8,7 @@ import {
   type RawVideoCard,
   RawVideoCardSchema,
 } from '@hype/shared';
+import { buildCompetitorEvidence, readCompetitorMedia } from './competitor-evidence.js';
 import { crossLanguageEvidence } from './cross-language-evidence.js';
 import { parseCaseEvents, summarizeCases } from './monetization-cases.js';
 import {
@@ -376,6 +377,13 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
   const possibleContentRepeats = repeatedContentEvidence(samples);
   const crossLanguageCandidates = crossLanguageEvidence(samples);
   const reeditedContentLeads = buildReeditedContentLeads(samples);
+  const competitorEvidence = buildCompetitorEvidence(
+    samples,
+    crossLanguageCandidates.pairs,
+    reeditedContentLeads.pairs,
+    readCompetitorMedia(exportsDir),
+    now,
+  );
   const sampleById = new Map(samples.map((sample) => [sample.id, sample.videos]));
   const nicheIntelligence = buildNicheIntelligence(
     channels.map((channel) => ({
@@ -562,6 +570,7 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
     possibleContentRepeats,
     crossLanguageCandidates,
     reeditedContentLeads,
+    competitorEvidence,
     nicheIntelligence,
     channels,
     discovery: discoveryEvidence(raw, new Map(channels.map((c) => [c.id, c.researchFit.tier]))),

@@ -128,6 +128,7 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
     discovery: ReturnType<typeof buildResearchPack>['discovery'];
     channelReviewQueue: ReturnType<typeof buildResearchPack>['channelReviewQueue'];
     reeditedContentLeads: ReturnType<typeof buildResearchPack>['reeditedContentLeads'];
+    competitorEvidence: ReturnType<typeof buildResearchPack>['competitorEvidence'];
   } | null = null;
   app.get('/api/research/niches', async (_request, reply) => {
     // Explicit UI request only; reuse a short-lived summary instead of retaining the full pack.
@@ -138,6 +139,10 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
         scope: pack.scope,
         nicheIntelligence: pack.nicheIntelligence,
         discovery: pack.discovery,
+        competitorEvidence: {
+          ...pack.competitorEvidence,
+          pairs: pack.competitorEvidence.pairs.slice(0, 30),
+        },
         reeditedContentLeads: {
           ...pack.reeditedContentLeads,
           pairs: pack.reeditedContentLeads.pairs.slice(0, 30),

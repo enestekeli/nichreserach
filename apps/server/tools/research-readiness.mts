@@ -119,6 +119,10 @@ try {
     trackingSummary: pack.trackingSummary,
     trackingCoverage: pack.trackingCoverage,
     momentumSummary: pack.momentumSummary,
+    competitorEvidenceSummary: {
+      sources: pack.competitorEvidence.sources,
+      counts: pack.competitorEvidence.counts,
+    },
     reeditedContentSummary: {
       candidates: pack.reeditedContentLeads.candidateCount,
       ambiguousEdges: pack.reeditedContentLeads.ambiguousEdges,

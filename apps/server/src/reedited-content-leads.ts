@@ -12,7 +12,10 @@ const ANCHORS = [
   ['titanic', /\btitanic\b/],
   ['pompeii', /\b(pompeii|pompeya|pompeia|pompeji|pompei)\b/],
   ['roman_soldiers', /\b(roman soldiers|soldados romanos|romische soldaten|roma askerleri)\b/],
-  ['great_pyramid', /\b(great pyramid|gran piramide|grande piramide|cheops pyramide|buyuk piramit)\b/],
+  [
+    'great_pyramid',
+    /\b(great pyramid|gran piramide|grande piramide|cheops pyramide|buyuk piramit)\b/,
+  ],
   ['black_death', /\b(black death|peste negra|schwarzer tod|kara olum)\b/],
   ['noahs_ark', /\b(noah s ark|noahs ark|arca de noe|arche noah|nuh un gemisi|nuhun gemisi)\b/],
   ['tower_of_babel', /\b(tower of babel|torre de babel|turmbau zu babel|babil kulesi)\b/],
@@ -203,6 +206,7 @@ export function buildReeditedContentLeads(samples: readonly Sample[]) {
     ambiguousEdges,
     skippedDenseWindows: dense.size,
     pairs: candidates.slice(0, 200),
-    caveat: 'Limited multilingual anchors and near durations; verify dates and audiovisual content.',
+    caveat:
+      'Limited multilingual anchors and near durations; verify dates and audiovisual content.',
   };
 }
