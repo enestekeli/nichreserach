@@ -173,6 +173,38 @@ export function RadarDashboard() {
             </p>
             <GrowthTable rows={window === 'h24' ? data.rising24h : data.rising7d} />
           </Section>
+          {data.momentum && (
+            <Section title="Ani yükseliş adayları">
+              <p className="mb-3 text-muted">
+                İki ayrı günlük ölçüm aralığı; en az 2 kat hız ve günlük 1.000 ek izlenme. Kanal
+                toplamı veya gelecek tahmini değildir.
+              </p>
+              <p className="mb-3">
+                Ölçümlü kanal: {fmt(data.momentum.measuredChannels)} · Aday:{' '}
+                {fmt(data.momentum.breakoutChannels)}
+              </p>
+              {data.momentum.breakouts.length === 0 && (
+                <p className="text-muted">Henüz ölçülmüş ani yükseliş adayı yok.</p>
+              )}
+              {data.momentum.breakouts.map((row) => (
+                <div key={row.channelId} className="border-line border-t py-2">
+                  <a
+                    className="font-medium hover:text-accent"
+                    href={`https://www.youtube.com/watch?v=${encodeURIComponent(row.videoId)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {row.name} · {row.title}
+                  </a>
+                  <p className="text-muted">
+                    {fmt(row.previousViewsPerDay)} → {fmt(row.recentViewsPerDay)} izlenme/gün
+                    {' · '}
+                    {fmt(row.ratio)} kat · {new Date(row.measuredAt).toLocaleString('tr-TR')}
+                  </p>
+                </div>
+              ))}
+            </Section>
+          )}
           <div className="grid gap-4 lg:grid-cols-2">
             <Section title="Başlık dili dağılımı">
               <p className="mb-3 text-muted">

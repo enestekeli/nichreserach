@@ -1,5 +1,15 @@
-import { CrawlerEngine, systemClock, systemRng, systemSleeper, TypedEventBus } from '@hype/core';
 import {
+  CrawlerEngine,
+  isGatewayError,
+  KV_COOLDOWN_UNTIL,
+  readPersistedCooldown,
+  systemClock,
+  systemRng,
+  systemSleeper,
+  TypedEventBus,
+} from '@hype/core';
+import {
+  createCardCheckpointPersister,
   createPersistenceSubscriber,
   createSnapshotPersister,
   createStorage,
@@ -8,6 +18,7 @@ import {
 import {
   createInnertubeAdapter,
   createParserWarningLimiter,
+  GOVERNOR_HISTORY_KEY,
   installParserTelemetry,
 } from '@hype/innertube';
 import type {
@@ -68,6 +79,10 @@ export class AppContext {
   private running: Promise<unknown> | null = null;
   private activeRun: string | null = null;
   private cooldownUntil: number | null = null;
+  private exportBusy = false;
+  private networkFault = false;
+  private persistenceFault = false;
+  private restrictionUntil = 0;
   /**
    * Son istatistik anlık görüntüsü bellekte tutulur. Veritabanına 25 tikte bir
    * yazıldığı için, sayfa yenilendiğinde oradan okumak huni şeridini birkaç
@@ -76,7 +91,11 @@ export class AppContext {
   private lastStats: FunnelStats | null = null;
 
   constructor(private readonly options: AppOptions) {
-    this.storage = createStorage({ path: options.dbPath, appVersion: APP_VERSION });
+    this.storage = createStorage({
+      path: options.dbPath,
+      appVersion: APP_VERSION,
+      incrementalCheckpoints: process.env.HYPE_INCREMENTAL_CHECKPOINTS === '1',
+    });
     this.bus = new TypedEventBus(systemClock, (error) =>
       options.logger.error({ err: error }, 'olay abonesi hata verdi'),
     );
@@ -90,6 +109,9 @@ export class AppContext {
       clock: systemClock,
       sleeper: systemSleeper,
       rng: systemRng,
+      beforeDispatch: async (cls) => {
+        if (this.activeRun !== null) await this.engine.admitTransportAttempt(cls);
+      },
       /*
        * Saatlik tavanlar ENV'den ayarlanabilir, varsayılan DEĞİŞMEDİ.
        *
@@ -103,6 +125,10 @@ export class AppContext {
        * mola olayları. İlki görüldüğü an gerçek tavan bulunmuş demektir.
        */
       governor: {
+        history: {
+          load: () => this.storage.kv.getSync(GOVERNOR_HISTORY_KEY),
+          save: (value) => this.storage.kv.setSync(GOVERNOR_HISTORY_KEY, value),
+        },
         hourlyTotalCap: envInt('HYPE_HOURLY_CAP', 700),
         hourlyClassBCap: envInt('HYPE_HOURLY_CLASS_B_CAP', 200),
       },
@@ -121,6 +147,8 @@ export class AppContext {
       }),
     );
 
+    const persistSnapshot = createSnapshotPersister(this.storage);
+    const commitCard = createCardCheckpointPersister(this.storage);
     this.engine = new CrawlerEngine({
       gateway: this.adapter.gateway,
       channels: this.storage.channels,
@@ -130,7 +158,27 @@ export class AppContext {
       sleeper: systemSleeper,
       rng: systemRng,
       bus: this.bus,
-      persistSnapshot: createSnapshotPersister(this.storage),
+      persistSnapshot: (snapshot) => {
+        if (this.persistenceFault) throw new Error('Persistence fault; checkpoint withheld');
+        try {
+          persistSnapshot(snapshot);
+        } catch (error) {
+          this.persistenceFault = true;
+          this.networkFault = true;
+          throw error;
+        }
+      },
+      commitCard: (snapshot, decisions) => {
+        if (this.persistenceFault) throw new Error('Persistence fault; card withheld');
+        try {
+          commitCard(snapshot, decisions);
+        } catch (error) {
+          this.persistenceFault = true;
+          this.networkFault = true;
+          throw error;
+        }
+      },
+      transportAccounting: true,
     });
 
     this.trackingWorker = new TrackingWorker({
@@ -139,20 +187,35 @@ export class AppContext {
       now: () => systemClock.now(),
       autoEnroll: process.env.HYPE_TRACKING_AUTO_ENROLL === '1',
       canRun: async () => {
-        const cooldown = Number((await this.storage.kv.get('cooldown_until')) ?? 0);
+        const cooldown = await readPersistedCooldown(this.storage.kv);
         return (
           !this.isBusy &&
           this.running === null &&
-          cooldown <= systemClock.now() &&
+          !this.exportBusy &&
+          !this.networkFault &&
+          this.restrictionUntil <= systemClock.now() &&
+          (cooldown?.until ?? 0) <= systemClock.now() &&
           this.adapter.governor.stats.lastHourTotal + 2 <= envInt('HYPE_HOURLY_CAP', 700) &&
           this.adapter.governor.stats.lastHourClassB + 2 <= envInt('HYPE_HOURLY_CLASS_B_CAP', 200)
         );
       },
+      onRestriction: (kind) => this.recordRestriction(kind),
       onError: (error) => options.logger.error({ err: error }, 'tracking worker failed'),
     });
     if (process.env.HYPE_TRACKING_ENABLED === '1') this.trackingWorker.start();
 
-    this.bus.subscribe(createPersistenceSubscriber(this.storage));
+    const persistEvent = createPersistenceSubscriber(this.storage);
+    this.bus.subscribeCritical((envelope) => {
+      if (this.persistenceFault) throw new Error('Persistence fault');
+      try {
+        persistEvent(envelope);
+      } catch (error) {
+        this.persistenceFault = true;
+        this.networkFault = true;
+        this.engine.stop('fatal_error');
+        throw error;
+      }
+    });
     this.bus.subscribe((envelope) => this.stream.handle(envelope));
     this.bus.subscribe((envelope) => this.trackLiveState(envelope.event));
   }
@@ -173,9 +236,85 @@ export class AppContext {
     return this.adapter.governor.stats;
   }
 
+  private async recordRestriction(kind: 'throttled_soft' | 'login_required' | 'parse_empty') {
+    const until = systemClock.now() + (kind === 'login_required' ? 45 : 30) * 60_000;
+    this.restrictionUntil = Math.max(this.restrictionUntil, until);
+    try {
+      const old = await readPersistedCooldown(this.storage.kv);
+      if (old && old.until >= until) return;
+      await this.storage.kv.set(
+        KV_COOLDOWN_UNTIL,
+        JSON.stringify({
+          until,
+          level: Math.max(1, old?.level ?? 1),
+          cause:
+            kind === 'login_required'
+              ? 'login_required'
+              : kind === 'parse_empty'
+                ? 'empty_feeds'
+                : 'http_429',
+        }),
+      );
+    } catch (error) {
+      this.networkFault = true;
+      throw error;
+    }
+  }
+
+  private assertNetworkAvailable(): void {
+    if (
+      this.isBusy ||
+      this.running !== null ||
+      this.exportBusy ||
+      this.networkFault ||
+      this.restrictionUntil > systemClock.now()
+    ) {
+      throw new RunConflictError();
+    }
+    if (this.trackingWorker.busy) {
+      this.trackingWorker.interrupt();
+      throw new RunConflictError();
+    }
+  }
+
+  async healthStatus() {
+    this.storage.handle.raw.prepare('select 1').get();
+    const cooldown = await readPersistedCooldown(this.storage.kv);
+    const cooldownUntil = Math.max(
+      this.cooldownUntil ?? 0,
+      cooldown?.until ?? 0,
+      this.restrictionUntil,
+    );
+    return {
+      ok: true,
+      dbOk: true,
+      sessionReady: this.adapter.session.ready,
+      trackingBusy: this.trackingWorker.busy,
+      trackingPressure:
+        process.env.HYPE_TRACKING_ENABLED === '1'
+          ? this.storage.tracking.pressure(systemClock.now())
+          : null,
+      exportBusy: this.exportBusy,
+      networkFault: this.networkFault,
+      enginePhase: this.phase,
+      activeRunId: this.activeRunId,
+      version: APP_VERSION,
+      governor: this.governorStats,
+      resumable: this.storage.runs.findResumeCandidate(),
+      latestRunStatus: this.storage.runs.latestStatus(),
+      cooldownUntil: cooldownUntil > systemClock.now() ? cooldownUntil : null,
+      readyForRun:
+        !this.isBusy &&
+        this.running === null &&
+        !this.trackingWorker.busy &&
+        !this.exportBusy &&
+        !this.networkFault &&
+        cooldownUntil <= systemClock.now(),
+    };
+  }
+
   startRun(config: CrawlConfig, presetId: number | null): string {
-    if (this.isBusy || this.running !== null) throw new RunConflictError();
-    this.trackingWorker.interrupt();
+    this.assertNetworkAvailable();
     const runId = ulid();
     this.activeRun = runId;
     this.storage.runs.create(runId, config, presetId);
@@ -188,9 +327,8 @@ export class AppContext {
 
   /** Kesintiye uğramış taramayı sürdürür; anlık görüntü yoksa null döner. */
   resumeRun(runId: string): boolean {
-    if (this.isBusy || this.running !== null) throw new RunConflictError();
-    this.trackingWorker.interrupt();
-    const snapshot = this.storage.runs.loadSnapshot(runId);
+    this.assertNetworkAvailable();
+    const snapshot = this.storage.runs.loadInterruptedSnapshot(runId);
     if (snapshot === null) return false;
     this.activeRun = runId;
     this.storage.runs.setStatus(runId, 'running');
@@ -246,14 +384,34 @@ export class AppContext {
         ...(enrich
           ? {
               enrich: async (id: string) => {
-                const controller = new AbortController();
-                const details = await this.adapter.gateway.fetchVideoDetails(id, controller.signal);
-                return {
-                  description: details.description,
-                  publishedAt: details.publishedAt,
-                  views: details.views,
-                  likes: details.likes,
-                };
+                this.assertNetworkAvailable();
+                this.exportBusy = true;
+                try {
+                  const cooldown = await readPersistedCooldown(this.storage.kv);
+                  if ((cooldown?.until ?? 0) > systemClock.now()) throw new RunConflictError();
+                  const details = await this.adapter.gateway.fetchVideoDetails(
+                    id,
+                    AbortSignal.timeout(60_000),
+                  );
+                  return {
+                    description: details.description,
+                    publishedAt: details.publishedAt,
+                    views: details.views,
+                    likes: details.likes,
+                  };
+                } catch (error) {
+                  if (
+                    isGatewayError(error) &&
+                    (error.kind === 'throttled_soft' ||
+                      error.kind === 'login_required' ||
+                      error.kind === 'parse_empty')
+                  ) {
+                    await this.recordRestriction(error.kind);
+                  }
+                  throw error;
+                } finally {
+                  this.exportBusy = false;
+                }
               },
             }
           : {}),

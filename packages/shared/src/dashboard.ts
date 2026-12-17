@@ -9,6 +9,18 @@ export interface DashboardGrowth {
   measuredAt: number;
 }
 
+export interface DashboardMomentum {
+  channelId: string;
+  name: string;
+  videoId: string;
+  title: string;
+  previousViewsPerDay: number;
+  recentViewsPerDay: number;
+  changeViewsPerDay: number;
+  ratio: number | null;
+  measuredAt: number;
+}
+
 export interface RadarDashboardData {
   createdAt: string;
   channels: number;
@@ -56,6 +68,11 @@ export interface RadarDashboardData {
   recent: { id: string; name: string; firstCapturedAt: string; medianViews: number | null }[];
   rising24h: DashboardGrowth[];
   rising7d: DashboardGrowth[];
+  momentum?: {
+    measuredChannels: number;
+    breakoutChannels: number;
+    breakouts: DashboardMomentum[];
+  };
   discovery: {
     measuredRuns: number;
     queries: {

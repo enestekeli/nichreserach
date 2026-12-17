@@ -6,8 +6,10 @@ import {
   FunnelStatsSchema,
   type RunDetail,
 } from '@hype/shared';
-import { desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { CheckpointSchema } from '../checkpoint-validation.js';
 import type { Db } from '../client.js';
+import type { IncrementalCheckpointStore } from '../incremental-checkpoint.js';
 import { runs } from '../schema.js';
 
 /** Motorun fazlarına ek olarak, çökme sonrası atanan durum. */
@@ -22,12 +24,31 @@ export type RunStatus =
 
 const LIVE_STATUSES: RunStatus[] = ['running', 'paused', 'cooldown'];
 
+const DETAIL_COLUMNS = {
+  runId: runs.runId,
+  status: runs.status,
+  configJson: runs.configJson,
+  statsJson: runs.statsJson,
+  stopReason: runs.stopReason,
+  startedAt: runs.startedAt,
+  endedAt: runs.endedAt,
+};
+
 export class SqliteRunRepo {
+  private readonly snapshotWriter;
   constructor(
     private readonly db: Db,
     private readonly now: () => number,
     private readonly appVersion: string,
-  ) {}
+    private readonly incremental?: IncrementalCheckpointStore,
+    private readonly writeIncremental = false,
+  ) {
+    this.snapshotWriter = db
+      .update(runs)
+      .set({ frontierSnapshotJson: sql`${sql.placeholder('snapshot')}` })
+      .where(eq(runs.runId, sql.placeholder('runId')))
+      .prepare();
+  }
 
   create(runId: string, config: CrawlConfig, presetId: number | null): void {
     this.db
@@ -59,22 +80,79 @@ export class SqliteRunRepo {
       .run();
   }
 
-  saveSnapshot(snapshot: EngineSnapshot): void {
-    this.db
-      .update(runs)
-      .set({ frontierSnapshotJson: JSON.stringify(snapshot) })
-      .where(eq(runs.runId, snapshot.runId))
-      .run();
+  saveSnapshot(snapshot: EngineSnapshot): number {
+    if (this.writeIncremental && this.incremental) return this.incremental.write(snapshot);
+    return this.snapshotWriter.run({
+      snapshot: JSON.stringify(snapshot),
+      runId: snapshot.runId,
+    }).changes;
   }
 
   loadSnapshot(runId: string): EngineSnapshot | null {
-    const row = this.db.select().from(runs).where(eq(runs.runId, runId)).get();
+    const row = this.db
+      .select({ frontierSnapshotJson: runs.frontierSnapshotJson })
+      .from(runs)
+      .where(eq(runs.runId, runId))
+      .get();
     if (row?.frontierSnapshotJson == null) return null;
     try {
-      return JSON.parse(row.frontierSnapshotJson) as EngineSnapshot;
+      const value: unknown = JSON.parse(row.frontierSnapshotJson);
+      const snapshot = this.incremental
+        ? this.incremental.read(runId, value)
+        : (value as EngineSnapshot | null);
+      if (!snapshot || snapshot.runId !== runId) return null;
+      return CheckpointSchema.safeParse(snapshot).success ? snapshot : null;
     } catch {
       return null;
     }
+  }
+
+  loadInterruptedSnapshot(runId: string): EngineSnapshot | null {
+    const row = this.db
+      .select({ status: runs.status })
+      .from(runs)
+      .where(eq(runs.runId, runId))
+      .get();
+    if (row?.status !== 'interrupted') return null;
+    return this.loadSnapshot(runId);
+  }
+
+  findResumeCandidate(): string | null {
+    // Keyset pagination: no fixed historical cutoff, including equal timestamps.
+    const pageSize = 32;
+    let cursor: { runId: string; startedAt: number } | undefined;
+    for (;;) {
+      const rows: { runId: string; startedAt: number }[] = this.db
+        .select({ runId: runs.runId, startedAt: runs.startedAt })
+        .from(runs)
+        .where(
+          and(
+            eq(runs.status, 'interrupted'),
+            isNotNull(runs.frontierSnapshotJson),
+            cursor
+              ? sql`(${runs.startedAt}, ${runs.runId}) < (${cursor.startedAt}, ${cursor.runId})`
+              : undefined,
+          ),
+        )
+        .orderBy(desc(runs.startedAt), desc(runs.runId))
+        .limit(pageSize)
+        .all();
+      for (const row of rows) {
+        if (this.loadInterruptedSnapshot(row.runId) !== null) return row.runId;
+      }
+      if (rows.length < pageSize) return null;
+      cursor = rows[rows.length - 1];
+    }
+  }
+
+  latestStatus(): RunStatus | null {
+    const row = this.db
+      .select({ status: runs.status })
+      .from(runs)
+      .orderBy(desc(runs.startedAt))
+      .limit(1)
+      .get();
+    return (row?.status as RunStatus | undefined) ?? null;
   }
 
   finish(runId: string, status: RunStatus, stopReason: string, stats: FunnelStats | null): void {
@@ -105,13 +183,13 @@ export class SqliteRunRepo {
   }
 
   get(runId: string): RunDetail | null {
-    const row = this.db.select().from(runs).where(eq(runs.runId, runId)).get();
+    const row = this.db.select(DETAIL_COLUMNS).from(runs).where(eq(runs.runId, runId)).get();
     return row === undefined ? null : toDetail(row);
   }
 
   list(limit = 50): RunDetail[] {
     return this.db
-      .select()
+      .select(DETAIL_COLUMNS)
       .from(runs)
       .orderBy(desc(runs.startedAt))
       .limit(limit)
@@ -120,8 +198,10 @@ export class SqliteRunRepo {
   }
 
   findResumable(): RunDetail | null {
+    // Historical interrupted-run detail, even without a resumable checkpoint.
+    // The engine uses findResumeCandidate() for validated recovery.
     const row = this.db
-      .select()
+      .select(DETAIL_COLUMNS)
       .from(runs)
       .where(eq(runs.status, 'interrupted'))
       .orderBy(desc(runs.startedAt))
@@ -131,7 +211,7 @@ export class SqliteRunRepo {
   }
 }
 
-function toDetail(row: typeof runs.$inferSelect): RunDetail {
+function toDetail(row: Pick<typeof runs.$inferSelect, keyof typeof DETAIL_COLUMNS>): RunDetail {
   return {
     runId: row.runId,
     // Kalıcı durumlar motor fazlarıyla birebir örtüşmez; arayüz için eşlenir.
@@ -159,6 +239,10 @@ function mapStatus(status: string): RunDetail['status'] {
 
 function parseStats(json: string | null): FunnelStats | null {
   if (json === null) return null;
-  const parsed = FunnelStatsSchema.safeParse(JSON.parse(json));
-  return parsed.success ? parsed.data : null;
+  try {
+    const parsed = FunnelStatsSchema.safeParse(JSON.parse(json));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
 }

@@ -1,4 +1,4 @@
-import type { EngineSnapshot } from '@hype/core';
+import type { CardDecision, EngineSnapshot } from '@hype/core';
 import type { EventEnvelope, StopReason } from '@hype/shared';
 import type { Storage } from './index.js';
 import type { RunStatus } from './repos/runs.js';
@@ -130,5 +130,61 @@ export function createPersistenceSubscriber(
 
 /** Motorun düzenli anlık görüntülerini kalıcı hâle getirir (çökme sonrası devam). */
 export function createSnapshotPersister(storage: Storage): (snapshot: EngineSnapshot) => void {
-  return (snapshot) => storage.runs.saveSnapshot(snapshot);
+  return (snapshot) => {
+    storage.observations.flush();
+    storage.runs.saveSnapshot(snapshot);
+  };
+}
+
+/** Atomic terminal card decisions and cursor; no transaction spans a network await. */
+export function createCardCheckpointPersister(storage: Storage) {
+  const commit = storage.handle.raw.transaction(
+    (snapshot: EngineSnapshot, decisions: readonly CardDecision[]) => {
+      for (const event of decisions) {
+        if (event.type === 'video_matched') {
+          if (event.match.runId !== snapshot.runId) throw new Error('Card run mismatch');
+          storage.videos.saveMatch(event.match);
+          storage.observations.recordImmediate({
+            runId: snapshot.runId,
+            videoId: event.match.videoId,
+            channelId: event.match.channelId,
+            depth: event.match.depth,
+            stage: 'caught',
+            verdict: 'caught',
+            details: { hype: event.match.hype, vsr: event.match.vsr },
+          });
+        } else {
+          storage.observations.recordImmediate({
+            runId: snapshot.runId,
+            videoId: event.videoId,
+            channelId: event.metrics?.channelId ?? null,
+            depth: snapshot.pendingSeed ? 0 : snapshot.currentDepth,
+            stage: event.stage,
+            verdict: event.reason,
+            ...(event.metrics === undefined
+              ? {}
+              : {
+                  details: {
+                    title: event.title ?? null,
+                    views: event.metrics.views,
+                    ageDays: event.metrics.ageDays,
+                    vpd: event.metrics.vpd,
+                    ...(event.metrics.score === undefined ? {} : { score: event.metrics.score }),
+                  },
+                }),
+          });
+        }
+      }
+      if (storage.runs.saveSnapshot(snapshot) !== 1) throw new Error('Missing checkpoint run');
+    },
+  );
+
+  return (snapshot: EngineSnapshot, decisions: readonly CardDecision[]): void => {
+    commit.immediate(snapshot, decisions);
+    for (const event of decisions) {
+      if (event.type === 'video_matched' && event.match.scoreType === 'channel') {
+        storage.seen.noteChannel(event.match.channelId);
+      }
+    }
+  };
 }

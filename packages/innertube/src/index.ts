@@ -21,6 +21,7 @@ export interface AdapterOptions {
   rng: Rng;
   governor?: Omit<GovernorOptions, 'clock' | 'sleeper' | 'rng'>;
   baseFetch?: FetchLike;
+  beforeDispatch?: (cls: 'A' | 'B') => Promise<void>;
   /** Açılış bölgesi; tarama başlarken `session.setRegion` ile değişir. */
   defaultRegion?: string;
 }
@@ -58,7 +59,8 @@ export function createInnertubeAdapter(options: AdapterOptions): Adapter {
           ? input.href
           : (input as Request).url;
     const signal = signalHolder.current;
-    await governor.acquire(classifyRequestUrl(url), signal);
+    const cls = classifyRequestUrl(url);
+    await governor.acquire(cls, signal);
     /*
      * İptal edildiyse istek GİTMEZ. Önceden `acquire` iptalde jeton almadan
      * dönüyor ve istek yine de, hızsız ve sayılmadan gönderiliyordu — "Durdur"a
@@ -80,13 +82,15 @@ export function createInnertubeAdapter(options: AdapterOptions): Adapter {
     headers.set('Cookie', regionHolder.cookie());
 
     // Uçuştaki istek de iptalle kesilsin; kütüphanenin kendi sinyali varsa ikisi birden.
-    const combined =
-      signal === undefined
-        ? init?.signal
-        : init?.signal == null
-          ? signal
-          : AbortSignal.any([init.signal, signal]);
-    return base(input, { ...init, headers, ...(combined == null ? {} : { signal: combined }) });
+    const signals = [AbortSignal.timeout(30_000)];
+    if (signal) signals.push(signal);
+    if (init?.signal) signals.push(init.signal);
+    if (input instanceof Request) signals.push(input.signal);
+    const combined = AbortSignal.any(signals);
+    combined.throwIfAborted();
+    await options.beforeDispatch?.(cls);
+    combined.throwIfAborted();
+    return base(input, { ...init, headers, signal: combined });
   };
 
   const session = new InnertubeSession({

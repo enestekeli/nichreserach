@@ -59,6 +59,10 @@ export class InnertubeSession {
     options.regionHolder?.set(this.region);
   }
 
+  get ready(): boolean {
+    return this.instance !== null;
+  }
+
   /** Oturumun o an beyan ettiği bölge — telemetri ve testler için. */
   get currentRegion(): string {
     return this.region;

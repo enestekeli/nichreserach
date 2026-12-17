@@ -49,7 +49,11 @@ for (const line of readFileSync(file, 'utf8').split('\n')) {
   if (byHandle?.[1] !== undefined) handles.push(byHandle[1]);
 }
 
-const storage = createStorage({ path: DB_PATH, appVersion: 'keep-only' });
+const storage = createStorage({
+  path: DB_PATH,
+  appVersion: 'keep-only',
+  mode: dryRun ? 'readonly' : 'maintenance',
+});
 const channels = storage.handle.raw
   .prepare("select channel_id as id, name from channels where name != ''")
   .all() as { id: string; name: string }[];

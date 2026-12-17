@@ -39,3 +39,40 @@ Araştırma ve senaryo exportları ile otomatik sorgu planlama da salt okunur SQ
 ## Manuel kalite kontrolü ve diller arası tekrar adayları
 
 `pnpm.cmd research:review 12` her sınıftan en fazla 12, toplam en fazla 60 kanal içeren `exports/kanal-inceleme.json` dosyası üretir. Dil tahminleri arasında dönüşümlü, performans sıralı seçimdir; rastgele örneklem değildir. Her kanalda beş video ve boş inceleme alanları bulunur. Salt okunur DB, ağ isteği yoktur. `crossLanguageCandidates` alanı en az üç farklı, tam eşit ve dakika sınırına yuvarlanmamış 8–60 dk süre; en az iki eşleşmede ortak uzun kelime veya dört haneli sayı ve farklı başlık dili tahmini arar. Bir kanalda aynı süreyi paylaşan videolar ve 12'den fazla kanalda görülen süreler dışarıda kalır. Bu yalnız inceleme adayıdır; çeviri, kopya, sahiplik veya yayın sırası doğrulaması değildir. Dublaj/süre değişimi olan içerikleri kaçırabilir. Mevcut kayıtlar değiştirilmez.
+
+## Re-edited cross-language leads (P14)
+
+The separate reeditedContentLeads report compares non-round long-video
+durations within three seconds, with explicit multilingual entity/topic
+anchors. A channel pair needs three unambiguous one-to-one video matches
+and at least two distinct anchor IDs. At least one match must have a
+nonzero duration difference. Crowded duration windows are skipped, shared
+video IDs and ambiguous counterpart edges are excluded. Estimated earlier
+publication is a separate hint with a minimum seven-day gap; mixed order
+never establishes a source. The dictionary is intentionally limited and
+does not constitute translation, audiovisual matching or copyright proof.
+No network calls, additional requests or changes to channel verdicts.
+
+### Combined competitor evidence
+
+Metadata candidate pairs are joined to local authorized thumbnail and sampled
+frame fingerprints by exact video AND channel IDs. Each report is parsed,
+bounded and validated independently; malformed or missing files do not prevent
+metadata export. Visual results are recomputed from fingerprints, not trusted
+from precomputed flags. Unmeasured modalities remain unknown. Thumbnail
+similarity alone is not footage evidence; sampled frame similarity alone is
+not proof of copying. Conflicting owner IDs and ambiguous metadata matches
+are excluded. Report counts refer to the bounded input candidate lists, not
+the entire market. No new network calls or local AI.
+
+### Local audio fingerprint evidence
+
+Run `pnpm research:audio <local-video-manifest.json>` with the same authorized
+local-video manifest as monetization:frames (up to 12 videos). Eight interior
+eight-second windows are decoded by FFmpeg to 8 kHz mono signed 16-bit PCM.
+Quiet/low-variation samples are omitted; SHA-256 identifies exactly matching
+decoded samples, not perceptually similar audio. At least four informative
+windows per video and two distinct matching hashes are required for a lead.
+Repeated identical windows count once. This deliberately does not recognize
+translation, dubbing, shifts or most re-encoding. No network calls or model.
+The combined competitor report joins audio by exact video/channel IDs.

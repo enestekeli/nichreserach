@@ -169,18 +169,31 @@ export function dedupePooledChannels(db: Db, now: number): DedupeReport {
   }
 
   const keep = new Set([...best.values()].map((row) => row.videoId));
-  const doomed = rows.filter((row) => !keep.has(row.videoId)).map((row) => row.videoId);
+  const duplicates = rows.filter((row) => !keep.has(row.videoId));
+  const doomed = duplicates.map((row) => row.videoId);
   if (doomed.length === 0) return { channelsAffected: 0, cardsDiscarded: 0 };
 
-  db.update(videos)
-    .set({ status: 'discarded', statusChangedAt: now })
-    .where(inArray(videos.videoId, doomed))
-    .run();
+  const cardsDiscarded = db.transaction((tx) => {
+    let changed = 0;
+    for (let offset = 0; offset < doomed.length; offset += 500) {
+      changed += tx
+        .update(videos)
+        .set({ status: 'discarded', statusChangedAt: now })
+        .where(
+          and(
+            inArray(videos.videoId, doomed.slice(offset, offset + 500)),
+            eq(videos.status, 'pooled'),
+            eq(videos.scoreType, 'channel'),
+          ),
+        )
+        .run().changes;
+    }
+    return changed;
+  });
 
   return {
-    channelsAffected: new Set(doomed.map((id) => rows.find((r) => r.videoId === id)?.channelId))
-      .size,
-    cardsDiscarded: doomed.length,
+    channelsAffected: new Set(duplicates.map((row) => row.channelId)).size,
+    cardsDiscarded,
   };
 }
 

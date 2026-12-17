@@ -10,6 +10,7 @@ import type { AppContext } from './composition.js';
 let dir: string;
 let app: FastifyInstance;
 let ctx: AppContext;
+const commandHeaders = { 'x-hype-local-command': '1' };
 
 const match = (overrides: Partial<Match> = {}): Match => ({
   videoId: 'vid_hit',
@@ -105,6 +106,7 @@ describe('tarama başlatma doğrulaması', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/runs',
+      headers: commandHeaders,
       payload: { config: { minSubs: 90_000, maxSubs: 50_000 } },
     });
     expect(res.statusCode).toBe(400);
@@ -117,19 +119,28 @@ describe('tarama başlatma doğrulaması', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/runs',
+      headers: commandHeaders,
       payload: { config: { maxDepth: 99 } },
     });
     expect(res.statusCode).toBe(400);
   });
 
   it('çalışan tarama yokken durdurma isteği çakışma döner', async () => {
-    const res = await app.inject({ method: 'POST', url: '/api/runs/current/stop' });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/runs/current/stop',
+      headers: commandHeaders,
+    });
     expect(res.statusCode).toBe(409);
     expect(res.json().error).toBe('no_active_run');
   });
 
   it('devam noktası olmayan tarama için 404', async () => {
-    const res = await app.inject({ method: 'POST', url: '/api/runs/olmayan/resume' });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/runs/olmayan/resume',
+      headers: commandHeaders,
+    });
     expect(res.statusCode).toBe(404);
   });
 });
@@ -151,7 +162,11 @@ describe('havuz uç noktaları', () => {
   });
 
   it('çöpe atma videoyu listeden çıkarır ama kaydı korur', async () => {
-    const res = await app.inject({ method: 'POST', url: '/api/videos/vid_hit/discard' });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/videos/vid_hit/discard',
+      headers: commandHeaders,
+    });
     expect(res.statusCode).toBe(200);
 
     const pooled = (await app.inject({ method: 'GET', url: '/api/videos' })).json();
@@ -161,19 +176,35 @@ describe('havuz uç noktaları', () => {
   });
 
   it('geri alma videoyu havuza döndürür', async () => {
-    await app.inject({ method: 'POST', url: '/api/videos/vid_hit/discard' });
-    await app.inject({ method: 'POST', url: '/api/videos/vid_hit/restore' });
+    await app.inject({
+      method: 'POST',
+      url: '/api/videos/vid_hit/discard',
+      headers: commandHeaders,
+    });
+    await app.inject({
+      method: 'POST',
+      url: '/api/videos/vid_hit/restore',
+      headers: commandHeaders,
+    });
     const pooled = (await app.inject({ method: 'GET', url: '/api/videos' })).json();
     expect(pooled.items.map((i: { videoId: string }) => i.videoId)).toContain('vid_hit');
   });
 
   it('olmayan video için 404', async () => {
-    const res = await app.inject({ method: 'POST', url: '/api/videos/yok/discard' });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/videos/yok/discard',
+      headers: commandHeaders,
+    });
     expect(res.statusCode).toBe(404);
   });
 
   it('yeniden tohumlama kuyruğa alınır', async () => {
-    const res = await app.inject({ method: 'POST', url: '/api/videos/vid_hit/reseed' });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/videos/vid_hit/reseed',
+      headers: commandHeaders,
+    });
     expect(res.statusCode).toBe(200);
     // Çalışan tarama yokken bile kabul edilir; sıradaki taramanın ilk tohumu olur.
     expect(res.json().queued).toBe(false);
@@ -187,7 +218,7 @@ describe('gövdesiz komut istekleri', () => {
    * Durdur/Duraklat/Çöpe at düğmeleri sessizce hiçbir şey yapmıyordu.
    * Bir komut asla content-type başlığı yüzünden kaybolmamalı.
    */
-  const JSON_HEADER = { 'content-type': 'application/json' };
+  const JSON_HEADER = { ...commandHeaders, 'content-type': 'application/json' };
 
   it('boş gövde + json başlığı 500 üretmez', async () => {
     ctx.storage.videos.saveMatch(match());
@@ -233,6 +264,7 @@ describe('export köprüsü', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/export',
+      headers: commandHeaders,
       payload: { videoIds: ['vid_hit'], enrich: false },
     });
     expect(res.statusCode).toBe(200);
@@ -252,6 +284,7 @@ describe('export köprüsü', () => {
     await app.inject({
       method: 'POST',
       url: '/api/export',
+      headers: commandHeaders,
       payload: { videoIds: ['vid_hit'], enrich: false },
     });
     expect(ctx.storage.exports.countForVideo('vid_hit')).toBe(1);
@@ -263,6 +296,7 @@ describe('export köprüsü', () => {
     await app.inject({
       method: 'POST',
       url: '/api/export',
+      headers: commandHeaders,
       payload: { videoIds: ['vid_hit'], enrich: false },
     });
     expect(ctx.storage.videos.getRow('vid_hit')?.status).toBe('discarded');
@@ -272,6 +306,7 @@ describe('export köprüsü', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/export',
+      headers: commandHeaders,
       payload: { videoIds: ['yok'], enrich: false },
     });
     expect(res.statusCode).toBe(404);
@@ -290,6 +325,7 @@ describe('presetler', () => {
     const created = await app.inject({
       method: 'POST',
       url: '/api/presets',
+      headers: commandHeaders,
       payload: { name: 'Türkçe belgesel', config: { ...config, seedQueries: ['belgesel'] } },
     });
     expect(created.statusCode).toBe(201);
@@ -298,19 +334,27 @@ describe('presetler', () => {
     const updated = await app.inject({
       method: 'PUT',
       url: `/api/presets/${id}`,
+      headers: commandHeaders,
       payload: { name: 'Kendi ayarım', config },
     });
     expect(updated.json().name).toBe('Kendi ayarım');
 
-    expect((await app.inject({ method: 'DELETE', url: `/api/presets/${id}` })).statusCode).toBe(
-      200,
-    );
+    const deleted = await app.inject({
+      method: 'DELETE',
+      url: `/api/presets/${id}`,
+      headers: commandHeaders,
+    });
+    expect(deleted.statusCode).toBe(200);
   });
 
   it('yerleşik preset silinemez', async () => {
     const presets = (await app.inject({ method: 'GET', url: '/api/presets' })).json().presets;
     const builtin = presets[0];
-    const res = await app.inject({ method: 'DELETE', url: `/api/presets/${builtin.id}` });
+    const res = await app.inject({
+      method: 'DELETE',
+      url: `/api/presets/${builtin.id}`,
+      headers: commandHeaders,
+    });
     expect(res.statusCode).toBe(409);
   });
 });
@@ -342,4 +386,127 @@ it('radar özeti ve V3 dışa aktarımı benzersiz kanalı korur', async () => {
   expect(pack.statusCode).toBe(200);
   expect(pack.json().schema).toBe('hype-radar.llm-research.v3');
   expect(pack.json().scope.includedChannels).toBe(1);
+});
+
+describe('local API access', () => {
+  it('rejects cross-origin mutation even with the command header', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/channels/UC_small/block',
+      headers: { ...commandHeaders, origin: 'https://evil.example' },
+    });
+    expect(res.statusCode).toBe(403);
+    expect(await ctx.storage.channels.get('UC_small')).toBeNull();
+  });
+
+  it('rejects rebinding hosts and untrusted read origins', async () => {
+    const host = await app.inject({
+      method: 'GET',
+      url: '/api/research/export',
+      headers: { host: 'evil.example:5178' },
+    });
+    expect(host.statusCode).toBe(403);
+    const origin = await app.inject({
+      method: 'GET',
+      url: '/api/health',
+      headers: { origin: 'http://localhost:9999' },
+    });
+    expect(origin.statusCode).toBe(403);
+  });
+
+  it('requires the command header but accepts the local Vite proxy origin', async () => {
+    const missing = await app.inject({ method: 'POST', url: '/api/runs/current/stop' });
+    expect(missing.statusCode).toBe(403);
+    const allowed = await app.inject({
+      method: 'POST',
+      url: '/api/runs/current/stop',
+      headers: { ...commandHeaders, host: '127.0.0.1:5179', origin: 'http://127.0.0.1:5179' },
+    });
+    expect(allowed.statusCode).toBe(409);
+  });
+});
+
+describe('durable readiness', () => {
+  it('reports a persisted cooldown rather than readiness', async () => {
+    const until = Date.now() + 60_000;
+    await ctx.storage.kv.set(
+      'cooldown_until',
+      JSON.stringify({ until, level: 1, cause: 'login_required' }),
+    );
+    const res = await app.inject({ method: 'GET', url: '/api/health' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ dbOk: true, readyForRun: false, cooldownUntil: until });
+  });
+
+  it('fails closed when the persisted cooldown is corrupt', async () => {
+    await ctx.storage.kv.set('cooldown_until', 'broken');
+    const res = await app.inject({ method: 'GET', url: '/api/health' });
+    expect(res.statusCode).toBe(503);
+    expect(res.json().readyForRun).toBe(false);
+  });
+
+  it('does not advertise an interrupted run without a checkpoint', async () => {
+    const config = (await app.inject({ method: 'GET', url: '/api/config/defaults' })).json();
+    ctx.storage.runs.create('without-checkpoint', config, null);
+    ctx.storage.runs.setStatus('without-checkpoint', 'interrupted');
+    const res = await app.inject({ method: 'GET', url: '/api/health' });
+    expect(res.json().resumable).toBeNull();
+  });
+});
+
+describe('radar ownership', () => {
+  it('rejects a second server before startup recovery can alter live runs', async () => {
+    const config = (await app.inject({ method: 'GET', url: '/api/config/defaults' })).json();
+    ctx.storage.runs.create('live-owner', config, null);
+    await expect(createApp({ dbPath: join(dir, 'api.db'), logger: false })).rejects.toThrow(
+      /server owner/,
+    );
+    expect(ctx.storage.runs.get('live-owner')?.status).toBe('crawling');
+  });
+
+  it('allows cached exports during cooldown without contacting the gateway', async () => {
+    ctx.storage.videos.saveMatch(match());
+    await ctx.storage.kv.set(
+      'cooldown_until',
+      JSON.stringify({ until: Date.now() + 60_000, level: 1, cause: 'http_429' }),
+    );
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/export',
+      headers: commandHeaders,
+      payload: { videoIds: ['vid_hit'], enrich: true },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().items[0].provenance.caveats.join(' ')).toContain('başarısız');
+    expect((await app.inject({ method: 'GET', url: '/api/health' })).json().sessionReady).toBe(
+      false,
+    );
+  });
+});
+
+describe('durable governor status', () => {
+  it('loads the previous server reservations from SQLite', async () => {
+    await ctx.storage.kv.set(
+      'governor_dispatches_v1',
+      JSON.stringify([{ ts: Date.now(), cls: 'B' }]),
+    );
+    await app.close();
+    const reopened = await createApp({ dbPath: join(dir, 'api.db'), logger: false });
+    app = reopened.app;
+    ctx = reopened.ctx;
+    const response = await app.inject({ method: 'GET', url: '/api/health' });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().governor).toMatchObject({ lastHourTotal: 1, lastHourClassB: 1 });
+  });
+});
+
+it('returns an empty niche dashboard without inventing opportunity or query evidence', async () => {
+  const response = await app.inject({ method: 'GET', url: '/api/research/niches' });
+  expect(response.statusCode).toBe(200);
+  expect(response.headers['cache-control']).toBe('no-store');
+  const body = response.json();
+  expect(body.nicheIntelligence.opportunityCandidates).toEqual([]);
+  expect(body.nicheIntelligence.crossLanguageResearchLeads).toEqual([]);
+  expect(body.discovery.measuredRuns).toBe(0);
+  expect(body.discovery.queries).toEqual([]);
 });

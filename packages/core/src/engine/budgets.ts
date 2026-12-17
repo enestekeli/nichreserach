@@ -21,7 +21,10 @@ export class Budgets {
   private requestsClassA = 0;
   private requestsClassB = 0;
 
-  constructor(private readonly config: CrawlConfig) {}
+  constructor(
+    private readonly config: CrawlConfig,
+    private readonly transportAccounting = false,
+  ) {}
 
   get snapshot(): BudgetSnapshot {
     return {
@@ -39,17 +42,26 @@ export class Budgets {
 
   /** browse / search — ucuz sınıf. */
   recordClassA(count = 1): void {
-    this.requestsClassA += count;
+    if (!this.transportAccounting) this.requestsClassA += count;
   }
 
   /** next / player — YouTube'un asıl ölçtüğü sınıf. */
   recordClassB(count = 1): void {
-    this.requestsClassB += count;
+    if (!this.transportAccounting) this.requestsClassB += count;
   }
 
   recordChannelFetch(): void {
     this.channelFetches += 1;
     this.recordClassA(REQUESTS_PER_CHANNEL_FETCH);
+  }
+
+  /** Charge a transport attempt once, before handing it to fetch. */
+  admitTransportAttempt(cls: 'A' | 'B'): boolean {
+    if (!this.transportAccounting) throw new Error('Transport accounting is disabled');
+    if (this.requestsClassA + this.requestsClassB >= this.config.requestBudget) return false;
+    if (cls === 'A') this.requestsClassA += 1;
+    else this.requestsClassB += 1;
+    return true;
   }
 
   hasChannelBudget(): boolean {

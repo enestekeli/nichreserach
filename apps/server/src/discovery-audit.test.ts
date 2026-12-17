@@ -11,6 +11,7 @@ it('reports empty windows without inventing quality rates', () => {
     expect(report.pool.channelsWithCacheRow).toBe(0);
     expect(report.previous.to).toBe(report.recent.from);
     expect(report.recent.measuredRuns).toBe(0);
+    expect(report.recent.coverage.measuredShare).toBeNull();
     expect(report.recent.qualityPer100BudgetRequests).toBeNull();
     expect(() => auditDiscovery(handle.raw, now, 0)).toThrow();
   } finally {
@@ -94,12 +95,46 @@ it('compares populated windows, deduplicates channels and excludes invalid runs'
     expect(report.previous.measuredRuns).toBe(1);
     expect(report.recent.eligibleRuns).toBe(2);
     expect(report.recent.measuredRuns).toBe(1);
+    expect(report.recent.coverage).toMatchObject({
+      measuredShare: 0.5,
+      invalidStatsRuns: 1,
+      retainedChannelsMissingCache: 0,
+    });
     expect(report.recent.retainedChannels).toBe(2);
     expect(report.recent.newlyRetainedChannels).toBe(1);
     expect(report.recent.newlyRetainedStrongNow).toBe(0);
     expect(report.recent.strongNow).toBe(1);
     expect(report.recent.qualityPer100BudgetRequests).toBe(1);
     expect(report.previous.newlyRetainedStrongNow).toBe(1);
+
+    const seed = { query: 'ancient sailors', searches: 1, budgetRequests: 100, scanned: 100 };
+    const unmeasured = [
+      { id: 'no-search', seedPerformance: [] },
+      { id: 'duplicate-seed', seedPerformance: [seed, seed] },
+      { id: 'zero-budget', seedPerformance: [{ ...seed, budgetRequests: 0 }] },
+    ];
+    for (const row of unmeasured) {
+      insertRun.run(
+        row.id,
+        'completed',
+        config,
+        JSON.stringify({ ...stats, seedPerformance: row.seedPerformance }),
+        now - 2 * day,
+        now - day,
+      );
+    }
+    insertRun.run('missing', 'completed', config, null, now - 2 * day, now - day);
+    const updated = auditDiscovery(raw, now, 3);
+    expect(updated.recent.measuredRuns).toBe(1);
+    expect(updated.recent.coverage).toMatchObject({
+      measuredShare: 1 / 6,
+      missingStatsRuns: 1,
+      invalidStatsRuns: 1,
+      noSearchRuns: 1,
+      duplicateSeedRuns: 1,
+      zeroBudgetRuns: 1,
+    });
+    expect(updated.recent.qualityPer100BudgetRequests).toBe(1);
   } finally {
     handle.close();
   }

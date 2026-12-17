@@ -3,6 +3,7 @@ import { type CrawlConfig, DEFAULT_CRAWL_CONFIG, type DomainEvent, type Match } 
 import { describe, expect, it } from 'vitest';
 import { TypedEventBus } from '../events/bus.js';
 import { seededRng } from '../ports/rng.js';
+import { GatewayError } from '../ports/youtube.js';
 import { makeCard, makeSnapshot, makeUploads } from '../testing/factories.js';
 import {
   FakeClock,
@@ -205,6 +206,43 @@ describe('CrawlerEngine — tam tarama', () => {
 });
 
 describe('CrawlerEngine — kısıtlama ve toparlanma', () => {
+  it('preserves the frontier node after a temporary fetch failure', async () => {
+    const h = harness(baseScenario());
+    const original = h.gateway.fetchWatchNext.bind(h.gateway);
+    let failedId: string | null = null;
+    h.gateway.fetchWatchNext = async (id) => {
+      if (failedId === null) {
+        failedId = id;
+        throw new GatewayError('network', 'temporary failure', true);
+      }
+      return original(id);
+    };
+    await h.engine.start('run1', config());
+    expect(failedId).not.toBeNull();
+    expect(h.events.some((e) => e.type === 'node_expanded' && e.videoId === failedId)).toBe(true);
+  });
+
+  it('backs off and stops explicitly after five consecutive network failures', async () => {
+    const h = harness(baseScenario());
+    const start = h.clock.now();
+    h.gateway.fetchHomeFeed = async () => {
+      throw new GatewayError('network', 'offline', true);
+    };
+    expect(await h.engine.start('run1', config())).toBe('fatal_error');
+    expect(h.clock.now() - start).toBe(30_000);
+    expect(h.events.some((e) => e.type === 'engine_error' && e.fatal)).toBe(true);
+  });
+
+  it('leaves a failed search query unconsumed', async () => {
+    const h = harness(baseScenario());
+    h.gateway.fetchSearchFeed = async () => {
+      h.engine.stop();
+      throw new GatewayError('network', 'offline', true);
+    };
+    await h.engine.start('run1', config({ mode: 'channel', seedQueries: ['q1'] }));
+    expect(h.engine.snapshot()?.seededQueries).toEqual([]);
+  });
+
   it('üst üste boş öneri rafı molaya çevrilir, sonra tarama devam eder', async () => {
     const h = harness(baseScenario({ emptyWatchNextCount: 3 }));
     const reason = await h.engine.start('run1', config());
@@ -462,6 +500,37 @@ describe('CrawlerEngine — kanal modu', () => {
     expect(matchesOf(events)).toHaveLength(1);
     expect(matchesOf(events)[0]?.channelId).toBe(RISING);
     expect(gateway.watchNextCalls).toBeGreaterThanOrEqual(1);
+  });
+
+  it('restores unprocessed search cards without fetching the search again', async () => {
+    const seeds = [
+      makeCard({ videoId: 'search_first', channelId: BIG, viewsApprox: 500_000 }),
+      makeCard({
+        videoId: 'search_second',
+        channelId: RISING,
+        viewsApprox: 90_000,
+        publishedAgeDays: 2,
+      }),
+    ];
+    const scenario = channelScenario(NOW - 30 * DAY, { searchFeed: { '*': seeds } });
+    const first = harness(scenario);
+    first.bus.subscribe(({ event }) => {
+      if (event.type === 'video_skipped' && event.videoId === 'search_first') {
+        first.engine.stop();
+      }
+    });
+    await first.engine.start('run1', channelConfig());
+    const snapshot = first.engine.snapshot();
+    expect(snapshot?.pendingSeed?.nextIndex).toBe(1);
+    if (!snapshot) throw new Error('Missing snapshot');
+
+    const revived = harness(scenario, first.seen);
+    revived.bus.subscribe(({ event }) => {
+      if (event.type === 'video_matched') revived.engine.stop();
+    });
+    await revived.engine.resumeFrom(JSON.parse(JSON.stringify(snapshot)));
+    expect(matchesOf(revived.events).map((match) => match.channelId)).toEqual([RISING]);
+    expect(revived.gateway.searchCalls).toBe(0);
   });
 
   it('öneri grafından önce bağımsız kanal sorgularını tüketir', async () => {
@@ -1171,5 +1240,92 @@ describe('bizim kanallar', () => {
     );
     // Kanal isteği hiç atılmadı: bizim kanal için anlık görüntü yok.
     expect(gateway.channelCalls).toBe(0);
+  });
+});
+
+describe('durable pending expansion', () => {
+  it('resumes remaining cards from a serialized page without refetching that page', async () => {
+    const first = harness(baseScenario());
+    first.bus.subscribe((event) => {
+      if (event.event.type === 'video_matched') first.engine.stop();
+    });
+    await first.engine.start('run1', config());
+    const snapshot = first.engine.snapshot();
+    expect(snapshot?.pendingExpansion?.nextIndex).toBe(1);
+    if (!snapshot) throw new Error('Missing snapshot');
+    const revived = harness(baseScenario(), first.seen);
+    revived.bus.subscribe((event) => {
+      if (event.event.type === 'video_matched') revived.engine.stop();
+    });
+    await revived.engine.resumeFrom(JSON.parse(JSON.stringify(snapshot)));
+    expect(matchesOf(revived.events).map((match) => match.videoId)).toEqual(['vid_hit2']);
+    expect(revived.gateway.watchNextCalls).toBe(0);
+  });
+});
+
+describe('transport accounting', () => {
+  it('charges actual attempts and stops a multi-request operation at its budget', async () => {
+    const clock = new FakeClock();
+    const gateway = new FakeYouTubeGateway(baseScenario());
+    const bus = new TypedEventBus(clock);
+    const engine = new CrawlerEngine({
+      gateway,
+      channels: new MemoryChannelCache(),
+      seen: new MemorySeenRepo(),
+      clock,
+      sleeper: clock,
+      rng: seededRng(1234),
+      bus,
+      transportAccounting: true,
+    });
+    gateway.fetchHomeFeed = async () => {
+      await engine.admitTransportAttempt('A');
+      await engine.admitTransportAttempt('B');
+      await engine.admitTransportAttempt('A');
+      throw new Error('The third dispatch should be refused');
+    };
+    const reason = await engine.start('transport', config({ requestBudget: 2 }));
+    expect(reason).toBe('budget_exhausted');
+    expect(engine.snapshot()?.budgets).toMatchObject({
+      requestsTotal: 2,
+      requestsClassA: 1,
+      requestsClassB: 1,
+    });
+  });
+});
+
+describe('atomic card decision boundary', () => {
+  it('publishes terminal decisions only after the cursor commit', async () => {
+    const clock = new FakeClock();
+    const bus = new TypedEventBus(clock);
+    const gateway = new FakeYouTubeGateway(baseScenario());
+    const committed = new Set<string>();
+    const observed: string[] = [];
+    const engine = new CrawlerEngine({
+      gateway,
+      channels: new MemoryChannelCache(),
+      seen: new MemorySeenRepo(),
+      clock,
+      sleeper: clock,
+      rng: seededRng(1234),
+      bus,
+      commitCard: (snapshot, decisions) => {
+        for (const decision of decisions) {
+          if (decision.type === 'video_matched') {
+            expect(snapshot.sessionSeen).toContain(decision.match.videoId);
+            committed.add(decision.match.videoId);
+          }
+        }
+      },
+    });
+    bus.subscribe(({ event }) => {
+      if (event.type === 'video_matched') {
+        observed.push(event.match.videoId);
+        engine.stop();
+      }
+    });
+    await engine.start('atomic', config());
+    expect(observed).toEqual(['vid_hit']);
+    expect(committed.has('vid_hit')).toBe(true);
   });
 });

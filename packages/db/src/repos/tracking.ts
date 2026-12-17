@@ -13,6 +13,7 @@ export function recordChannelSnapshot(
   const rows = new Map<string, typeof videoSnapshots.$inferInsert>();
   for (const video of snapshot.recentUploads) {
     if (video.kind !== 'video' || video.viewsApprox === null) continue;
+    if (video.channelId && video.channelId !== snapshot.channelId) continue;
     if (!Number.isFinite(video.viewsApprox) || video.viewsApprox < 0) continue;
     rows.set(video.videoId, {
       videoId: video.videoId,

@@ -9,6 +9,25 @@ import {
 } from './text-parse.js';
 
 describe('parseCompactNumber', () => {
+  it.each([
+    ['1.2 million views', 1_200_000],
+    ['1.23 million subscribers', 1_230_000],
+    ['5 thousand', 5000],
+    ['1 234 views', 1234],
+    ['1,2 Mn', 1_200_000],
+    ['1,2 mil', 1200],
+    ['1.2万', 12_000],
+  ])('parses complete count %s', (input, expected) => {
+    expect(parseCompactNumber(input)).toBe(expected);
+  });
+
+  it.each(['1.5', 'Video no 5', '1,23 views', '1,234K', '12 apples', '9007199254740992'])(
+    'rejects ambiguous or invalid count %s',
+    (input) => {
+      expect(parseCompactNumber(input)).toBeNull();
+    },
+  );
+
   it('birimli sayıları çözer', () => {
     expect(parseCompactNumber('1.2M views')).toBe(1_200_000);
     expect(parseCompactNumber('12K views')).toBe(12_000);

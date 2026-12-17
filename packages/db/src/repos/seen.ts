@@ -1,83 +1,89 @@
 import type { SeenRepo } from '@hype/core';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { videos } from '../schema.js';
 
-/**
- * "Görüldü" = havuza girmiş ya da çöpe atılmış.
- *
- * Ayrı bir tablo yok: `videos` tablosunun kendisi bu bilginin kaynağı. Elenen
- * videolar buraya yazılmaz — kullanıcı eşiği ya da abone aralığını
- * değiştirdiğinde daha önce elenmiş videoların yeniden değerlendirilebilmesi
- * gerekir.
- *
- * Sıcak yol olduğu için (her taranan kart için bir sorgu) küçük bir bellek
- * önbelleği var; `videos` yalnızca bu süreçten yazıldığı için tutarlı kalır.
- */
+const DEFAULT_CACHE_CAPACITY = 20_000;
+
+/** Exact bounded LRU; eviction means a database lookup, never a guessed answer. */
+class SeenCache {
+  private readonly entries = new Map<string, boolean>();
+
+  constructor(private readonly capacity: number) {}
+
+  get size(): number {
+    return this.entries.size;
+  }
+
+  get(id: string): boolean | undefined {
+    const value = this.entries.get(id);
+    if (value !== undefined) this.set(id, value);
+    return value;
+  }
+
+  set(id: string, value: boolean): void {
+    this.entries.delete(id);
+    this.entries.set(id, value);
+    if (this.entries.size > this.capacity) {
+      const oldest = this.entries.keys().next().value;
+      if (oldest !== undefined) this.entries.delete(oldest);
+    }
+  }
+}
+
+/** The videos table remains authoritative; skipped cards are not permanently seen. */
 export class SqliteSeenRepo implements SeenRepo {
-  private readonly cache = new Set<string>();
-  private readonly misses = new Set<string>();
-  private readonly channelHits = new Set<string>();
-  private readonly channelMisses = new Set<string>();
+  private readonly videoCache: SeenCache;
+  private readonly channelCache: SeenCache;
+  private readonly videoLookup;
+  private readonly channelLookup;
 
-  constructor(private readonly db: Db) {}
-
-  async has(videoId: string): Promise<boolean> {
-    if (this.cache.has(videoId)) return true;
-    if (this.misses.has(videoId)) return false;
-
-    const row = this.db
+  constructor(db: Db, capacity = DEFAULT_CACHE_CAPACITY) {
+    if (!Number.isSafeInteger(capacity) || capacity < 1 || capacity > 100_000) {
+      throw new Error('Invalid seen cache capacity');
+    }
+    this.videoCache = new SeenCache(capacity);
+    this.channelCache = new SeenCache(capacity);
+    this.videoLookup = db
       .select({ videoId: videos.videoId })
       .from(videos)
-      .where(eq(videos.videoId, videoId))
-      .get();
-
-    if (row === undefined) {
-      // Negatif önbellek sınırsız büyümesin: oturum başına birkaç bin kayıt.
-      if (this.misses.size > 20_000) this.misses.clear();
-      this.misses.add(videoId);
-      return false;
-    }
-    this.cache.add(videoId);
-    return true;
-  }
-
-  /**
-   * Kanal düzeyi kontrol. Aynı önbellek deseni: sıcak yol, ama kanal sayısı
-   * video sayısından çok daha küçük olduğu için negatif önbellek yeterli.
-   */
-  async hasChannel(channelId: string): Promise<boolean> {
-    if (this.channelHits.has(channelId)) return true;
-    if (this.channelMisses.has(channelId)) return false;
-
-    /*
-     * Yalnızca KANAL kartları sayılır. Video avında yakalanmış tek bir patlayan
-     * video "bu kanal zaten değerlendirildi" demek değil; önceden öyle sayılıyor
-     * ve kanal, kanal radarından kalıcı olarak gizleniyordu.
-     */
-    const row = this.db
+      .where(eq(videos.videoId, sql.placeholder('id')))
+      .limit(1)
+      .prepare();
+    this.channelLookup = db
       .select({ channelId: videos.channelId })
       .from(videos)
-      .where(and(eq(videos.channelId, channelId), eq(videos.scoreType, 'channel')))
-      .get();
-
-    if (row === undefined) {
-      if (this.channelMisses.size > 20_000) this.channelMisses.clear();
-      this.channelMisses.add(channelId);
-      return false;
-    }
-    this.channelHits.add(channelId);
-    return true;
+      .where(and(eq(videos.channelId, sql.placeholder('id')), eq(videos.scoreType, 'channel')))
+      .limit(1)
+      .prepare();
   }
 
-  /** Yeni bir kart yazıldığında kanal önbelleği de tazelenmeli. */
+  get cacheSizes(): { videos: number; channels: number } {
+    return { videos: this.videoCache.size, channels: this.channelCache.size };
+  }
+
+  async has(videoId: string): Promise<boolean> {
+    const cached = this.videoCache.get(videoId);
+    if (cached !== undefined) return cached;
+    const seen = this.videoLookup.get({ id: videoId }) !== undefined;
+    this.videoCache.set(videoId, seen);
+    return seen;
+  }
+
+  /** Only channel-mode cards count as previously pooled channels. */
+  async hasChannel(channelId: string): Promise<boolean> {
+    const cached = this.channelCache.get(channelId);
+    if (cached !== undefined) return cached;
+    const seen = this.channelLookup.get({ id: channelId }) !== undefined;
+    this.channelCache.set(channelId, seen);
+    return seen;
+  }
+
   noteChannel(channelId: string): void {
-    this.channelHits.add(channelId);
-    this.channelMisses.delete(channelId);
+    this.channelCache.set(channelId, true);
   }
 
   async add(videoId: string): Promise<void> {
-    this.cache.add(videoId);
-    this.misses.delete(videoId);
+    this.videoCache.set(videoId, true);
   }
 }

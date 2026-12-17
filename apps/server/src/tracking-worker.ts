@@ -7,6 +7,7 @@ interface Options {
   now: () => number;
   canRun: () => Promise<boolean>;
   onError: (error: unknown) => void;
+  onRestriction?: (kind: 'throttled_soft' | 'login_required' | 'parse_empty') => Promise<void>;
   autoEnroll: boolean;
 }
 
@@ -43,6 +44,10 @@ export class TrackingWorker {
     return this.work;
   }
 
+  get busy(): boolean {
+    return this.work !== undefined;
+  }
+
   interrupt(): void {
     this.controller?.abort();
   }
@@ -77,7 +82,12 @@ export class TrackingWorker {
       if (
         snapshot.channelId !== job.channelId ||
         !snapshot.recentUploads.some(
-          (video) => video.kind === 'video' && video.viewsApprox !== null,
+          (video) =>
+            video.kind === 'video' &&
+            (!video.channelId || video.channelId === job.channelId) &&
+            video.viewsApprox !== null &&
+            Number.isFinite(video.viewsApprox) &&
+            video.viewsApprox >= 0,
         )
       )
         throw new Error('Empty or mismatched channel snapshot');
@@ -92,7 +102,8 @@ export class TrackingWorker {
         );
         const kind = isGatewayError(error) ? error.kind : null;
         if (kind === 'throttled_soft' || kind === 'login_required' || kind === 'parse_empty') {
-          this.retryAfter = now() + 15 * 60_000;
+          this.retryAfter = now() + (kind === 'login_required' ? 45 : 30) * 60_000;
+          await this.options.onRestriction?.(kind);
         }
       }
     } finally {

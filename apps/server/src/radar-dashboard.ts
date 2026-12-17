@@ -1,5 +1,5 @@
 import type { DbHandle } from '@hype/db';
-import type { DashboardGrowth, RadarDashboardData } from '@hype/shared';
+import type { DashboardGrowth, DashboardMomentum, RadarDashboardData } from '@hype/shared';
 import { buildResearchPack } from './research-pack.js';
 
 export function buildRadarDashboard(raw: DbHandle['raw']): RadarDashboardData {
@@ -40,6 +40,30 @@ export function buildRadarDashboard(raw: DbHandle['raw']): RadarDashboardData {
     }
     return result.sort((a, b) => b.viewsPerDay - a.viewsPerDay).slice(0, 30);
   };
+  const momentum: DashboardMomentum[] = [];
+  for (const channel of channels) {
+    if (channel.ownChannel || channel.researchFit.tier === 'excluded') continue;
+    let best: DashboardMomentum | null = null;
+    for (const video of channel.videoGrowth) {
+      const signal = video.momentum;
+      if (signal?.state !== 'breakout') continue;
+      const sample = channel.recentVideos.find((row) => row[0] === video.id);
+      const row = {
+        channelId: channel.id,
+        name: channel.name || channel.id,
+        videoId: video.id,
+        title: typeof sample?.[1] === 'string' ? sample[1] : video.id,
+        previousViewsPerDay: signal.previous.viewsPerDay,
+        recentViewsPerDay: signal.recent.viewsPerDay,
+        changeViewsPerDay: signal.changeViewsPerDay,
+        ratio: signal.ratio,
+        measuredAt: signal.recent.to,
+      };
+      if (!best || row.changeViewsPerDay > best.changeViewsPerDay) best = row;
+    }
+    if (best) momentum.push(best);
+  }
+  momentum.sort((a, b) => b.changeViewsPerDay - a.changeViewsPerDay);
   const tracking = raw
     .prepare(
       `select count(*) as enrolled,
@@ -85,6 +109,11 @@ export function buildRadarDashboard(raw: DbHandle['raw']): RadarDashboardData {
       })),
     rising24h: rising('h24'),
     rising7d: rising('d7'),
+    momentum: {
+      measuredChannels: pack.momentumSummary.measuredChannels,
+      breakoutChannels: momentum.length,
+      breakouts: momentum.slice(0, 30),
+    },
     discovery: {
       measuredRuns: pack.discovery.measuredRuns,
       queries: pack.discovery.queries.slice(0, 50),

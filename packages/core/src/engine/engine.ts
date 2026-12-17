@@ -9,10 +9,10 @@ import type {
   RawVideoCard,
   SkipReason,
   StopReason,
-  ThrottleCause,
 } from '@hype/shared';
-import { OWN_CHANNEL_IDS, ThrottleCauseSchema } from '@hype/shared';
+import { OWN_CHANNEL_IDS } from '@hype/shared';
 import type { TypedEventBus } from '../events/bus.js';
+import { readPersistedCooldown } from '../health/persisted-cooldown.js';
 import { ThrottleDetector, type ThrottleTrip } from '../health/throttle-detector.js';
 import { checkCountry, countryFilterActive, isCountryExcluded } from '../pipeline/country.js';
 import { discoveryFormatPriority, summarizeFormat } from '../pipeline/format-signals.js';
@@ -48,7 +48,12 @@ import type { ScoredResult } from '../scoring/score.js';
 import { subjectFocus } from '../scoring/subject-focus.js';
 import { viewsPerDay } from '../scoring/velocity.js';
 import { type BudgetSnapshot, Budgets } from './budgets.js';
-import { DEFAULT_FRONTIER_CAPACITY, Frontier, type FrontierSnapshotEntry } from './frontier.js';
+import {
+  DEFAULT_FRONTIER_CAPACITY,
+  Frontier,
+  type FrontierEntry,
+  type FrontierSnapshotEntry,
+} from './frontier.js';
 import { pickNext } from './policy.js';
 import {
   canTransition,
@@ -82,6 +87,20 @@ export const EXPLORATION_SAMPLE_SIZE = 3;
 /** Uzun bir kol diğer tohumları aç bırakmasın; düzenli olarak yeni sorgu eklenir. */
 export const SEED_REFRESH_EXPANSIONS = 4;
 
+export interface PendingExpansion {
+  node: FrontierEntry;
+  cards: RawVideoCard[];
+  nextIndex: number;
+  explorable: Array<{ card: RawVideoCard; topicMisses: number }>;
+}
+
+export interface PendingSeed {
+  cards: RawVideoCard[];
+  query: string | null;
+  ordered: RawVideoCard[] | null;
+  nextIndex: number;
+}
+
 export interface EngineSnapshot {
   runId: string;
   config: CrawlConfig;
@@ -103,6 +122,8 @@ export interface EngineSnapshot {
   seededQueries?: string[];
   nextSeedIndex?: number;
   expansionsSinceSeed?: number;
+  pendingExpansion?: PendingExpansion | null;
+  pendingSeed?: PendingSeed | null;
 }
 
 interface WalkContext {
@@ -113,6 +134,8 @@ interface WalkContext {
   topicScore: number | null;
   topicMatches: string[];
 }
+
+export type CardDecision = Extract<DomainEvent, { type: 'video_matched' | 'video_skipped' }>;
 
 export interface EngineDeps {
   gateway: YouTubeGateway;
@@ -131,6 +154,8 @@ export interface EngineDeps {
   /** Çökme sonrası devam edebilmek için düzenli aralıklarla çağrılır. */
   persistSnapshot?: (snapshot: EngineSnapshot) => void | Promise<void>;
   snapshotEveryNExpansions?: number;
+  transportAccounting?: boolean;
+  commitCard?: (snapshot: EngineSnapshot, decisions: readonly CardDecision[]) => void;
 }
 
 interface Deferred {
@@ -163,6 +188,9 @@ export class CrawlerEngine {
   private stats: StatsCollector | null = null;
   private detector: ThrottleDetector;
   private sessionSeen = new Set<string>();
+  private cardDecisions: CardDecision[] = [];
+  private pendingExpansion: PendingExpansion | null = null;
+  private pendingSeed: PendingSeed | null = null;
   private abort = new AbortController();
   private pauseRequested = false;
   private pauseGate: Deferred | null = null;
@@ -171,13 +199,13 @@ export class CrawlerEngine {
   private currentSeedId: string | null = null;
   private currentDepth = 0;
   private seedAttempts = 0;
+  private consecutiveLoopErrors = 0;
   private homeFeedExhausted = false;
   private seedScans = new Map<string, number>();
   private queryWork = new Map<string, { searches: number; budgetRequests: number }>();
   private seededQueries = new Set<string>();
   private nextSeedIndex = 0;
   private expansionsSinceSeed = 0;
-  private expansionsSinceSnapshot = 0;
   /** Kanal modu: bu taramada değerlendirilmiş kanallar (kanal başına tek kart). */
   private evaluatedChannels = new Set<string>();
   /** "Hakkında" isteği bu taramada başarısız olan kanallar — tekrar denenmez. */
@@ -187,6 +215,23 @@ export class CrawlerEngine {
   constructor(private readonly deps: EngineDeps) {
     this.frontier = new Frontier(deps.frontierCapacity ?? DEFAULT_FRONTIER_CAPACITY);
     this.detector = new ThrottleDetector(deps.clock);
+  }
+
+  /** Called only for this engine's active transport, before the network dispatch. */
+  async admitTransportAttempt(cls: 'A' | 'B'): Promise<void> {
+    if (this.abort.signal.aborted || this.stopRequested !== null) {
+      throw new Error('Run is stopping');
+    }
+    if (!this.budgets?.admitTransportAttempt(cls)) {
+      this.stop('budget_exhausted');
+      throw new Error('Request budget exhausted');
+    }
+    try {
+      await this.persistCheckpoint();
+    } catch (error) {
+      this.stop('fatal_error');
+      throw error;
+    }
   }
 
   get phase(): EnginePhase {
@@ -202,9 +247,11 @@ export class CrawlerEngine {
     this.assertStartable();
     this.runId = runId;
     this.config = config;
-    this.budgets = new Budgets(config);
+    this.budgets = new Budgets(config, this.deps.transportAccounting);
     this.stats = new StatsCollector(config, this.deps.clock.now());
     this.frontier.clear();
+    this.pendingExpansion = null;
+    this.pendingSeed = null;
     this.sessionSeen.clear();
     this.currentSeedId = null;
     this.currentDepth = 0;
@@ -244,16 +291,19 @@ export class CrawlerEngine {
     this.abort = new AbortController();
     this.pauseRequested = false;
     this.stopRequested = null;
+    this.cardDecisions = [];
     this.seedAttempts = 0;
-    this.expansionsSinceSnapshot = 0;
+    this.consecutiveLoopErrors = 0;
     this.suspendedCooldown = null;
 
     this.emit({ type: 'run_started', runId, config });
     this.transition({ phase: 'seeding', attempt: 0 });
-    if (this.frontier.size > 0) this.transition({ phase: 'crawling' });
+    if (this.frontier.size > 0 || this.pendingExpansion) this.transition({ phase: 'crawling' });
+    await this.persistCheckpoint();
     await this.resumePersistedCooldown();
 
     const reason = await this.runLoop();
+    await this.persistCheckpoint();
     this.emit({ type: 'run_finished', runId, reason, stats: this.statsSnapshot() });
     return reason;
   }
@@ -296,6 +346,8 @@ export class CrawlerEngine {
       seededQueries: [...this.seededQueries],
       nextSeedIndex: this.nextSeedIndex,
       expansionsSinceSeed: this.expansionsSinceSeed,
+      pendingExpansion: structuredClone(this.pendingExpansion),
+      pendingSeed: structuredClone(this.pendingSeed),
     };
   }
 
@@ -303,10 +355,12 @@ export class CrawlerEngine {
   restore(snapshot: EngineSnapshot): void {
     this.runId = snapshot.runId;
     this.config = snapshot.config;
-    this.budgets = new Budgets(snapshot.config);
+    this.budgets = new Budgets(snapshot.config, this.deps.transportAccounting);
     this.budgets.restore(snapshot.budgets);
     this.stats = new StatsCollector(snapshot.config, this.deps.clock.now());
     this.frontier.restore(snapshot.frontier);
+    this.pendingExpansion = structuredClone(snapshot.pendingExpansion ?? null);
+    this.pendingSeed = structuredClone(snapshot.pendingSeed ?? null);
     this.sessionSeen = new Set(snapshot.sessionSeen);
     this.currentSeedId = snapshot.currentSeedId;
     this.currentDepth = snapshot.currentDepth;
@@ -348,10 +402,17 @@ export class CrawlerEngine {
       }
 
       try {
-        if (this.frontier.size === 0 || this.shouldRefreshSeed()) await this.seed();
-        else await this.expandNext();
+        if (this.pendingExpansion) {
+          await this.expandNext();
+        } else if (this.pendingSeed || this.frontier.size === 0 || this.shouldRefreshSeed()) {
+          await this.seed();
+          await this.persistCheckpoint();
+        } else {
+          await this.expandNext();
+        }
+        this.consecutiveLoopErrors = 0;
       } catch (error) {
-        this.handleLoopError(error);
+        await this.handleLoopError(error);
       }
 
       this.emit({ type: 'stats_tick', stats: this.statsSnapshot() });
@@ -360,12 +421,28 @@ export class CrawlerEngine {
     return this.finish();
   }
 
-  private handleLoopError(error: unknown): void {
+  private async handleLoopError(error: unknown): Promise<void> {
+    if (this.stopRequested !== null) return;
     if (isGatewayError(error)) {
       if (error.kind === 'login_required') this.stats?.recordThrottleSignal('login_required');
       if (error.kind === 'throttled_soft') this.stats?.recordThrottleSignal('http429');
       const trip = this.detector.recordError(error.kind);
-      if (trip !== null) this.enterCooldown(trip);
+      if (trip !== null) {
+        await this.enterCooldown(trip);
+        this.consecutiveLoopErrors = 0;
+        return;
+      }
+      if (error.kind === 'not_found') return;
+      this.consecutiveLoopErrors += 1;
+      if (this.consecutiveLoopErrors >= 5) {
+        this.emit({ type: 'engine_error', message: 'Repeated gateway failures', fatal: true });
+        this.stopRequested = 'fatal_error';
+        return;
+      }
+      await this.deps.sleeper.sleep(
+        Math.min(60_000, 2000 * 2 ** (this.consecutiveLoopErrors - 1)),
+        this.abort.signal,
+      );
       return;
     }
     // Ağ dışı bir hata programlama hatasıdır: sessizce yutmak, saatlerce boş
@@ -431,7 +508,7 @@ export class CrawlerEngine {
     );
   }
 
-  private enterCooldown(trip: ThrottleTrip): void {
+  private async enterCooldown(trip: ThrottleTrip): Promise<void> {
     const prior: ResumablePhase = this.state.phase === 'crawling' ? 'crawling' : 'seeding';
     const until = this.deps.clock.now() + trip.cooldownMs;
     this.emit({ type: 'cooldown_started', until, cause: trip.cause, level: trip.level });
@@ -443,26 +520,16 @@ export class CrawlerEngine {
      * tarama açıyordu.
      */
     const record = JSON.stringify({ until, level: trip.level, cause: trip.cause });
-    void this.deps.kv?.set(KV_COOLDOWN_UNTIL, record).catch(() => undefined);
+    await this.deps.kv?.set(KV_COOLDOWN_UNTIL, record);
   }
 
   /** Önceki süreçten kalan, süresi dolmamış molayı sürdürür. */
   private async resumePersistedCooldown(): Promise<void> {
     const kv = this.deps.kv;
     if (kv === undefined) return;
-    let parsed: { until?: unknown; level?: unknown; cause?: unknown };
-    try {
-      const raw = await kv.get(KV_COOLDOWN_UNTIL);
-      if (raw === null) return;
-      parsed = JSON.parse(raw) as typeof parsed;
-    } catch {
-      return;
-    }
-    const until = typeof parsed.until === 'number' ? parsed.until : null;
-    const level = typeof parsed.level === 'number' ? parsed.level : 1;
-    if (until === null || until <= this.deps.clock.now()) return;
-
-    const cause = parseThrottleCause(parsed.cause);
+    const record = await readPersistedCooldown(kv);
+    if (record === null || record.until <= this.deps.clock.now()) return;
+    const { until, level, cause } = record;
     this.detector.restoreLevel(level);
     const prior: ResumablePhase = this.state.phase === 'crawling' ? 'crawling' : 'seeding';
     this.emit({ type: 'cooldown_started', until, cause, level });
@@ -484,6 +551,11 @@ export class CrawlerEngine {
     const config = this.requireConfig();
     this.seedAttempts += 1;
     this.transition({ phase: 'seeding', attempt: this.seedAttempts });
+
+    if (this.pendingSeed) {
+      await this.consumePendingSeed(config);
+      return;
+    }
 
     const manual = this.manualSeeds.shift();
     if (manual !== undefined) {
@@ -516,11 +588,20 @@ export class CrawlerEngine {
 
     const before = this.budgets?.snapshot.requestsTotal ?? 0;
     const source = await this.fetchSeedCards(config);
-    try {
-      await this.consumeSeedCards(config, source);
-    } finally {
-      this.recordQueryWork(source.query, before, 1);
-    }
+    this.recordQueryWork(source.query, before, 1);
+    this.pendingSeed = { ...source, ordered: null, nextIndex: 0 };
+    await this.persistCheckpoint();
+    await this.consumePendingSeed(config);
+  }
+
+  private async consumePendingSeed(config: CrawlConfig): Promise<void> {
+    const pending = this.pendingSeed;
+    if (!pending) return;
+    await this.consumeSeedCards(config, pending);
+    if (this.pauseRequested || this.stopRequested === 'manual') return;
+    if (pending.ordered && pending.nextIndex < pending.ordered.length) return;
+    this.pendingSeed = null;
+    await this.persistCheckpoint();
   }
 
   private recordQueryWork(query: string | null, before: number, searches: number): void {
@@ -534,14 +615,11 @@ export class CrawlerEngine {
     });
   }
 
-  private async consumeSeedCards(
-    config: CrawlConfig,
-    source: { cards: RawVideoCard[]; query: string | null },
-  ): Promise<void> {
+  private async consumeSeedCards(config: CrawlConfig, source: PendingSeed): Promise<void> {
     const cards = source.cards;
 
-    const usable: RawVideoCard[] = [];
-    for (const card of cards) {
+    const usable: RawVideoCard[] = source.ordered ?? [];
+    for (const card of source.ordered ? [] : cards) {
       if (card.kind !== 'video') continue;
       if (this.sessionSeen.has(card.videoId)) continue;
       if (await this.deps.seen.has(card.videoId)) continue;
@@ -580,7 +658,7 @@ export class CrawlerEngine {
       this.stats?.recordThrottleSignal('empty_feed');
       const trip = this.detector.recordEmptyFeed();
       if (trip !== null) {
-        this.enterCooldown(trip);
+        await this.enterCooldown(trip);
         return;
       }
       if (this.seedAttempts >= MAX_SEED_ATTEMPTS) {
@@ -597,11 +675,20 @@ export class CrawlerEngine {
     this.detector.recordSuccess();
     this.seedAttempts = 0;
 
-    const ordered = config.discoveryProfile
-      ? [...usable].sort((a, b) => discoveryFormatPriority(b) - discoveryFormatPriority(a))
-      : usable;
+    const ordered =
+      source.ordered ??
+      (config.discoveryProfile
+        ? [...usable].sort((a, b) => discoveryFormatPriority(b) - discoveryFormatPriority(a))
+        : usable);
+    source.ordered = ordered;
     if (config.mode === 'channel' && source.query !== null) {
-      await this.evaluateChannelSearchSeeds(ordered, source.query);
+      await this.persistCheckpoint();
+      await this.evaluateChannelSearchSeeds(source, source.query);
+      if (source.nextIndex < ordered.length || this.stopRequested !== null || this.pauseRequested) {
+        return;
+      }
+    } else {
+      source.nextIndex = ordered.length;
     }
 
     const walkable = config.discoveryProfile
@@ -650,13 +737,20 @@ export class CrawlerEngine {
   }
 
   /** Kanal radarında arama sonucu yalnızca yürüme tohumu değil, doğrudan adaydır. */
-  private async evaluateChannelSearchSeeds(cards: RawVideoCard[], query: string): Promise<void> {
+  private async evaluateChannelSearchSeeds(source: PendingSeed, query: string): Promise<void> {
     const config = this.requireConfig();
     const seedKey = `query:${query}`;
 
-    for (const card of cards) {
+    const cards = source.ordered ?? [];
+    while (source.nextIndex < cards.length) {
       if (this.stopRequested !== null || this.pauseRequested) return;
       if (this.budgets?.exhausted() !== null) return;
+      const card = cards[source.nextIndex];
+      if (!card) throw new Error('Invalid pending seed cursor');
+      if (this.sessionSeen.has(card.videoId)) {
+        source.nextIndex += 1;
+        continue;
+      }
 
       this.budgets?.recordScan();
       this.seedScans.set(seedKey, (this.seedScans.get(seedKey) ?? 0) + 1);
@@ -674,18 +768,27 @@ export class CrawlerEngine {
           topic.verdict === 'excluded' ? 'topic_excluded' : 'topic_mismatch',
         );
         this.sessionSeen.add(card.videoId);
+        source.nextIndex += 1;
+        await this.persistCardCheckpoint();
         continue;
       }
 
-      await this.evaluateCard(card, 0, {
-        seedKey,
-        seedVideoId: card.videoId,
-        seedQuery: query,
-        topicMisses: 0,
-        topicScore: topic.score,
-        topicMatches: topic.matchedTerms,
-      });
+      const before = this.budgets?.snapshot.requestsTotal ?? 0;
+      try {
+        await this.evaluateCard(card, 0, {
+          seedKey,
+          seedVideoId: card.videoId,
+          seedQuery: query,
+          topicMisses: 0,
+          topicScore: topic.score,
+          topicMatches: topic.matchedTerms,
+        });
+      } finally {
+        this.recordQueryWork(query, before, 0);
+      }
       this.sessionSeen.add(card.videoId);
+      source.nextIndex += 1;
+      await this.persistCardCheckpoint();
     }
   }
 
@@ -705,8 +808,8 @@ export class CrawlerEngine {
     if (config.mode === 'channel') this.homeFeedExhausted = true;
 
     if (!this.homeFeedExhausted) {
-      const home = await this.deps.gateway.fetchHomeFeed(this.abort.signal);
       this.budgets?.recordClassA();
+      const home = await this.deps.gateway.fetchHomeFeed(this.abort.signal);
       if (home.some((card) => card.kind === 'video')) return { cards: home, query: null };
 
       this.homeFeedExhausted = true;
@@ -719,9 +822,9 @@ export class CrawlerEngine {
 
     const query = this.nextSeedQuery(config.seedQueries);
     if (query === null) return { cards: [], query: null };
-    this.seededQueries.add(query);
-    const results = await this.deps.gateway.fetchSearchFeed(query, this.abort.signal);
     this.budgets?.recordClassA(config.discoveryProfile ? 2 : 1);
+    const results = await this.deps.gateway.fetchSearchFeed(query, this.abort.signal);
+    this.seededQueries.add(query);
     return { cards: results, query };
   }
 
@@ -744,7 +847,9 @@ export class CrawlerEngine {
 
   private async expandNext(): Promise<void> {
     const config = this.requireConfig();
-    const node = pickNext(this.frontier, config.epsilon, this.deps.rng, this.seedScans);
+    const node =
+      this.pendingExpansion?.node ??
+      pickNext(this.frontier, config.epsilon, this.deps.rng, this.seedScans);
     if (node === null) return;
     const before = this.budgets?.snapshot.requestsTotal ?? 0;
     try {
@@ -756,49 +861,58 @@ export class CrawlerEngine {
 
   private async expandNode(node: NonNullable<ReturnType<typeof pickNext>>): Promise<void> {
     const config = this.requireConfig();
-    this.frontier.remove(node.videoId);
-    this.expansionsSinceSeed += 1;
 
-    if (node.depth !== this.currentDepth) {
-      this.currentDepth = node.depth;
-      this.emit({ type: 'depth_changed', depth: node.depth, maxDepth: config.maxDepth });
+    if (!this.pendingExpansion) {
+      if (node.depth !== this.currentDepth) {
+        this.currentDepth = node.depth;
+        this.emit({ type: 'depth_changed', depth: node.depth, maxDepth: config.maxDepth });
+      }
+
+      this.budgets?.recordClassB();
+      let page: Awaited<ReturnType<YouTubeGateway['fetchWatchNext']>>;
+      try {
+        page = await this.deps.gateway.fetchWatchNext(node.videoId, this.abort.signal);
+      } catch (error) {
+        if (isGatewayError(error) && error.kind === 'not_found') {
+          this.frontier.remove(node.videoId);
+        }
+        throw error;
+      }
+      this.frontier.remove(node.videoId);
+      this.expansionsSinceSeed += 1;
+      this.stats?.recordExpansion();
+
+      if (page.cards.length === 0) {
+        this.stats?.recordThrottleSignal('empty_feed');
+        const trip = this.detector.recordEmptyFeed();
+        if (trip !== null) await this.enterCooldown(trip);
+        return;
+      }
+      this.detector.recordSuccess();
+      this.pendingExpansion = { node, cards: page.cards, nextIndex: 0, explorable: [] };
+      await this.persistCheckpoint();
+
+      this.emit({
+        type: 'node_expanded',
+        videoId: node.videoId,
+        depth: node.depth,
+        cardCount: page.cards.length,
+      });
     }
 
-    const page = await this.deps.gateway.fetchWatchNext(node.videoId, this.abort.signal);
-    this.budgets?.recordClassB();
-    this.stats?.recordExpansion();
-
-    if (page.cards.length === 0) {
-      this.stats?.recordThrottleSignal('empty_feed');
-      const trip = this.detector.recordEmptyFeed();
-      if (trip !== null) this.enterCooldown(trip);
-      return;
-    }
-    this.detector.recordSuccess();
-
-    this.emit({
-      type: 'node_expanded',
-      videoId: node.videoId,
-      depth: node.depth,
-      cardCount: page.cards.length,
-    });
-
+    const pending = this.pendingExpansion;
     const childDepth = node.depth + 1;
-    const explorable: Array<{ card: RawVideoCard; topicMisses: number }> = [];
+    const explorable = pending.explorable;
 
-    for (const card of page.cards) {
-      if (this.stopRequested !== null) return;
-      /*
-       * Duraklama kart aralarında da kontrol ediliyor.
-       *
-       * Önceden yalnızca döngünün başında bakılıyordu; ama bir tur = bir
-       * düğüm genişletmesi ve bu, hız sınırı yüzünden 8+ istek × ~2,2 sn
-       * sürebiliyor. Kullanıcı "Duraklat"a basıp 40 saniye hiçbir şey
-       * olmadığını görünce butonu bozuk sanıyordu. `break` kullanıyoruz ki
-       * o ana kadar toplanan komşular yine de kuyruğa girsin.
-       */
-      if (this.pauseRequested) break;
-      if (this.sessionSeen.has(card.videoId)) continue;
+    while (pending.nextIndex < pending.cards.length) {
+      if (this.stopRequested !== null || this.pauseRequested) return;
+      if (this.budgets?.exhausted() !== null) return;
+      const card = pending.cards[pending.nextIndex];
+      if (!card) throw new Error('Invalid pending expansion cursor');
+      if (this.sessionSeen.has(card.videoId)) {
+        pending.nextIndex += 1;
+        continue;
+      }
 
       this.budgets?.recordScan();
       this.seedScans.set(node.seedKey, (this.seedScans.get(node.seedKey) ?? 0) + 1);
@@ -845,6 +959,8 @@ export class CrawlerEngine {
         ) {
           explorable.push({ card, topicMisses: misses });
         }
+        pending.nextIndex += 1;
+        await this.persistCardCheckpoint();
         continue;
       }
 
@@ -876,6 +992,8 @@ export class CrawlerEngine {
       } else if (outcome === 'explorable') {
         explorable.push({ card, topicMisses: 0 });
       }
+      pending.nextIndex += 1;
+      await this.persistCardCheckpoint();
     }
 
     // Sıradan videolardan da birkaçına dallan ki graf gezilebilir kalsın.
@@ -896,7 +1014,8 @@ export class CrawlerEngine {
       }
     }
 
-    await this.maybePersistSnapshot();
+    this.pendingExpansion = null;
+    await this.persistCheckpoint();
   }
 
   private async evaluateCard(
@@ -1002,8 +1121,8 @@ export class CrawlerEngine {
         context,
       );
       this.stats?.recordMatch();
-      await this.deps.seen.add(card.videoId, this.runId ?? '');
       this.emit({ type: 'video_matched', match });
+      if (!this.deps.commitCard) await this.deps.seen.add(card.videoId, this.runId ?? '');
       return 'enqueue';
     }
 
@@ -1266,8 +1385,8 @@ export class CrawlerEngine {
       walk: context,
     });
     this.stats?.recordMatch();
-    await this.deps.seen.add(representative.videoId, this.runId ?? '');
     this.emit({ type: 'video_matched', match });
+    if (!this.deps.commitCard) await this.deps.seen.add(representative.videoId, this.runId ?? '');
     return 'enqueue';
   }
 
@@ -1466,10 +1585,13 @@ export class CrawlerEngine {
 
     if (this.budgets?.hasChannelBudget() !== true) return { kind: 'budget_exhausted' };
 
+    this.budgets?.recordChannelFetch();
     let snapshot: ChannelSnapshot;
     try {
       snapshot = await this.deps.gateway.fetchChannelSnapshot(channelId, this.abort.signal);
     } catch (error) {
+      // Never consume a pending card when a request was stopped by the run budget.
+      if (this.stopRequested !== null) throw error;
       // Kısıtlama sinyali kimliğin sorunudur: döngüye kadar yükselir.
       if (isGatewayError(error) && isThrottleSignal(error.kind)) throw error;
       /*
@@ -1488,7 +1610,6 @@ export class CrawlerEngine {
       return { kind: 'rejected', reason: 'channel_unavailable' };
     }
 
-    this.budgets?.recordChannelFetch();
     this.stats?.recordChannelFetch();
 
     const indic = config.excludeIndianContent && isIndicChannel(snapshot);
@@ -1545,8 +1666,8 @@ export class CrawlerEngine {
     }
 
     try {
-      const about = await this.deps.gateway.fetchChannelAbout(channelId, this.abort.signal);
       this.budgets?.recordClassA();
+      const about = await this.deps.gateway.fetchChannelAbout(channelId, this.abort.signal);
       await this.deps.channels.putAbout(channelId, about.country, about.joinedAtMs);
       const missingRequired =
         (required.country && about.country === null) ||
@@ -1554,6 +1675,7 @@ export class CrawlerEngine {
       if (missingRequired) this.aboutFailedChannels.add(channelId);
       return about;
     } catch (error) {
+      if (this.stopRequested !== null) throw error;
       if (isGatewayError(error) && isThrottleSignal(error.kind)) throw error;
       // Öğrenilemedi: bilinmiyor say, kanalı bu yüzden kaybetme.
       this.aboutFailedChannels.add(channelId);
@@ -1563,11 +1685,31 @@ export class CrawlerEngine {
 
   // ------------------------------------------------------------- yardımcılar
 
-  private async maybePersistSnapshot(): Promise<void> {
-    const every = this.deps.snapshotEveryNExpansions ?? 25;
-    this.expansionsSinceSnapshot += 1;
-    if (this.expansionsSinceSnapshot < every) return;
-    this.expansionsSinceSnapshot = 0;
+  private async persistCardCheckpoint(): Promise<void> {
+    const commit = this.deps.commitCard;
+    if (!commit) {
+      await this.persistCheckpoint();
+      return;
+    }
+    const snapshot = this.snapshot();
+    if (!snapshot) throw new Error('Missing card checkpoint');
+    const decisions = this.cardDecisions;
+    try {
+      commit(snapshot, decisions);
+    } catch (error) {
+      this.stop('fatal_error');
+      throw error;
+    }
+    this.cardDecisions = [];
+    for (const decision of decisions) {
+      if (decision.type === 'video_matched') {
+        await this.deps.seen.add(decision.match.videoId, snapshot.runId);
+      }
+      this.deps.bus.publishCommitted(snapshot.runId, decision);
+    }
+  }
+
+  private async persistCheckpoint(): Promise<void> {
     const snapshot = this.snapshot();
     if (snapshot !== null) await this.deps.persistSnapshot?.(snapshot);
   }
@@ -1602,6 +1744,13 @@ export class CrawlerEngine {
   }
 
   private emit(event: DomainEvent): void {
+    if (
+      this.deps.commitCard &&
+      (event.type === 'video_matched' || event.type === 'video_skipped')
+    ) {
+      this.cardDecisions.push(event);
+      return;
+    }
     this.deps.bus.emit(this.runId, event);
   }
 
@@ -1621,11 +1770,6 @@ export class CrawlerEngine {
       ...(next.phase === 'cooldown' ? { cooldownUntil: next.until } : {}),
     });
   }
-}
-
-function parseThrottleCause(value: unknown): ThrottleCause {
-  const parsed = ThrottleCauseSchema.safeParse(value);
-  return parsed.success ? parsed.data : 'login_required';
 }
 
 function isThrottleSignal(kind: string): boolean {

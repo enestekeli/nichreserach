@@ -41,22 +41,51 @@ export interface ObservationInput {
  */
 export class SqliteObservationRepo {
   private buffer: ObservationInput[] = [];
+  private readonly immediateWriter;
 
   constructor(
     private readonly db: Db,
     private readonly now: () => number,
     private readonly flushThreshold = 50,
-  ) {}
+  ) {
+    this.immediateWriter = db
+      .insert(observations)
+      .values({
+        runId: sql.placeholder('runId'),
+        videoId: sql.placeholder('videoId'),
+        channelId: sql.placeholder('channelId'),
+        depth: sql.placeholder('depth'),
+        stage: sql.placeholder('stage'),
+        verdict: sql.placeholder('verdict'),
+        detailsJson: sql.placeholder('detailsJson'),
+        createdAt: sql.placeholder('createdAt'),
+      })
+      .onConflictDoNothing()
+      .prepare();
+  }
 
   record(input: ObservationInput): void {
     this.buffer.push(input);
     if (this.buffer.length >= this.flushThreshold) this.flush();
   }
 
+  /** Caller owns the encompassing transaction; never touch the buffered batch. */
+  recordImmediate(input: ObservationInput): void {
+    this.immediateWriter.run({
+      runId: input.runId,
+      videoId: input.videoId,
+      channelId: input.channelId ?? null,
+      depth: input.depth,
+      stage: input.stage,
+      verdict: input.verdict,
+      detailsJson: input.details === undefined ? null : JSON.stringify(input.details),
+      createdAt: this.now(),
+    });
+  }
+
   flush(): void {
     if (this.buffer.length === 0) return;
     const batch = this.buffer;
-    this.buffer = [];
     const createdAt = this.now();
 
     const rows = batch.map((o) => ({
@@ -70,13 +99,14 @@ export class SqliteObservationRepo {
       createdAt,
     }));
 
-    this.db.transaction((tx) => {
+    this.db.transaction(() => {
       for (const row of rows) {
-        // Aynı taramada aynı video iki kez gözlemlenebilir (farklı ebeveynden);
-        // ilk gözlem korunur.
-        tx.insert(observations).values(row).onConflictDoNothing().run();
+        // The prepared statement uses this same synchronous SQLite connection.
+        // First observation wins; a failed transaction leaves the batch available for retry.
+        this.immediateWriter.run(row);
       }
     });
+    this.buffer = [];
   }
 
   /**

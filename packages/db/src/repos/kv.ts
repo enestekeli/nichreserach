@@ -10,11 +10,19 @@ export class SqliteKvRepo implements KvRepo {
   ) {}
 
   async get(key: string): Promise<string | null> {
+    return this.getSync(key);
+  }
+
+  getSync(key: string): string | null {
     const row = this.db.select().from(appState).where(eq(appState.key, key)).get();
     return row?.value ?? null;
   }
 
   async set(key: string, value: string): Promise<void> {
+    this.setSync(key, value);
+  }
+
+  setSync(key: string, value: string): void {
     this.db
       .insert(appState)
       .values({ key, value, updatedAt: this.now() })

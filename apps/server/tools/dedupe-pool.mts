@@ -21,7 +21,11 @@ import { createStorage, dedupePooledChannels } from '@hype/db';
 const DB_PATH = process.env.HYPE_DB ?? 'data/hype.db';
 const dryRun = process.argv.includes('--dry');
 
-const storage = createStorage({ path: DB_PATH, appVersion: 'dedupe-pool' });
+const storage = createStorage({
+  path: DB_PATH,
+  appVersion: 'dedupe-pool',
+  mode: dryRun ? 'readonly' : 'maintenance',
+});
 const raw = storage.handle.raw;
 
 const before = raw
@@ -36,6 +40,7 @@ const before = raw
 
 if (before.length === 0) {
   console.log('Kopya kart yok.');
+  storage.close();
   process.exit(0);
 }
 
@@ -48,6 +53,7 @@ if (before.length > 15) console.log(`  … ve ${before.length - 15} kanal daha`)
 if (dryRun) {
   const total = before.reduce((sum, row) => sum + row.kart - 1, 0);
   console.log(`\n[--dry] Uygulanırsa ${total} kart çöpe atılacak, ${before.length} kart kalacak.`);
+  storage.close();
   process.exit(0);
 }
 
@@ -56,3 +62,4 @@ console.log(
   `\n${report.channelsAffected} kanalda ${report.cardsDiscarded} kopya kart çöpe atıldı.`,
 );
 console.log('Panel açıksa sayfayı yenileyin.');
+storage.close();

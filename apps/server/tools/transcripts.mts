@@ -1,13 +1,13 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
 import { openTranscriptStore } from '@hype/db';
+import { researchTranscriptsDb } from '../src/research-io.js';
+import { acquireResearchStage } from '../src/research-stage.js';
 import { normalizeJson3 } from '../src/transcript-normalize.js';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const executable = process.env.HYPE_YTDLP ?? 'yt-dlp';
 const [command, ...args] = process.argv.slice(2);
 const validId = (id: string) => /^[A-Za-z0-9_-]{11}$/.test(id);
@@ -55,7 +55,8 @@ function download(videoId: string, language: string) {
 }
 
 async function main() {
-  const store = openTranscriptStore(resolve(root, 'data', 'transcripts.db'));
+  const admission = command === 'status' ? null : acquireResearchStage('transcripts');
+  const store = openTranscriptStore(researchTranscriptsDb());
   try {
     switch (command) {
       case 'enqueue': {
@@ -99,6 +100,12 @@ async function main() {
           const job = store.claim();
           if (!job) break;
           try {
+            try {
+              admission?.reserve('external_job');
+            } catch (error) {
+              store.retry(job.videoId, job.language);
+              throw error;
+            }
             const segments = download(job.videoId, job.language);
             const ready = Boolean(segments?.length);
             store.finish(job, ready ? 'ready' : 'unavailable', ready ? segments : null, source);

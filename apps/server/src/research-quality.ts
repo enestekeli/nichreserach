@@ -53,15 +53,18 @@ interface ChannelSample {
 
 /** Inverted index: three exact normalized title + duration matches across distinct videos. */
 export function repeatedContentEvidence(samples: readonly ChannelSample[]) {
-  const index = new Map<string, Map<string, string>>();
+  const index = new Map<string, Map<string, Set<string>>>();
   for (const channel of samples) {
     for (const video of channel.videos) {
+      if (video.channelId && video.channelId !== channel.id) continue;
       if (video.kind !== 'video' || (video.durationSec ?? 0) < 480) continue;
       const title = normalizeTopicText(video.title);
       if (title.length < 20 || title.split(' ').length < 4) continue;
       const key = JSON.stringify([title, video.durationSec]);
-      const entries = index.get(key) ?? new Map<string, string>();
-      entries.set(channel.id, video.videoId);
+      const entries = index.get(key) ?? new Map<string, Set<string>>();
+      const ids = entries.get(channel.id) ?? new Set<string>();
+      ids.add(video.videoId);
+      entries.set(channel.id, ids);
       index.set(key, entries);
     }
   }
@@ -70,17 +73,18 @@ export function repeatedContentEvidence(samples: readonly ChannelSample[]) {
   for (const entries of index.values()) {
     // Very common titles are not useful evidence and may produce quadratic noise.
     if (entries.size < 2 || entries.size > 20) continue;
-    const ids = [...entries.keys()].sort();
+    const ids = [...entries.keys()].filter((id) => entries.get(id)?.size === 1).sort();
     for (let a = 0; a < ids.length; a++) {
       for (let b = a + 1; b < ids.length; b++) {
         const left = ids[a];
         const right = ids[b];
         if (!left || !right) continue;
-        const va = entries.get(left);
-        const vb = entries.get(right);
-        if (!va || !vb) continue;
+        const va = entries.get(left)?.values().next().value;
+        const vb = entries.get(right)?.values().next().value;
+        if (!va || !vb || va === vb) continue;
         const key = JSON.stringify([left, right]);
         const pair = pairs.get(key) ?? { channelIds: [left, right], matches: [] };
+        if (pair.matches.some(([a, b]) => a === va || b === vb)) continue;
         pair.matches.push([va, vb]);
         pairs.set(key, pair);
       }

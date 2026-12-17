@@ -1,0 +1,173 @@
+[
+  {
+    "caseId": "ewu-2026-10",
+    "event": "suspended",
+    "eventDate": "2026-10-29",
+    "sourceUrl": "https://www.creatorhandbook.net/true-crime-channel-ewu-regains-youtube-monetization-in-2-days/",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "supported",
+    "note": "Reviewed 2026-12-17 (date precision). Article dated November 5 reports the October 29 announcement and repetitive/generic-content rationale; a secondary report, not a verified channel ID."
+  },
+  {
+    "caseId": "ewu-2026-10",
+    "event": "restored",
+    "eventDate": "2026-10-31",
+    "sourceUrl": "https://www.creatorhandbook.net/true-crime-channel-ewu-regains-youtube-monetization-in-2-days/",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "supported",
+    "note": "Reviewed 2026-12-17 (date precision). Article reports October 31 reinstatement and quotes the platform confirmation; corroborating coverage: https://www.dexerto.com/entertainment/youtube-restores-true-crime-channel-ewus-monetization-days-after-removal-3423449/ . Current status not established."
+  },
+  {
+    "caseId": "trek-world-2026-12",
+    "event": "appeal_rejected",
+    "eventDate": "2026-12-04",
+    "sourceUrl": "https://buildtuber.com/blog/youtube-demonetization-study-265-channels",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "supported",
+    "note": "Reviewed 2026-12-17 (date precision). Updated article describes December 4 manual review retaining the generic/repetitive-content decision. It does not establish the initial suspension date."
+  },
+  {
+    "caseId": "trek-world-2026-12",
+    "event": "restored",
+    "eventDate": "2026-12-08",
+    "sourceUrl": "https://buildtuber.com/blog/youtube-demonetization-study-265-channels",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "supported",
+    "note": "Reviewed 2026-12-17 (date precision). Updated article reports reinstatement on December 8 after another review. Channel ID and current status remain unverified."
+  },
+  {
+    "caseId": "kadflix-2026-11",
+    "event": "suspended",
+    "eventDate": "2026-11-20",
+    "sourceUrl": "https://buildtuber.com/blog/youtube-demonetization-study-265-channels",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "supported",
+    "note": "Reviewed 2026-12-17 (date precision). December 14 update explicitly reports November 20 demonetization. Secondary source; no verified channel identity."
+  },
+  {
+    "caseId": "kadflix-2026-11",
+    "event": "restored",
+    "eventDate": "2026-11-23",
+    "sourceUrl": "https://buildtuber.com/blog/youtube-demonetization-study-265-channels",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "supported",
+    "note": "Reviewed 2026-12-17 (date precision). December 14 update explicitly reports November 23 reinstatement. Secondary source; no verified current status."
+  },
+  {
+    "caseId": "bible-chronicles-animation-2026-11",
+    "event": "suspended",
+    "eventDate": "2026-11-20",
+    "sourceUrl": "https://nitter.gq/BcAnimation__/status/2125264546050851064",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "supported",
+    "note": "Reviewed 2026-12-17 (day precision). Full mirrored creator post dated Nov 24 states removal on Nov 20 and the reported unsatisfying/off-putting rationale. Creator also reports AI-assisted visuals and narration, about 32 animated stories and roughly three weeks per film. A creator claim, not an independent policy determination."
+  },
+  {
+    "caseId": "bible-chronicles-animation-2026-11",
+    "event": "restored",
+    "eventDate": "2026-11-26",
+    "sourceUrl": "https://www.teapawt.org/BcAnimation__/status/2125952797241966790",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "supported",
+    "note": "Reviewed 2026-12-17 (day precision). Full mirrored creator post dated Nov 26 reports reinstatement after another review. In a reply the creator says no reason for the reversal was provided. No demonstrated change in production or independent YPP verification."
+  },
+  {
+    "caseId": "nexus-short-films-2026-11",
+    "event": "suspended",
+    "eventDate": "2026-11-16",
+    "sourceUrl": "https://www.teapawt.org/NexusShortFilms/status/2125096684602433972",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "supported",
+    "note": "Reviewed 2026-12-17 (day precision). Full mirrored creator post dated Nov 24 explicitly reports Nov 16 removal for generic/repetitive content and describes script, storyboard and editing workflow. These are creator claims; neither enforcement nor production details independently established."
+  },
+  {
+    "caseId": "family-secrets-2026-11",
+    "event": "suspended",
+    "eventDate": "2026-11-09",
+    "sourceUrl": "https://support.google.com/youtube/thread/478584119/my-youtube-earning-of-2614-59-were-deducted?hl=en",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "inconclusive",
+    "note": "Reviewed 2026-12-17 (day precision). Google Community page body unavailable to this reader. Indexed excerpt names Family Secrets and Nov 9 removal; corroborating indexed duplicate thread 478584666 contains the same claim. Full source and channel ID not verified."
+  },
+  {
+    "caseId": "pindography-2026-11",
+    "event": "suspended",
+    "eventDate": "2026-11-30",
+    "sourceUrl": "https://support.google.com/youtube/thread/480551158/ypp-suspended-due-to-associated-channel-i-do-not-own-%E2%80%93-appeal-rejected-need-help?hl=en",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "inconclusive",
+    "note": "Reviewed 2026-12-17 (day precision). Google Community page body unavailable to this reader. Indexed excerpt names Pindography and Nov 30 suspension attributed to an associated channel. Cannot confirm full context or channel ID."
+  },
+  {
+    "caseId": "heartbreak-diaries-2026-11",
+    "event": "appeal_submitted",
+    "eventDate": "2026-11-05",
+    "sourceUrl": "https://support.google.com/youtube/thread/477092742/ypp-appeal-rejected-can-i-monetize-a-separate-educational-channel?hl=en-BJ",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "inconclusive",
+    "note": "Reviewed 2026-12-17 (day precision). Indexed Community excerpt names Heartbreak Diaries and reported inauthentic/repetitive removal; page title indicates an appeal rejection. Full text and Nov 5 submission date not accessible."
+  },
+  {
+    "caseId": "heartbreak-diaries-2026-11",
+    "event": "appeal_rejected",
+    "eventDate": "2026-11-08",
+    "sourceUrl": "https://support.google.com/youtube/thread/477092742/ypp-appeal-rejected-can-i-monetize-a-separate-educational-channel?hl=en-BJ",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "inconclusive",
+    "note": "Reviewed 2026-12-17 (day precision). Community page title indicates appeal rejection and indexed excerpt describes the channel and reason. Nov 8 rejection date not established from available text."
+  },
+  {
+    "caseId": "science-document-mysteries-2026-10",
+    "event": "suspended",
+    "eventDate": "2026-10-31",
+    "sourceUrl": "https://support.google.com/youtube/thread/481385878/monetization-stuck-due-to-conflicting-support-responses?hl=en",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "inconclusive",
+    "note": "Reviewed 2026-12-17 (day precision). Indexed Community text identifies @sciencedocuments and reports an associated-channel/backend lock; related thread 480897240 describes continuing lock. Full original post and Oct 31 onset not established. Handle is not a verified UC identifier."
+  },
+  {
+    "caseId": "mandeep-thakur-2026-06",
+    "event": "suspended",
+    "eventDate": "2026-06-23",
+    "sourceUrl": "https://www.youtube.com/watch?v=yn_vcyeIZYM",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "supported",
+    "note": "Reviewed 2026-12-17 (day precision). Verified creator video description explicitly reports June 23 and misleading family content. Channel ID linked through matching @mandeepthakurofficial profiles at https://socialblade.com/youtube/channel/UCinLBVPt_HZeGzjPyzJmHBw and https://subsrank.com/channel/UCinLBVPt_HZeGzjPyzJmHBw; direct enforcement not independently verified."
+  },
+  {
+    "caseId": "mandeep-thakur-2026-06",
+    "event": "restored",
+    "eventDate": "2026-10-05",
+    "sourceUrl": "https://www.youtube.com/watch?v=osjF_QJPGjE",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "supported",
+    "note": "Reviewed 2026-12-17 (day precision). Indexed creator video description explicitly reports October 5 reinstatement after internal review. Video playback/full page inaccessible; date supported by description only, not independent platform evidence."
+  },
+  {
+    "caseId": "derape-post-2026-11",
+    "event": "suspended",
+    "eventDate": "2026-11-09",
+    "sourceUrl": "https://support.google.com/youtube/thread/477152811/monetization-removed-for-associated-channel-support-admits-it-can-t-do-anything?hl=en-BD",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "supported",
+    "note": "Reviewed 2026-12-17 (day precision). Indexed full English creator forum statement gives November 9 and associated-channel rationale; French duplicate https://support.google.com/youtube/thread/477152097 reports the same event. Candidate UC93MMpKVrKvY7dmiv3mj_wQ from analytics profile is not directly linked to handle in retrieved source; leave ID unresolved."
+  },
+  {
+    "caseId": "derape-post-2026-11",
+    "event": "appeal_rejected",
+    "eventDate": "2026-11-09",
+    "sourceUrl": "https://support.google.com/youtube/thread/477152811/monetization-removed-for-associated-channel-support-admits-it-can-t-do-anything?hl=en-BD",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "supported",
+    "note": "Reviewed 2026-12-17 (day precision). Creator forum statement says appeal was sent and refused on November 9. Same creator's French duplicate corroborates wording, not independent evidence."
+  },
+  {
+    "caseId": "cloud-gaming-2026-11",
+    "event": "suspended",
+    "eventDate": "2026-11-23",
+    "sourceUrl": "https://nitter.gq/CrookedCloudX/status/2124875715816366383",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "supported",
+    "note": "Reviewed 2026-12-17 (day precision). Mirrored creator post dated November 23 explicitly says removal occurred that day. Follow-up names @CrookedCloudX and describes scripted microdramas and Shorts; UC ID and current status unresolved. Not a validated long-form control."
+  }
+]

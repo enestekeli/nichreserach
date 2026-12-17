@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cx, Panel } from './components/ui.js';
 import { ControlPanel } from './features/control/ControlPanel.js';
+import { MonetizationDashboard } from './features/dashboard/MonetizationDashboard.js';
+import { NicheDashboard } from './features/dashboard/NicheDashboard.js';
 import { RadarDashboard } from './features/dashboard/RadarDashboard.js';
 import { PoolGrid } from './features/pool/PoolGrid.js';
 import { FunnelStrip } from './features/telemetry/FunnelStrip.js';
@@ -19,7 +21,7 @@ export function App() {
   const phase = useRealtime((s) => s.phase);
 
   const [terminalOpen, setTerminalOpen] = useState(false);
-  const [view, setView] = useState<'radar' | 'dashboard'>('radar');
+  const [view, setView] = useState<'radar' | 'dashboard' | 'monetization' | 'niches'>('radar');
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -88,6 +90,28 @@ export function App() {
           >
             Radar özeti
           </button>
+          <button
+            type="button"
+            className={cx(
+              'rounded px-3 py-1.5',
+              view === 'monetization' ? 'bg-surface-2 text-accent' : 'text-muted',
+            )}
+            onClick={() => setView('monetization')}
+            aria-pressed={view === 'monetization'}
+          >
+            Monetizasyon
+          </button>
+          <button
+            type="button"
+            className={cx(
+              'rounded px-3 py-1.5',
+              view === 'niches' ? 'bg-surface-2 text-accent' : 'text-muted',
+            )}
+            onClick={() => setView('niches')}
+            aria-pressed={view === 'niches'}
+          >
+            Niş araştırması
+          </button>
         </nav>
         <a
           href="/api/research/export"
@@ -98,6 +122,8 @@ export function App() {
         </a>
       </div>
       {view === 'dashboard' && <RadarDashboard />}
+      {view === 'monetization' && <MonetizationDashboard />}
+      {view === 'niches' && <NicheDashboard />}
       <div
         className={cx(
           'min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden',

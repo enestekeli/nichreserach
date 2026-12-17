@@ -1,10 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { EventEnvelope } from '@hype/shared';
+import type { EngineSnapshot } from '@hype/core';
+import { DEFAULT_CRAWL_CONFIG, type EventEnvelope } from '@hype/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createStorage, type Storage } from './index.js';
-import { createPersistenceSubscriber } from './subscriber.js';
+import { createCardCheckpointPersister, createPersistenceSubscriber } from './subscriber.js';
 
 let storage: Storage | null = null;
 let dir: string | null = null;
@@ -63,5 +64,45 @@ describe('kalıcılık abonesi', () => {
       baselineMedian: 8_333,
       baselineN: 8,
     });
+  });
+});
+
+describe('atomic card checkpoints', () => {
+  it('rolls back the observation if the cursor write fails, then commits both on retry', () => {
+    dir = mkdtempSync(join(tmpdir(), 'hype-card-commit-'));
+    storage = createStorage({ path: join(dir, 'test.db'), appVersion: 'test' });
+    const config = DEFAULT_CRAWL_CONFIG;
+    const snapshot: EngineSnapshot = {
+      runId: 'run1',
+      config,
+      frontier: [],
+      budgets: {
+        videosScanned: 1,
+        channelFetches: 0,
+        requestsTotal: 0,
+        requestsClassA: 0,
+        requestsClassB: 0,
+      },
+      sessionSeen: ['vid_low'],
+      currentSeedId: null,
+      currentDepth: 1,
+    };
+    const commit = createCardCheckpointPersister(storage);
+    const decisions = [
+      {
+        type: 'video_skipped',
+        videoId: 'vid_low',
+        stage: 'score',
+        reason: 'below_threshold',
+      },
+    ] as const;
+    expect(() => commit(snapshot, decisions)).toThrow('Missing checkpoint run');
+    expect(storage.observations.listForRun('run1')).toEqual([]);
+    storage.runs.create('run1', config, null);
+    commit(snapshot, decisions);
+    expect(storage.runs.loadSnapshot('run1')).toEqual(snapshot);
+    expect(storage.observations.listForRun('run1')).toHaveLength(1);
+    commit(snapshot, decisions);
+    expect(storage.observations.listForRun('run1')).toHaveLength(1);
   });
 });

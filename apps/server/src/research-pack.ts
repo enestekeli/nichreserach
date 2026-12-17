@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { detectLanguage, measureViewGrowth, median } from '@hype/core';
+import { detectLanguage, measureDailyMomentum, measureViewGrowth, median } from '@hype/core';
 import type { DbHandle } from '@hype/db';
 import {
   FunnelStatsSchema,
@@ -8,11 +8,25 @@ import {
   type RawVideoCard,
   RawVideoCardSchema,
 } from '@hype/shared';
+import { buildCompetitorEvidence, readCompetitorMedia } from './competitor-evidence.js';
 import { crossLanguageEvidence } from './cross-language-evidence.js';
+import { parseCaseEvents, summarizeCases } from './monetization-cases.js';
+import {
+  MONETIZATION_POLICIES,
+  type MonetizationObservation,
+  parseMonetizationObservations,
+  summarizeMonetization,
+  titleRepetitionEvidence,
+} from './monetization-evidence.js';
 import { buildNicheIntelligence } from './niche-intelligence.js';
+import { parsePublicSignals, summarizePublicSignals } from './public-monetization.js';
+import { buildReeditedContentLeads } from './reedited-content-leads.js';
 import { discoveryEvidence } from './research-discovery.js';
 import { assessResearchFit } from './research-fit.js';
 import { channelQuality, repeatedContentEvidence } from './research-quality.js';
+import { buildChannelReviewQueue } from './research-review-queue.js';
+import { type TrackingJobState, trackingCoverage } from './tracking-coverage.js';
+import { parseUnslopReports } from './unslop-evidence.js';
 
 interface CapturedChannel {
   channelId: string;
@@ -60,6 +74,74 @@ export function buildResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
 
 function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
   const now = Date.now();
+  const seedCases: unknown = JSON.parse(
+    readFileSync(new URL('../data/monetization-cases.seed.json', import.meta.url), 'utf8'),
+  );
+  let localCases: unknown = [];
+  let caseFileStatus = 'not_configured';
+  if (exportsDir) {
+    try {
+      localCases = JSON.parse(
+        readFileSync(resolve(exportsDir, 'monetization', 'cases.json'), 'utf8'),
+      );
+      caseFileStatus = 'loaded';
+    } catch (error) {
+      caseFileStatus =
+        (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable';
+    }
+  }
+  const seed = parseCaseEvents(seedCases, now);
+  const local = parseCaseEvents(localCases, now);
+  const combined = parseCaseEvents([...seed.events, ...local.events], now);
+  const caseSummary = summarizeCases(combined.events);
+  let monetizationInput: unknown = [];
+  let evidenceFileStatus = 'not_configured';
+  if (exportsDir) {
+    try {
+      monetizationInput = JSON.parse(
+        readFileSync(resolve(exportsDir, 'monetization', 'evidence.json'), 'utf8'),
+      );
+      evidenceFileStatus = 'loaded';
+    } catch (error) {
+      evidenceFileStatus =
+        (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable';
+    }
+  }
+  let unslopInput: unknown = [];
+  let unslopFileStatus = 'not_configured';
+  if (exportsDir) {
+    try {
+      unslopInput = JSON.parse(
+        readFileSync(resolve(exportsDir, 'monetization', 'unslop-reports.json'), 'utf8'),
+      );
+      unslopFileStatus = 'loaded';
+    } catch (error) {
+      unslopFileStatus =
+        (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable';
+    }
+  }
+  let publicInput: unknown = [];
+  let publicFileStatus = 'not_configured';
+  if (exportsDir) {
+    try {
+      publicInput = JSON.parse(
+        readFileSync(resolve(exportsDir, 'monetization', 'public-signals.json'), 'utf8'),
+      );
+      publicFileStatus = 'loaded';
+    } catch (error) {
+      publicFileStatus =
+        (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable';
+    }
+  }
+  const publicSignals = parsePublicSignals(publicInput, now);
+  const unslop = parseUnslopReports(unslopInput, now);
+  const evidence = parseMonetizationObservations(monetizationInput, now);
+  const evidenceByChannel = new Map<string, MonetizationObservation[]>();
+  for (const observation of evidence.observations) {
+    const items = evidenceByChannel.get(observation.channelId) ?? [];
+    items.push(observation);
+    evidenceByChannel.set(observation.channelId, items);
+  }
   const records = raw
     .prepare(
       `select v.channel_id as channelId, v.channel_name as channelName,
@@ -75,13 +157,15 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
         where v.score_type = 'channel' and v.status != 'discarded'
         order by v.caught_at desc, v.video_id`,
     )
-    .all() as CapturedChannel[];
+    .iterate() as IterableIterator<CapturedChannel>;
 
   const latest = new Map<string, CapturedChannel>();
   const firstCapture = new Map<string, number>();
   const sources = new Map<string, Set<string>>();
   const captureCounts = new Map<string, number>();
+  let capturedCards = 0;
   for (const record of records) {
+    capturedCards += 1;
     if (!latest.has(record.channelId)) latest.set(record.channelId, record);
     firstCapture.set(record.channelId, record.caughtAt);
     captureCounts.set(record.channelId, (captureCounts.get(record.channelId) ?? 0) + 1);
@@ -110,7 +194,7 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
             next_due_at as nextDueAt, failures, enabled
        from tracking_queue where channel_id = ?`,
   );
-  const samples: { id: string; videos: RawVideoCard[] }[] = [];
+  const samples: { id: string; videos: RawVideoCard[]; snapshotAt: number | null }[] = [];
   const channels = [...latest.values()].map((record) => {
     const uploads: RawVideoCard[] = [];
     const ids = new Set<string>();
@@ -138,7 +222,7 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
     } catch {
       invalidRows += 1;
     }
-    samples.push({ id: record.channelId, videos: uploads });
+    samples.push({ id: record.channelId, videos: uploads, snapshotAt: record.snapshotAt });
     const videos = uploads.filter((video) => video.kind === 'video');
     const long = videos
       .filter(
@@ -173,6 +257,7 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
           .reverse()
           .map((item) => [new Date(item.observedAt).toISOString(), item.views]),
         h24: measureViewGrowth(history, now, 24, 6),
+        momentum: (video.durationSec ?? 0) >= 480 ? measureDailyMomentum(history, now) : null,
         d7: measureViewGrowth(history, now, 168, 24),
       };
     });
@@ -221,10 +306,20 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       titleLanguages: counts,
       quality,
       researchFit,
+      monetization: {
+        ...summarizeMonetization(evidenceByChannel.get(record.channelId) ?? [], now),
+        titleRepetition: titleRepetitionEvidence(uploads),
+        externalAudit: unslop.reports.get(record.channelId) ?? null,
+        publicSignals: summarizePublicSignals(
+          publicSignals.reports.get(record.channelId) ?? null,
+          now,
+        ),
+        recommendationGate: 'manual_review_required' as const,
+      },
       declaredCountry: record.country,
       subscribersAtCapture: record.subsApprox,
       subscribersAtSnapshot: record.snapshotAt === null ? null : record.snapshotSubs,
-      tracking: tracking.get(record.channelId) ?? null,
+      tracking: (tracking.get(record.channelId) as TrackingJobState | undefined) ?? null,
       verdict: record.verdict,
       firstCapturedAt: new Date(
         firstCapture.get(record.channelId) ?? record.caughtAt,
@@ -242,7 +337,7 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
         .reverse(),
       videoGrowth: growth
         .filter((video) => video.h24 !== null || video.d7 !== null)
-        .map(({ id, h24, d7 }) => ({ id, h24, d7 })),
+        .map(({ id, h24, d7, momentum }) => ({ id, h24, d7, momentum })),
       channelAgeDaysAtCapture: record.channelAgeDays,
       joinedAt: record.joinedAt === null ? null : new Date(record.joinedAt).toISOString(),
       capturedAt: new Date(record.caughtAt).toISOString(),
@@ -281,6 +376,14 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
   channels.sort((a, b) => (b.recent10MedianViews ?? -1) - (a.recent10MedianViews ?? -1));
   const possibleContentRepeats = repeatedContentEvidence(samples);
   const crossLanguageCandidates = crossLanguageEvidence(samples);
+  const reeditedContentLeads = buildReeditedContentLeads(samples);
+  const competitorEvidence = buildCompetitorEvidence(
+    samples,
+    crossLanguageCandidates.pairs,
+    reeditedContentLeads.pairs,
+    readCompetitorMedia(exportsDir),
+    now,
+  );
   const sampleById = new Map(samples.map((sample) => [sample.id, sample.videos]));
   const nicheIntelligence = buildNicheIntelligence(
     channels.map((channel) => ({
@@ -291,6 +394,14 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       uploads: sampleById.get(channel.id) ?? [],
       measuredH24: channel.videoGrowth.some((video) => video.h24 !== null),
       measuredD7: channel.videoGrowth.some((video) => video.d7 !== null),
+      medianD7ViewsPerDay: median(
+        channel.videoGrowth.flatMap((video) => video.d7?.viewsPerDay ?? []),
+      ),
+      ageDays:
+        channel.joinedAt && Date.parse(channel.joinedAt) <= now
+          ? (now - Date.parse(channel.joinedAt)) / day
+          : null,
+      topViewShare: channel.quality.topViewShare,
     })),
   );
 
@@ -316,13 +427,14 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
         'Nişleri güncel performans, bağımsız rakip kanıtı, içerik sürekliliği, üretilebilirlik ve farklılaşma bakımından karşılaştır.',
         'Yeni format örneklerini ve hangi sorguların sonraki keşifte denenmesi gerektiğini belirt. Niş sıralaması yalnız istenirse yap.',
         'Veri kalitesi, büyüme kanıtı, arama kör noktaları ve sonraki veri toplama önceliklerini belirt.',
+        'Monetizasyon durumunu reklam veya başlık benzerliğinden çıkarma. Adayları öneri öncesi manuel politika incelemesine al.',
         'Kanal açma veya yayın planı ancak kullanıcı açıkça isterse öner.',
         'Kanıt yetersizse bekle kararı ver ve hangi verinin kararı değiştireceğini açıkla. Web erişimin yoksa bunu belirt, yalnız dosya temelli ön karar ver.',
         'Ölçülmeyen RPM, gelir, CTR, retention veya izleyici ülkesi uydurma. Tahmin varsa varsayımı ve belirsizliği açıkça yaz.',
       ],
     },
     scope: {
-      capturedCards: records.length,
+      capturedCards,
       includedChannels: channels.length,
       selection: 'Kanal modundaki tüm benzersiz, çöpe atılmamış yakalanan kanallar',
       order: 'Gözlenen son 10 olgun uzun video medyanı azalan',
@@ -364,6 +476,38 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       'researchFit üretim doğrulaması değil, güncel başlık ve performans verisinden hesaplanan ön elemedir. Hiçbir kanal silinmez.',
       'Olası tekrar çiftleri en az üç normalleştirilmiş başlık ve tam süre eşleşmesidir; sahiplik kanıtı değildir.',
     ],
+    channelReviewQueue: buildChannelReviewQueue(
+      channels.map((channel) => ({
+        id: channel.id,
+        name: channel.name,
+        titleLanguages: channel.titleLanguages,
+        fit: channel.researchFit,
+        quality: channel.quality,
+        h24ViewsPerDay: median(
+          channel.videoGrowth.flatMap((video) => video.h24?.viewsPerDay ?? []),
+        ),
+        d7ViewsPerDay: median(channel.videoGrowth.flatMap((video) => video.d7?.viewsPerDay ?? [])),
+        breakout: channel.videoGrowth.some((video) => video.momentum?.state === 'breakout'),
+      })),
+    ),
+    momentumSummary: {
+      measuredChannels: channels.filter((c) => c.videoGrowth.some((v) => v.momentum !== null))
+        .length,
+      breakoutChannels: channels.filter((c) =>
+        c.videoGrowth.some((v) => v.momentum?.state === 'breakout'),
+      ).length,
+      caveat: 'Two adjacent measured daily windows; video-level signals, not forecasts.',
+    },
+    trackingCoverage: trackingCoverage(
+      channels.map((channel) => ({
+        tier: channel.researchFit.tier,
+        h24: channel.videoGrowth.some((video) => video.h24 !== null),
+        d7: channel.videoGrowth.some((video) => video.d7 !== null),
+        snapshotAt: channel.snapshotAt ? Date.parse(channel.snapshotAt) : null,
+        job: channel.tracking,
+      })),
+      now,
+    ),
     trackingSummary: {
       channelsWithTwoObservations: channels.filter((c) =>
         c.recentVideos.some((v) => Array.isArray(v[5]) && v[5].length >= 2),
@@ -389,8 +533,44 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
       repeatedOffFormat: channels.filter((c) => c.quality.format.repeatedOffFormat).length,
       possibleRepeatPairs: possibleContentRepeats.length,
     },
+    monetizationSummary: {
+      policies: MONETIZATION_POLICIES,
+      historicalCases: {
+        ...caseSummary,
+        fileStatus: caseFileStatus,
+        invalidRows: seed.invalidRows + local.invalidRows + combined.invalidRows,
+        duplicateRows: seed.duplicateRows + local.duplicateRows + combined.duplicateRows,
+      },
+      evidenceFileStatus,
+      publicSignals: {
+        fileStatus: publicFileStatus,
+        invalidRows: publicSignals.invalidRows,
+        matchedChannels: channels.filter((c) => c.monetization.publicSignals.observedAt !== null)
+          .length,
+        caveat: 'Public UI and ad metadata do not establish YPP membership or creator revenue.',
+      },
+      externalAudit: {
+        fileStatus: unslopFileStatus,
+        validChannelReports: unslop.reports.size,
+        invalidRows: unslop.invalidRows,
+        matchedChannels: channels.filter((c) => c.monetization.externalAudit !== null).length,
+      },
+      acceptedObservations: evidence.observations.length,
+      duplicateRows: evidence.duplicateRows,
+      invalidRows: evidence.invalidRows,
+      reportedActive: channels.filter((c) => c.monetization.status === 'reported_active').length,
+      reportedSuspended: channels.filter((c) => c.monetization.status === 'reported_suspended')
+        .length,
+      unknown: channels.filter((c) => c.monetization.status === 'unknown').length,
+      repetitionReview: channels.filter((c) => c.monetization.titleRepetition.reviewRequired)
+        .length,
+      caveat:
+        'Curated reports are not independently verified. Title similarity is not a policy violation or a monetization probability.',
+    },
     possibleContentRepeats,
     crossLanguageCandidates,
+    reeditedContentLeads,
+    competitorEvidence,
     nicheIntelligence,
     channels,
     discovery: discoveryEvidence(raw, new Map(channels.map((c) => [c.id, c.researchFit.tier]))),

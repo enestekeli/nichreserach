@@ -4,6 +4,7 @@ import type { RawVideoCard } from '@hype/shared';
 interface Sample {
   id: string;
   videos: readonly RawVideoCard[];
+  snapshotAt?: number | null;
 }
 
 interface Entry {
@@ -11,6 +12,7 @@ interface Entry {
   video: RawVideoCard;
   language: string;
   anchors: Set<string>;
+  estimatedPublishedAt: number | null;
 }
 
 // Identical lengths alone are weak evidence. Common words are not useful anchors.
@@ -46,11 +48,40 @@ function anchors(title: string) {
   );
 }
 
+const DAY = 86_400_000;
+
+function estimatedPublication(snapshotAt: number | null | undefined, age: number | null) {
+  if (
+    typeof snapshotAt !== 'number' ||
+    !Number.isFinite(snapshotAt) ||
+    snapshotAt <= 0 ||
+    typeof age !== 'number' ||
+    !Number.isFinite(age) ||
+    age < 0
+  ) {
+    return null;
+  }
+  const at = snapshotAt - age * DAY;
+  return Number.isFinite(at) && at > 0 ? at : null;
+}
+
 /** Conservative metadata leads, not translated-title, audio or ownership verification. */
 export function crossLanguageEvidence(samples: readonly Sample[]) {
   const index = new Map<number, Entry[]>();
+  const channelCounts = new Map<string, number>();
   for (const channel of samples) {
-    const unique = [...new Map(channel.videos.map((v) => [v.videoId, v])).values()];
+    channelCounts.set(channel.id, (channelCounts.get(channel.id) ?? 0) + 1);
+  }
+  for (const channel of samples) {
+    // Ambiguous duplicate snapshots cannot establish independent evidence.
+    if (channelCounts.get(channel.id) !== 1) continue;
+    const unique = [
+      ...new Map(
+        channel.videos
+          .filter((v) => !v.channelId || v.channelId === channel.id)
+          .map((v) => [v.videoId, v]),
+      ).values(),
+    ];
     const lengths = new Map<number, RawVideoCard[]>();
     for (const video of unique) {
       const duration = video.durationSec;
@@ -68,7 +99,13 @@ export function crossLanguageEvidence(samples: readonly Sample[]) {
       const language = detectLanguage(video.title);
       if (!language) continue;
       const bucket = index.get(duration) ?? [];
-      bucket.push({ channelId: channel.id, video, language, anchors: anchors(video.title) });
+      bucket.push({
+        channelId: channel.id,
+        video,
+        language,
+        anchors: anchors(video.title),
+        estimatedPublishedAt: estimatedPublication(channel.snapshotAt, video.publishedAgeDays),
+      });
       index.set(duration, bucket);
     }
   }
@@ -84,6 +121,7 @@ export function crossLanguageEvidence(samples: readonly Sample[]) {
         sharedAnchors: string[];
         publishedAgeDays: [number | null, number | null];
         earlierVideoId: string | null;
+        estimatedPublishedAt: [number | null, number | null];
       }[];
     }
   >();
@@ -100,15 +138,11 @@ export function crossLanguageEvidence(samples: readonly Sample[]) {
         const pair = pairs.get(key) ?? { channelIds: [a.channelId, b.channelId], matches: [] };
         const ageA = a.video.publishedAgeDays;
         const ageB = b.video.publishedAgeDays;
+        const atA = a.estimatedPublishedAt;
+        const atB = b.estimatedPublishedAt;
         const earlierVideoId =
-          typeof ageA === 'number' &&
-          typeof ageB === 'number' &&
-          Number.isFinite(ageA) &&
-          Number.isFinite(ageB) &&
-          ageA >= 0 &&
-          ageB >= 0 &&
-          Math.abs(ageA - ageB) >= 7
-            ? ageA > ageB
+          atA !== null && atB !== null && Math.abs(atA - atB) >= 7 * DAY
+            ? atA < atB
               ? a.video.videoId
               : b.video.videoId
             : null;
@@ -119,6 +153,7 @@ export function crossLanguageEvidence(samples: readonly Sample[]) {
           durationSec: duration,
           publishedAgeDays: [ageA ?? null, ageB ?? null],
           earlierVideoId,
+          estimatedPublishedAt: [atA, atB],
           sharedAnchors: [...a.anchors].filter((word) => b.anchors.has(word)).sort(),
         });
         pairs.set(key, pair);
@@ -136,6 +171,6 @@ export function crossLanguageEvidence(samples: readonly Sample[]) {
     candidateCount: candidates.length,
     pairs: candidates.slice(0, 200),
     caveat:
-      'Exact non-round durations and shared title tokens across differing title-language hints. Earlier-video hints require comparable observation dates and a gap of at least seven days; verify actual upload dates. Not proof of translation, copying or ownership. Edited/re-narrated copies may be missed.',
+      'Exact non-round durations and shared title tokens across differing title-language hints. Earlier-video hints use snapshot timestamps minus approximate ages and require a gap of at least seven days; verify actual upload dates. Not proof of translation, copying or ownership. Edited/re-narrated copies may be missed.',
   };
 }

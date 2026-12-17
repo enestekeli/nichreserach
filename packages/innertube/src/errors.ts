@@ -1,4 +1,5 @@
 import { GatewayError } from '@hype/core';
+import { Utils } from 'youtubei.js';
 
 /**
  * Araştırmanın en önemli pratik bulgusu: InnerTube kısıtlarken çoğu zaman temiz
@@ -46,7 +47,14 @@ function statusOf(error: unknown): number | null {
     response?: { status?: unknown };
   };
   for (const value of [candidate.status, candidate.statusCode, candidate.response?.status]) {
-    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value === 'number' && Number.isInteger(value) && value >= 100 && value <= 599) {
+      return value;
+    }
+  }
+  // youtubei.js HTTPClient wraps the HTTP status in InnertubeError.message.
+  if (error instanceof Utils.InnertubeError) {
+    const match = /\bfailed with status code ([1-5]\d{2})\b/i.exec(error.message);
+    if (match) return Number(match[1]);
   }
   return null;
 }
@@ -74,7 +82,7 @@ export function classifyError(error: unknown): GatewayError {
 
   // youtubei.js ayrıştırma hataları: yanıt geldi ama beklenen yapıda değil.
   // Bu, YouTube'un şema değiştirmesi kadar sessiz kısıtlama da olabilir.
-  if (/parsing|InnertubeError|ParsingError/i.test(message)) {
+  if (error instanceof Utils.ParsingError || /parsing|InnertubeError|ParsingError/i.test(message)) {
     return new GatewayError('parse_empty', message);
   }
 

@@ -1,0 +1,211 @@
+[
+  {
+    "caseId": "ewu-2026-10",
+    "channelName": "Explore With Us (EWU)",
+    "channelId": null,
+    "niche": "true_crime",
+    "event": "suspended",
+    "eventDate": "2026-10-29",
+    "sourceType": "secondary_report",
+    "sourceUrl": "https://www.creatorhandbook.net/true-crime-channel-ewu-regains-youtube-monetization-in-2-days/",
+    "reason": "repetitive"
+  },
+  {
+    "caseId": "ewu-2026-10",
+    "channelName": "Explore With Us (EWU)",
+    "channelId": null,
+    "niche": "true_crime",
+    "event": "restored",
+    "eventDate": "2026-10-31",
+    "sourceType": "secondary_report",
+    "sourceUrl": "https://www.creatorhandbook.net/true-crime-channel-ewu-regains-youtube-monetization-in-2-days/",
+    "reason": "unknown"
+  },
+  {
+    "caseId": "trek-world-2026-12",
+    "channelName": "Trek World",
+    "channelId": null,
+    "niche": "science_fiction_fandom",
+    "event": "appeal_rejected",
+    "eventDate": "2026-12-04",
+    "sourceType": "secondary_report",
+    "sourceUrl": "https://buildtuber.com/blog/youtube-demonetization-study-265-channels",
+    "reason": "repetitive"
+  },
+  {
+    "caseId": "trek-world-2026-12",
+    "channelName": "Trek World",
+    "channelId": null,
+    "niche": "science_fiction_fandom",
+    "event": "restored",
+    "eventDate": "2026-12-08",
+    "sourceType": "secondary_report",
+    "sourceUrl": "https://buildtuber.com/blog/youtube-demonetization-study-265-channels",
+    "reason": "unknown"
+  },
+  {
+    "caseId": "kadflix-2026-11",
+    "channelName": "KADFLIX",
+    "channelId": null,
+    "niche": "unknown",
+    "event": "suspended",
+    "eventDate": "2026-11-20",
+    "sourceType": "secondary_report",
+    "sourceUrl": "https://buildtuber.com/blog/youtube-demonetization-study-265-channels",
+    "reason": "unknown"
+  },
+  {
+    "caseId": "kadflix-2026-11",
+    "channelName": "KADFLIX",
+    "channelId": null,
+    "niche": "unknown",
+    "event": "restored",
+    "eventDate": "2026-11-23",
+    "sourceType": "secondary_report",
+    "sourceUrl": "https://buildtuber.com/blog/youtube-demonetization-study-265-channels",
+    "reason": "unknown"
+  },
+  {
+    "caseId": "bible-chronicles-animation-2026-11",
+    "channelName": "Bible Chronicles Animation",
+    "channelId": "UCwctsAkgR1Z74Dd-Y0aszZg",
+    "niche": "bible_animation",
+    "event": "suspended",
+    "eventDate": "2026-11-20",
+    "sourceType": "creator_report",
+    "sourceUrl": "https://nitter.gq/BcAnimation__/status/2125264546050851064",
+    "reason": "unsatisfying"
+  },
+  {
+    "caseId": "bible-chronicles-animation-2026-11",
+    "channelName": "Bible Chronicles Animation",
+    "channelId": "UCwctsAkgR1Z74Dd-Y0aszZg",
+    "niche": "bible_animation",
+    "event": "restored",
+    "eventDate": "2026-11-26",
+    "sourceType": "creator_report",
+    "sourceUrl": "https://www.teapawt.org/BcAnimation__/status/2125952797241966790",
+    "reason": "unknown"
+  },
+  {
+    "caseId": "nexus-short-films-2026-11",
+    "channelName": "THE NEXUS SHORT FILMS",
+    "channelId": "UCvx65gnzyS4YDiEryXksGXQ",
+    "niche": "fan_horror_films",
+    "event": "suspended",
+    "eventDate": "2026-11-16",
+    "sourceType": "creator_report",
+    "sourceUrl": "https://www.teapawt.org/NexusShortFilms/status/2125096684602433972",
+    "reason": "repetitive"
+  },
+  {
+    "caseId": "family-secrets-2026-11",
+    "channelName": "Family Secrets",
+    "channelId": null,
+    "niche": "unknown",
+    "event": "suspended",
+    "eventDate": "2026-11-09",
+    "sourceType": "creator_report",
+    "sourceUrl": "https://support.google.com/youtube/thread/478584119/my-youtube-earning-of-2614-59-were-deducted?hl=en",
+    "reason": "unknown"
+  },
+  {
+    "caseId": "pindography-2026-11",
+    "channelName": "Pindography",
+    "channelId": null,
+    "niche": "unknown",
+    "event": "suspended",
+    "eventDate": "2026-11-30",
+    "sourceType": "creator_report",
+    "sourceUrl": "https://support.google.com/youtube/thread/480551158/ypp-suspended-due-to-associated-channel-i-do-not-own-%E2%80%93-appeal-rejected-need-help?hl=en",
+    "reason": "related_channel"
+  },
+  {
+    "caseId": "heartbreak-diaries-2026-11",
+    "channelName": "Heartbreak Diaries",
+    "channelId": null,
+    "niche": "unknown",
+    "event": "appeal_submitted",
+    "eventDate": "2026-11-05",
+    "sourceType": "creator_report",
+    "sourceUrl": "https://support.google.com/youtube/thread/477092742/ypp-appeal-rejected-can-i-monetize-a-separate-educational-channel?hl=en-BJ",
+    "reason": "repetitive"
+  },
+  {
+    "caseId": "heartbreak-diaries-2026-11",
+    "channelName": "Heartbreak Diaries",
+    "channelId": null,
+    "niche": "unknown",
+    "event": "appeal_rejected",
+    "eventDate": "2026-11-08",
+    "sourceType": "creator_report",
+    "sourceUrl": "https://support.google.com/youtube/thread/477092742/ypp-appeal-rejected-can-i-monetize-a-separate-educational-channel?hl=en-BJ",
+    "reason": "repetitive"
+  },
+  {
+    "caseId": "science-document-mysteries-2026-10",
+    "channelName": "Science Document Mysteries",
+    "channelId": null,
+    "niche": "science_mysteries",
+    "event": "suspended",
+    "eventDate": "2026-10-31",
+    "sourceType": "creator_report",
+    "sourceUrl": "https://support.google.com/youtube/thread/481385878/monetization-stuck-due-to-conflicting-support-responses?hl=en",
+    "reason": "related_channel"
+  },
+  {
+    "caseId": "mandeep-thakur-2026-06",
+    "channelName": "Mandeep Thakur Official",
+    "channelId": "UCinLBVPt_HZeGzjPyzJmHBw",
+    "niche": "vfx_animation",
+    "event": "suspended",
+    "eventDate": "2026-06-23",
+    "sourceType": "creator_report",
+    "sourceUrl": "https://www.youtube.com/watch?v=yn_vcyeIZYM",
+    "reason": "other"
+  },
+  {
+    "caseId": "mandeep-thakur-2026-06",
+    "channelName": "Mandeep Thakur Official",
+    "channelId": "UCinLBVPt_HZeGzjPyzJmHBw",
+    "niche": "vfx_animation",
+    "event": "restored",
+    "eventDate": "2026-10-05",
+    "sourceType": "creator_report",
+    "sourceUrl": "https://www.youtube.com/watch?v=osjF_QJPGjE",
+    "reason": "unknown"
+  },
+  {
+    "caseId": "derape-post-2026-11",
+    "channelName": "Derape Post",
+    "channelId": null,
+    "niche": "news_current_affairs",
+    "event": "suspended",
+    "eventDate": "2026-11-09",
+    "sourceType": "creator_report",
+    "sourceUrl": "https://support.google.com/youtube/thread/477152811/monetization-removed-for-associated-channel-support-admits-it-can-t-do-anything?hl=en-BD",
+    "reason": "related_channel"
+  },
+  {
+    "caseId": "derape-post-2026-11",
+    "channelName": "Derape Post",
+    "channelId": null,
+    "niche": "news_current_affairs",
+    "event": "appeal_rejected",
+    "eventDate": "2026-11-09",
+    "sourceType": "creator_report",
+    "sourceUrl": "https://support.google.com/youtube/thread/477152811/monetization-removed-for-associated-channel-support-admits-it-can-t-do-anything?hl=en-BD",
+    "reason": "related_channel"
+  },
+  {
+    "caseId": "cloud-gaming-2026-11",
+    "channelName": "Cloud Gaming",
+    "channelId": null,
+    "niche": "scripted_scifi_comedy",
+    "event": "suspended",
+    "eventDate": "2026-11-23",
+    "sourceType": "creator_report",
+    "sourceUrl": "https://nitter.gq/CrookedCloudX/status/2124875715816366383",
+    "reason": "unsatisfying"
+  }
+]
