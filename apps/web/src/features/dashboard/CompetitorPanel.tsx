@@ -50,14 +50,17 @@ export function CompetitorPanel({ report }: { report: CompetitorReport }) {
   const rows = report.pairs.filter(
     (row) =>
       row.channelIds.some((id) => id.toLowerCase().includes(query.trim().toLowerCase())) &&
-      (!onlyVisual || row.thumbnailCandidates + row.frameCandidates + (row.audioCandidates ?? 0) > 0),
+      (!onlyVisual ||
+        row.thumbnailCandidates + row.frameCandidates + (row.audioCandidates ?? 0) > 0),
   );
   return (
     <section className="space-y-2">
       <h2 className="font-semibold">Rakip ve benzer içerik adayları</h2>
       <p className="text-muted">
-        Kanal çifti: {report.counts.candidatePairs} · Thumbnail: {report.counts.thumbnailSupportedPairs}
-        {' · '}Kare: {report.counts.frameSupportedPairs} · Ses: {report.counts.audioSupportedPairs ?? 0}
+        Kanal çifti: {report.counts.candidatePairs} · Thumbnail:{' '}
+        {report.counts.thumbnailSupportedPairs}
+        {' · '}Kare: {report.counts.frameSupportedPairs} · Ses:{' '}
+        {report.counts.audioSupportedPairs ?? 0}
       </p>
       <p className="text-muted">
         Benzerlik ve yaklaşık yayın sırası, kopyalama veya sahiplik kanıtı değildir.
@@ -67,7 +70,9 @@ export function CompetitorPanel({ report }: { report: CompetitorReport }) {
         <span>Kare: {sourceLabels[report.sources.frames]}</span>
         <span>Ses: {sourceLabels[report.sources.audio ?? 'missing']}</span>
       </div>
-      <p className="text-muted">Bu bölüm dil filtresinden bağımsızdır; en fazla 30 çift gösterilir.</p>
+      <p className="text-muted">
+        Bu bölüm dil filtresinden bağımsızdır; en fazla 30 çift gösterilir.
+      </p>
       <label className="flex items-center gap-2">
         Kanal ID
         <input

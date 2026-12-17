@@ -2,8 +2,8 @@ import { expect, it } from 'vitest';
 import {
   AUDIO_RATE,
   AUDIO_SECONDS,
-  audioSchedule,
   type AudioVideo,
+  audioSchedule,
   compareAudioSamples,
   fingerprintPcm,
 } from './audio-fingerprint.js';

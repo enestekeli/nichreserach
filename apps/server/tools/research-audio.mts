@@ -4,9 +4,9 @@ import { dirname, extname, resolve } from 'node:path';
 import {
   AUDIO_RATE,
   AUDIO_SECONDS,
+  type AudioVideo,
   audioReportSchema,
   audioSchedule,
-  type AudioVideo,
   fingerprintPcm,
 } from '../src/audio-fingerprint.js';
 import { probeVideoDuration } from '../src/local-frame-extraction.js';

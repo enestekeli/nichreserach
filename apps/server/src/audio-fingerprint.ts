@@ -6,7 +6,11 @@ export const AUDIO_RATE = 8000;
 export const AUDIO_SECONDS = 8;
 
 const sampleSchema = z.object({
-  slot: z.number().int().min(0).max(AUDIO_SLOTS - 1),
+  slot: z
+    .number()
+    .int()
+    .min(0)
+    .max(AUDIO_SLOTS - 1),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
 });
 
