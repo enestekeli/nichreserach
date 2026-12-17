@@ -39,3 +39,16 @@ Araştırma ve senaryo exportları ile otomatik sorgu planlama da salt okunur SQ
 ## Manuel kalite kontrolü ve diller arası tekrar adayları
 
 `pnpm.cmd research:review 12` her sınıftan en fazla 12, toplam en fazla 60 kanal içeren `exports/kanal-inceleme.json` dosyası üretir. Dil tahminleri arasında dönüşümlü, performans sıralı seçimdir; rastgele örneklem değildir. Her kanalda beş video ve boş inceleme alanları bulunur. Salt okunur DB, ağ isteği yoktur. `crossLanguageCandidates` alanı en az üç farklı, tam eşit ve dakika sınırına yuvarlanmamış 8–60 dk süre; en az iki eşleşmede ortak uzun kelime veya dört haneli sayı ve farklı başlık dili tahmini arar. Bir kanalda aynı süreyi paylaşan videolar ve 12'den fazla kanalda görülen süreler dışarıda kalır. Bu yalnız inceleme adayıdır; çeviri, kopya, sahiplik veya yayın sırası doğrulaması değildir. Dublaj/süre değişimi olan içerikleri kaçırabilir. Mevcut kayıtlar değiştirilmez.
+
+## Re-edited cross-language leads (P14)
+
+The separate reeditedContentLeads report compares non-round long-video
+durations within three seconds, with explicit multilingual entity/topic
+anchors. A channel pair needs three unambiguous one-to-one video matches
+and at least two distinct anchor IDs. At least one match must have a
+nonzero duration difference. Crowded duration windows are skipped, shared
+video IDs and ambiguous counterpart edges are excluded. Estimated earlier
+publication is a separate hint with a minimum seven-day gap; mixed order
+never establishes a source. The dictionary is intentionally limited and
+does not constitute translation, audiovisual matching or copyright proof.
+No network calls, additional requests or changes to channel verdicts.

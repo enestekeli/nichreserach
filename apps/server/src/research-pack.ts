@@ -19,6 +19,7 @@ import {
 } from './monetization-evidence.js';
 import { buildNicheIntelligence } from './niche-intelligence.js';
 import { parsePublicSignals, summarizePublicSignals } from './public-monetization.js';
+import { buildReeditedContentLeads } from './reedited-content-leads.js';
 import { discoveryEvidence } from './research-discovery.js';
 import { assessResearchFit } from './research-fit.js';
 import { channelQuality, repeatedContentEvidence } from './research-quality.js';
@@ -374,6 +375,7 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
   channels.sort((a, b) => (b.recent10MedianViews ?? -1) - (a.recent10MedianViews ?? -1));
   const possibleContentRepeats = repeatedContentEvidence(samples);
   const crossLanguageCandidates = crossLanguageEvidence(samples);
+  const reeditedContentLeads = buildReeditedContentLeads(samples);
   const sampleById = new Map(samples.map((sample) => [sample.id, sample.videos]));
   const nicheIntelligence = buildNicheIntelligence(
     channels.map((channel) => ({
@@ -559,6 +561,7 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
     },
     possibleContentRepeats,
     crossLanguageCandidates,
+    reeditedContentLeads,
     nicheIntelligence,
     channels,
     discovery: discoveryEvidence(raw, new Map(channels.map((c) => [c.id, c.researchFit.tier]))),

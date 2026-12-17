@@ -119,6 +119,11 @@ try {
     trackingSummary: pack.trackingSummary,
     trackingCoverage: pack.trackingCoverage,
     momentumSummary: pack.momentumSummary,
+    reeditedContentSummary: {
+      candidates: pack.reeditedContentLeads.candidateCount,
+      ambiguousEdges: pack.reeditedContentLeads.ambiguousEdges,
+      skippedDenseWindows: pack.reeditedContentLeads.skippedDenseWindows,
+    },
     microNicheSummary: {
       candidates: pack.nicheIntelligence.microNicheEvidence.candidates.length,
       singleChannelLeads: pack.nicheIntelligence.microNicheEvidence.singleChannelLeads,
