@@ -119,6 +119,11 @@ try {
     trackingSummary: pack.trackingSummary,
     trackingCoverage: pack.trackingCoverage,
     momentumSummary: pack.momentumSummary,
+    microNicheSummary: {
+      candidates: pack.nicheIntelligence.microNicheEvidence.candidates.length,
+      singleChannelLeads: pack.nicheIntelligence.microNicheEvidence.singleChannelLeads,
+      repeatedTitleOnly: pack.nicheIntelligence.microNicheEvidence.repeatedTitleOnly,
+    },
     channelReviewSummary: {
       total: pack.channelReviewQueue.total,
       groups: pack.channelReviewQueue.groups.map(({ action, count }) => ({ action, count })),

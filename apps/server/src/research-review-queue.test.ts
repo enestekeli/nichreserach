@@ -46,9 +46,11 @@ it('assigns every pending channel exactly one action without changing its tier',
   const result = buildChannelReviewQueue(rows);
   expect(result.total).toBe(5);
   expect(result.groups.reduce((sum, group) => sum + group.count, 0)).toBe(5);
-  expect(
-    result.groups.find((group) => group.action === 'near_threshold')?.rows[0],
-  ).toMatchObject({ id: 'near', tier: 'review', productionVerified: false });
+  expect(result.groups.find((group) => group.action === 'near_threshold')?.rows[0]).toMatchObject({
+    id: 'near',
+    tier: 'review',
+    productionVerified: false,
+  });
   expect(result.groups.find((group) => group.action === 'refresh_snapshot')?.count).toBe(1);
   expect(result.groups.find((group) => group.action === 'inspect_duration')?.count).toBe(1);
   expect(result.groups.find((group) => group.action === 'collect_more')?.count).toBe(1);

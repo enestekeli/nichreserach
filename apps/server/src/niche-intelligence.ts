@@ -1,5 +1,6 @@
 import { detectLanguage, median, normalizeTopicText, titleFormatSignals } from '@hype/core';
 import type { RawVideoCard } from '@hype/shared';
+import { buildMicroNicheEvidence } from './micro-niche-evidence.js';
 import type { ResearchFit } from './research-fit.js';
 
 const LANGUAGES = ['en', 'es', 'pt', 'de', 'tr'] as const;
@@ -99,6 +100,7 @@ export function buildNicheIntelligence(input: readonly NicheChannel[]) {
   const qualified = input.filter(
     (c) => countsById.get(c.id) === 1 && (c.tier === 'strong' || c.tier === 'promising'),
   );
+  const microNicheEvidence = buildMicroNicheEvidence(qualified);
   const groups = new Map<string, Set<string>>();
   const profiles = new Map<
     string,
@@ -274,6 +276,7 @@ export function buildNicheIntelligence(input: readonly NicheChannel[]) {
         a.language.localeCompare(b.language),
     ),
     crossLanguageResearchLeads,
+    microNicheEvidence,
     classifiedChannels: [...profiles.values()].filter((p) => p.topics.length > 0).length,
     unclassifiedChannels: [...profiles.values()]
       .filter((p) => !p.topics.length)

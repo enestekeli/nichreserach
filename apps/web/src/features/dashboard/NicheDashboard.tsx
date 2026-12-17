@@ -16,6 +16,21 @@ interface NicheReport {
     qualifiedChannels: number;
     classifiedChannels: number;
     opportunityCandidates: Opportunity[];
+    microNicheEvidence?: {
+      candidates: {
+        language: string;
+        phrase: string;
+        channelIds: string[];
+        distinctTitles: number;
+        matureVideos: number;
+        medianViews: number | null;
+        evidenceScore: number;
+        examples: { channelId: string; videoId: string; title: string }[];
+      }[];
+      repeatedTitleOnly: number;
+      singleChannelLeads: number;
+      sampledChannels: number;
+    };
     crossLanguageResearchLeads: {
       topic: string;
       languages: { language: string; channelIds: string[] }[];
@@ -205,6 +220,47 @@ export function NicheDashboard() {
                 .join(' · ')}
             </div>
           ))}
+          {data.nicheIntelligence.microNicheEvidence && (
+            <section className="space-y-2">
+              <h2 className="font-semibold">Mikro niş adayları · farklı başlık kanıtı</h2>
+              <p className="text-muted">
+                En az iki kanalda ayrı başlıklar. Puan konu araştırma önceliğidir, pazar talebi
+                veya bağımsız kanal sahipliği kanıtı değildir.
+              </p>
+              <p className="text-muted">
+                Tek kanallı ipucu: {data.nicheIntelligence.microNicheEvidence.singleChannelLeads}
+                {' · '}Tekrarlı başlık: {data.nicheIntelligence.microNicheEvidence.repeatedTitleOnly}
+              </p>
+              {data.nicheIntelligence.microNicheEvidence.candidates
+                .filter((row) => language === 'all' || row.language === language)
+                .slice(0, 30)
+                .map((row) => (
+                  <details
+                    key={`${row.language}:${row.phrase}`}
+                    className="rounded border border-line p-3"
+                  >
+                    <summary>
+                      {row.phrase} · {row.language} · {row.evidenceScore}/100
+                    </summary>
+                    <p className="text-muted">
+                      {row.channelIds.length} kanal · {row.distinctTitles} farklı başlık ·{' '}
+                      {row.matureVideos} video · Medyan: {fmt(row.medianViews)}
+                    </p>
+                    {row.examples.map((item) => (
+                      <a
+                        key={item.videoId}
+                        className="block text-accent"
+                        href={`https://www.youtube.com/watch?v=${encodeURIComponent(item.videoId)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {item.title}
+                      </a>
+                    ))}
+                  </details>
+                ))}
+            </section>
+          )}
           {data.channelReviewQueue && (
             <section className="space-y-2">
               <h2 className="font-semibold">

@@ -476,9 +476,7 @@ function collectResearchPack(raw: DbHandle['raw'], exportsDir?: string) {
         h24ViewsPerDay: median(
           channel.videoGrowth.flatMap((video) => video.h24?.viewsPerDay ?? []),
         ),
-        d7ViewsPerDay: median(
-          channel.videoGrowth.flatMap((video) => video.d7?.viewsPerDay ?? []),
-        ),
+        d7ViewsPerDay: median(channel.videoGrowth.flatMap((video) => video.d7?.viewsPerDay ?? [])),
         breakout: channel.videoGrowth.some((video) => video.momentum?.state === 'breakout'),
       })),
     ),
