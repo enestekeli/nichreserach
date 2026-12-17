@@ -1022,3 +1022,15 @@ full mirrored creator posts supported their reported event; five Google
 Community event records remained inconclusive because only indexed
 excerpts were accessible. No new channel IDs were assigned from names or
 handles. Source assessments are not independent enforcement evidence.
+
+### 17 December case expansion
+
+Added dated creator-reported events for Mandeep Thakur Official (VFX,
+misleading family content), Derape Post (related-channel), and Cloud
+Gaming (scripted fiction). These include separate enforcement categories
+and Shorts exposure, not a homogeneous long-form sample. Mandeep's ID
+is linked through two public handle/ID indexes; no ownership or current
+YPP verification is claimed. The other new case IDs remain unresolved.
+Lumz Cinema and Aether Elf remain leads because the exact event dates
+cannot be established from accessible reports. No additional control
+channels are asserted. Seed reviews describe source support only.

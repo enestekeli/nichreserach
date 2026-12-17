@@ -124,5 +124,50 @@
     "reviewedAt": "2026-12-17T00:00:00Z",
     "state": "inconclusive",
     "note": "Reviewed 2026-12-17 (day precision). Indexed Community text identifies @sciencedocuments and reports an associated-channel/backend lock; related thread 480897240 describes continuing lock. Full original post and Oct 31 onset not established. Handle is not a verified UC identifier."
+  },
+  {
+    "caseId": "mandeep-thakur-2026-06",
+    "event": "suspended",
+    "eventDate": "2026-06-23",
+    "sourceUrl": "https://www.youtube.com/watch?v=yn_vcyeIZYM",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "supported",
+    "note": "Reviewed 2026-12-17 (day precision). Verified creator video description explicitly reports June 23 and misleading family content. Channel ID linked through matching @mandeepthakurofficial profiles at https://socialblade.com/youtube/channel/UCinLBVPt_HZeGzjPyzJmHBw and https://subsrank.com/channel/UCinLBVPt_HZeGzjPyzJmHBw; direct enforcement not independently verified."
+  },
+  {
+    "caseId": "mandeep-thakur-2026-06",
+    "event": "restored",
+    "eventDate": "2026-10-05",
+    "sourceUrl": "https://www.youtube.com/watch?v=osjF_QJPGjE",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "supported",
+    "note": "Reviewed 2026-12-17 (day precision). Indexed creator video description explicitly reports October 5 reinstatement after internal review. Video playback/full page inaccessible; date supported by description only, not independent platform evidence."
+  },
+  {
+    "caseId": "derape-post-2026-11",
+    "event": "suspended",
+    "eventDate": "2026-11-09",
+    "sourceUrl": "https://support.google.com/youtube/thread/477152811/monetization-removed-for-associated-channel-support-admits-it-can-t-do-anything?hl=en-BD",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "supported",
+    "note": "Reviewed 2026-12-17 (day precision). Indexed full English creator forum statement gives November 9 and associated-channel rationale; French duplicate https://support.google.com/youtube/thread/477152097 reports the same event. Candidate UC93MMpKVrKvY7dmiv3mj_wQ from analytics profile is not directly linked to handle in retrieved source; leave ID unresolved."
+  },
+  {
+    "caseId": "derape-post-2026-11",
+    "event": "appeal_rejected",
+    "eventDate": "2026-11-09",
+    "sourceUrl": "https://support.google.com/youtube/thread/477152811/monetization-removed-for-associated-channel-support-admits-it-can-t-do-anything?hl=en-BD",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "supported",
+    "note": "Reviewed 2026-12-17 (day precision). Creator forum statement says appeal was sent and refused on November 9. Same creator's French duplicate corroborates wording, not independent evidence."
+  },
+  {
+    "caseId": "cloud-gaming-2026-11",
+    "event": "suspended",
+    "eventDate": "2026-11-23",
+    "sourceUrl": "https://nitter.gq/CrookedCloudX/status/2124875715816366383",
+    "reviewedAt": "2026-12-17T00:00:00Z",
+    "state": "supported",
+    "note": "Reviewed 2026-12-17 (day precision). Mirrored creator post dated November 23 explicitly says removal occurred that day. Follow-up names @CrookedCloudX and describes scripted microdramas and Shorts; UC ID and current status unresolved. Not a validated long-form control."
   }
 ]

@@ -152,5 +152,60 @@
     "sourceType": "creator_report",
     "sourceUrl": "https://support.google.com/youtube/thread/481385878/monetization-stuck-due-to-conflicting-support-responses?hl=en",
     "reason": "related_channel"
+  },
+  {
+    "caseId": "mandeep-thakur-2026-06",
+    "channelName": "Mandeep Thakur Official",
+    "channelId": "UCinLBVPt_HZeGzjPyzJmHBw",
+    "niche": "vfx_animation",
+    "event": "suspended",
+    "eventDate": "2026-06-23",
+    "sourceType": "creator_report",
+    "sourceUrl": "https://www.youtube.com/watch?v=yn_vcyeIZYM",
+    "reason": "other"
+  },
+  {
+    "caseId": "mandeep-thakur-2026-06",
+    "channelName": "Mandeep Thakur Official",
+    "channelId": "UCinLBVPt_HZeGzjPyzJmHBw",
+    "niche": "vfx_animation",
+    "event": "restored",
+    "eventDate": "2026-10-05",
+    "sourceType": "creator_report",
+    "sourceUrl": "https://www.youtube.com/watch?v=osjF_QJPGjE",
+    "reason": "unknown"
+  },
+  {
+    "caseId": "derape-post-2026-11",
+    "channelName": "Derape Post",
+    "channelId": null,
+    "niche": "news_current_affairs",
+    "event": "suspended",
+    "eventDate": "2026-11-09",
+    "sourceType": "creator_report",
+    "sourceUrl": "https://support.google.com/youtube/thread/477152811/monetization-removed-for-associated-channel-support-admits-it-can-t-do-anything?hl=en-BD",
+    "reason": "related_channel"
+  },
+  {
+    "caseId": "derape-post-2026-11",
+    "channelName": "Derape Post",
+    "channelId": null,
+    "niche": "news_current_affairs",
+    "event": "appeal_rejected",
+    "eventDate": "2026-11-09",
+    "sourceType": "creator_report",
+    "sourceUrl": "https://support.google.com/youtube/thread/477152811/monetization-removed-for-associated-channel-support-admits-it-can-t-do-anything?hl=en-BD",
+    "reason": "related_channel"
+  },
+  {
+    "caseId": "cloud-gaming-2026-11",
+    "channelName": "Cloud Gaming",
+    "channelId": null,
+    "niche": "scripted_scifi_comedy",
+    "event": "suspended",
+    "eventDate": "2026-11-23",
+    "sourceType": "creator_report",
+    "sourceUrl": "https://nitter.gq/CrookedCloudX/status/2124875715816366383",
+    "reason": "unsatisfying"
   }
 ]
